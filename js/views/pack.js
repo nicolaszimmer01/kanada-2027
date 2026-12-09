@@ -1,6 +1,7 @@
 /* Packliste und Einkaufsliste */
 import { esc, ic, haptic } from "../core.js";
-import { get, patch, add, remove, restore, setCfg } from "../store.js";
+import { get, patch, add, remove, restore, setCfg, cfg } from "../store.js";
+import { PACK_TPLS, packTpl, packTplCats } from "../packtpl.js";
 import { trip, ME, NAME, PERS, persWith, packs, chk, packStats, shops, main, packHas } from "../model.js";
 import { A, UI, chips, prog, ck, swRow, groupHead, isClosed, saveUI } from "./common.js";
 import { sheet, fv, toast, contextMenu, actionSheet } from "../ui.js";
@@ -32,8 +33,10 @@ export function vPack() {
     const dn = a.filter(x => chk(x, p)).length;
     h += groupHead("p" + c, c, `${dn}/${a.length}`) + (isClosed("p" + c) ? "" : `<div class="list">${a.map(x => packRow(x, p)).join("")}</div>`);
   });
-  if (!mine.length) h += `<div class="empty">${ic("suitcase")}Noch nichts auf der Liste.</div>`;
-  h += `<button class="btn g" style="margin-top:22px" data-a="preset">${ic("refresh")}Fürs Rückpacken zurücksetzen</button><p class="foot">Entfernt nur die Häkchen bei beiden, die Liste bleibt.</p>`;
+  if (!all.length) h += `<div class="empty">${ic("suitcase")}Noch nichts auf der Liste.<br><span class="sm">Eine Vorlage nach Reiseart füllt sie mit üblichen Packstücken. Danach könnt ihr alles ändern.</span></div><button class="btn" data-a="ptpl">${ic("list")}Aus Vorlage füllen</button>`;
+  else if (!mine.length) h += `<div class="empty">${ic("suitcase")}Noch nichts auf der Liste.</div>`;
+  if (all.length) h += `<button class="btn t" style="margin-top:22px" data-a="ptpl">${ic("list")}Vorlage ergänzen</button><p class="foot">Fügt aus einer Vorlage nur Packstücke hinzu, die noch fehlen.</p>`;
+  if (all.length) h += `<button class="btn g" style="margin-top:22px" data-a="preset">${ic("refresh")}Fürs Rückpacken zurücksetzen</button><p class="foot">Entfernt nur die Häkchen bei beiden, die Liste bleibt.</p>`;
   return { title: "Packliste", html: h, fab: () => packSheet() };
 }
 export function togglePack(id, el) {
@@ -46,6 +49,25 @@ export function togglePack(id, el) {
 A.pchk = (el, id) => togglePack(id, el.classList.contains("ck") ? el : el.querySelector(".ck"));
 A.pq = (el, id) => { const x = get(id); const q = Math.max(1, (x.q || 1) + (+el.dataset.d)); if (q !== (x.q || 1)) { patch(id, { q }); haptic(); } };
 A.pedit = (el, id) => packSheet(id);
+/** Vorlage nach Reiseart: fügt nur Packstücke hinzu, deren Titel noch fehlt */
+export function applyPackTpl(key, addFn = add, existing = packs(), lists = trip().lists, saveCats = c => setCfg("trip", { lists: Object.assign({}, cfg("trip").lists || {}, { packcats: c }) })) {
+  const have = new Set(existing.map(x => String(x.t || "").trim().toLowerCase()));
+  const items = packTpl(key).filter(x => !have.has(x.t.toLowerCase()));
+  const base = existing.reduce((m, x) => Math.max(m, x.ord ?? 0), 0);
+  items.forEach((x, i) => addFn("pack", Object.assign({}, x, { ord: base + 1 + i })));
+  const cats = (lists.packcats || []).slice();
+  packTplCats(key).forEach(c => { if (!cats.includes(c)) cats.push(c); });
+  if (cats.length !== (lists.packcats || []).length) saveCats(cats);
+  return items.length;
+}
+A.ptpl = async () => {
+  const empty = !packs().length;
+  const key = await actionSheet(empty ? "Packliste aus einer Vorlage füllen" : "Fehlende Packstücke aus einer Vorlage ergänzen", PACK_TPLS.map(([k, l]) => ({ label: l, value: k })));
+  if (!key) return;
+  const n = applyPackTpl(key);
+  haptic();
+  toast(n ? (n === 1 ? "1 Packstück hinzugefügt" : n + " Packstücke hinzugefügt") : "Alles aus der Vorlage ist schon auf der Liste");
+};
 A.preset = async () => {
   const ok = await actionSheet("Alle Häkchen in der Packliste entfernen?", [{ label: "Zurücksetzen", danger: true, value: true }]);
   if (!ok) return;
