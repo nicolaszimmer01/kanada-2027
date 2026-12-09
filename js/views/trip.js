@@ -1,7 +1,7 @@
 /* Reise: Zeitstrahl, Liste, Karte; Buchungen als Wallet-Tickets */
 import { esc, ic, fD, fDs, fT, wd, dd, nf, eur2, cad2, money as fmt, parseAmt, todayISO, tzTime, wmo, BT, BTO, CARPH, haptic, FX, isFx, curSym, tzOffsetH, btc } from "../core.js";
 import { get, patch, add, remove, restore, cfg, S, FIRST, tripScope } from "../store.js";
-import { trip, NAME, ME, PERS, persWith, gp, books, days, nights, openNights, rangeText, dayEvents, exps, expE, bookE, rate, places } from "../model.js";
+import { trip, NAME, ME, PERS, persWith, gp, books, days, nights, openNights, rangeText, dayEvents, exps, expE, bookE, rate, places, isStay, STAY_F, stornoLight, depAmt, restAmt } from "../model.js";
 import { A, UI, head, seg, filesBlock, saveUI } from "./common.js";
 import { sheet, fv, toast, confirmDel, contextMenu, closeSheet } from "../ui.js";
 import { bookEvents, toCalendar } from "../export.js";
@@ -43,7 +43,8 @@ export function ticket(b, link = true) {
     inner = `<div class="tk-t">${esc(b.t)}</div>${b.place ? `<p class="sm muted" style="padding:2px 16px 0">${esc(b.place)}${n ? " · " + n + (n === 1 ? " Nacht" : " Nächte") : ""}</p>` : ""}<div class="perf" style="margin-top:10px"><i></i></div>
     <div class="tk-g">${b.start ? `<div><span>${l1}</span><b>${wd(b.start)} ${fDs(b.start)}</b><br><span style="text-transform:none;font-size:14px;letter-spacing:0">${fT(b.start)} Uhr</span></div>` : ""}${b.end ? `<div><span>${l2}</span><b>${wd(b.end)} ${fDs(b.end)}</b><br><span style="text-transform:none;font-size:14px;letter-spacing:0">${fT(b.end)} Uhr</span></div>` : ""}<div><span>Nummer</span><b>${esc(b.nr || "–")}</b></div><div><span>Status</span><b>${payPill(b)}</b></div></div>`;
   }
-  return `<${tag} class="ticket" style="--c:${c};color:inherit"><div class="tk-h"><span class="row" style="gap:6px">${ic(BT[b.ty].icon, "s")}${esc(b.ty)}</span><span>${b.price ? fmt(b.price, b.cur, 0) : ""}</span></div>${inner}</${close}>`;
+  const st = stornoLight(b);
+  return `<${tag} class="ticket" style="--c:${c};color:inherit"><div class="tk-h"><span class="row" style="gap:6px">${ic(BT[b.ty].icon, "s")}${esc(b.ty)}</span><span>${b.price ? fmt(b.price, b.cur, 0) : ""}</span></div>${inner}${st ? `<div class="tk-st ${st.c}"><i></i>${esc(st.t)}</div>` : ""}</${close}>`;
 }
 
 /* ---------- Reise-Übersicht ---------- */
@@ -191,15 +192,31 @@ export function vBook(id) {
   const chips = (k, arr, lab) => `<div class="chips">${arr.map(v => `<button class="chip${b[k] === v ? " on" : ""}" data-a="bset" data-k="${k}" data-v="${esc(v)}" data-id="${esc(id)}">${esc(lab ? lab(v) : v)}</button>`).join("")}</div>`;
   h += `<div class="card"><h3>Bezahlung</h3>${chips("pay", ["offen", "Anzahlung", "bezahlt"])}<span class="sm muted">Bezahlt von</span>${chips("who", persWith([b.who]), NAME)}<span class="sm muted">Zahlungsmittel</span>${chips("pm", t.lists.pms)}
   <div class="row" style="margin:4px 0 6px"><span class="sp">${PERS().length === 2 ? "Für beide (wird geteilt)" : "Für alle (wird geteilt)"}</span><button class="switch${b.shared !== false ? " on" : ""}" data-a="bshare" data-id="${esc(id)}" role="switch" aria-checked="${b.shared !== false}" aria-label="Geteilt"></button></div>
+  ${b.pay === "Anzahlung" ? depBox(b, id) : ""}
   ${b.price && isFx(b.cur) ? `<label class="f"><span>Echter Betrag laut Kreditkarte in €</span><input class="i" inputmode="decimal" data-f="ccEur" data-num="1" data-id="${esc(id)}" value="${b.ccEur ? nf(b.ccEur) : ""}" placeholder="optional"></label>` : ""}</div>`;
-  h += `<div class="card"><h3>Details</h3><dl class="kv">${b.addr ? `<dt>Adresse</dt><dd>${esc(b.addr)}</dd>` : ""}${b.nr ? `<dt>Nummer</dt><dd>${esc(b.nr)}</dd>` : ""}${b.storno ? `<dt>Storno</dt><dd>kostenlos bis ${fD(b.storno)}</dd>` : ""}${b.phone ? `<dt>Telefon</dt><dd><a href="tel:${esc(b.phone.replace(/[^\d+]/g, ""))}">${esc(b.phone)}</a></dd>` : ""}${b.vorOrt ? `<dt>Zahlung</dt><dd>vor Ort</dd>` : ""}</dl>
+  h += `<div class="card"><h3>Details</h3><dl class="kv">${b.addr ? `<dt>Adresse</dt><dd>${esc(b.addr)}</dd>` : ""}${b.nr ? `<dt>Nummer</dt><dd>${esc(b.nr)}</dd>` : ""}${b.storno ? `<dt>Storno</dt><dd>${(st => st ? `<span class="pill ${st.c === "x" ? "" : st.c}">${st.c === "x" ? "nicht mehr kostenlos" : "kostenlos bis " + fD(b.storno)}</span>` : "kostenlos bis " + fD(b.storno))(stornoLight(b))}</dd>` : ""}${b.phone ? `<dt>Telefon</dt><dd><a href="tel:${esc(b.phone.replace(/[^\d+]/g, ""))}">${esc(b.phone)}</a></dd>` : ""}${b.vorOrt ? `<dt>Zahlung</dt><dd>vor Ort</dd>` : ""}</dl>
   <label class="f"><span>Notizen</span><textarea class="i" data-f="notes" data-id="${esc(id)}" placeholder="Notizen">${esc(b.notes || "")}</textarea></label></div>`;
-  if (b.ty === "Hotel") h += `<div class="card"><h3>Vor Ort</h3><div class="two"><label class="f" style="margin-top:0"><span>Zimmer</span><input class="i" data-f="room" data-id="${esc(id)}" value="${esc(b.room || "")}" placeholder="Nr."></label><label class="f" style="margin-top:0"><span>Frühstück</span><input class="i" data-f="breakfast" data-id="${esc(id)}" value="${esc(b.breakfast || "")}" placeholder="z. B. 6:30–10:00"></label></div><div class="two"><label class="f"><span>WLAN-Name</span><input class="i" data-f="wifi" data-id="${esc(id)}" value="${esc(b.wifi || "")}"></label><label class="f"><span>WLAN-Passwort</span><input class="i" data-f="wifipw" data-id="${esc(id)}" value="${esc(b.wifipw || "")}"></label></div></div>`;
+  if (isStay(b)) h += stayCard(b, id);
   if (b.ty === "Mietwagen") h += carCard(b, id);
   h += `<div class="card"><h3>Dateien und Fotos</h3>${filesBlock(b)}</div>
   <button class="btn g" data-a="bedit" data-id="${esc(id)}">${ic("pencil")}Angaben bearbeiten</button>
   <button class="btn d" style="margin-top:12px" data-a="bdel" data-id="${esc(id)}">${ic("trash")}Buchung löschen</button>`;
   return { title: b.t, html: h };
+}
+/* Unterkunft: feste Felder (WLAN, Türcode usw.), bearbeitet im Buchungsfenster, offline als Teil der Buchung */
+const COPYF = { wifi: 1, wifipw: 1, door: 1 };
+function stayCard(b, id) {
+  const rows = STAY_F.filter(([k]) => String(b[k] || "").trim());
+  const kv = rows.map(([k, l]) => `<div class="sty-r"><span class="sty-l">${esc(l)}</span><span class="sty-v${k === "wifipw" || k === "door" ? " code" : ""}">${esc(b[k])}</span>${COPYF[k] ? `<button class="gbtn ic sm" data-a="copy" data-v="${esc(b[k])}" data-l="${esc(l)}" aria-label="${esc(l)} kopieren">${ic("copy", "s")}</button>` : ""}</div>`).join("");
+  return `<div class="card stay"><h3>Unterkunft</h3>${kv ? `<div class="sty">${kv}</div>` : `<p class="sm muted" style="margin:0 0 6px">Noch keine Infos zu Check-in, Türcode, WLAN oder Parken.</p>`}
+  <button class="btn t" style="margin-top:10px" data-a="bedit" data-id="${esc(id)}" data-sec="stay">${ic("pencil")}${kv ? "Unterkunft-Infos bearbeiten" : "Unterkunft-Infos eintragen"}</button>
+  <div class="two" style="margin-top:6px"><label class="f"><span>Zimmer</span><input class="i" data-f="room" data-id="${esc(id)}" value="${esc(b.room || "")}" placeholder="Nr."></label><label class="f"><span>Frühstück</span><input class="i" data-f="breakfast" data-id="${esc(id)}" value="${esc(b.breakfast || "")}" placeholder="z. B. 6:30–10:00"></label></div></div>`;
+}
+/* Anzahlung: Betrag in der Währung der Buchung und Datum der Restzahlung */
+function depBox(b, id) {
+  const d = depAmt(b);
+  return `<div class="two"><label class="f"><span>Anzahlung in ${esc(curSym(b.cur || "EUR"))}</span><input class="i" inputmode="decimal" data-f="dep" data-num="1" data-id="${esc(id)}" value="${b.dep ? nf(b.dep) : ""}" placeholder="Betrag"></label><label class="f"><span>Rest fällig am</span><input class="i" type="date" data-f="restDue" data-id="${esc(id)}" value="${esc(b.restDue || "")}"></label></div>
+  ${b.price ? `<p class="sm" style="margin:8px 4px 4px">${d ? `Angezahlt <b>${fmt(d, b.cur)}</b> · Rest <b>${fmt(restAmt(b), b.cur)}</b>` : `Noch keine Anzahlung eingetragen. Rest <b>${fmt(b.price, b.cur)}</b>`}${b.restDue ? " · fällig " + fD(b.restDue) : ""}${b.vorOrt ? " · vor Ort" : ""}</p>` : ""}`;
 }
 function carCard(b, id) {
   const km = (+b.kmR && +b.kmA) ? (+b.kmR) - (+b.kmA) : 0;
@@ -212,7 +229,7 @@ function carCard(b, id) {
   <h3 style="margin-top:16px">Tankstopps${tanks.length ? `<span class="sm">${eur2(sum)}</span>` : ""}</h3>${tanks.length ? `<div class="list" style="background:var(--fill)">${tanks.map(x => `<div class="it" style="background:none" data-a="exp" data-id="${esc(x.id)}" role="button"><span class="badge">${ic("fuel")}</span><div class="tx"><div class="t">${fD(x.date)}${x.note && x.note !== "Tankstopp" ? " · " + esc(x.note) : ""}</div><div class="s">${esc(NAME(x.who))}</div></div><b class="num">${fmt(x.amt, x.cur)}</b></div>`).join("")}</div>` : ""}
   <button class="btn t" style="margin-top:8px" data-a="tank" data-id="${esc(id)}">${ic("fuel")}Tankstopp erfassen</button></div>`;
 }
-A.copy = async el => { const v = el.dataset.v; if (!v) return; try { await navigator.clipboard.writeText(v); haptic(); toast("Nummer kopiert"); } catch (e) { toast(v); } };
+A.copy = async el => { const v = el.dataset.v; if (!v) return; try { await navigator.clipboard.writeText(v); haptic(); toast((el.dataset.l || "Nummer") + " kopiert"); } catch (e) { toast(v); } };
 A.icsB = (el, id) => { const b = get(id); toCalendar(b.t, bookEvents(b)); };
 A.bset = (el, id) => {
   const k = el.dataset.k, v = el.dataset.v, b = get(id), p = { [k]: v };
@@ -224,7 +241,7 @@ const allNow = () => { const g = gp(), a = PERS(); return g.length === a.length 
 A.bshare = (el, id) => { const b = get(id), on = b.shared === false; patch(id, { shared: on, split: on ? allNow() : null }); haptic(); };
 A.carph = (el, id) => { const b = get(id), k = el.dataset.k, a = (b[k] || []).slice(); a[+el.dataset.i] = !a[+el.dataset.i]; patch(id, { [k]: a }); haptic(); };
 A.tank = (el, id) => expSheet(null, { cat: "Sprit", bid: id, note: "Tankstopp", cur: isFx(FX.code) ? FX.code : "EUR" });
-A.bedit = (el, id) => bookSheet(id);
+A.bedit = (el, id) => bookSheet(id, null, el.dataset.sec);
 A.bdel = async (el, id) => { if (!(await confirmDel("Diese Buchung löschen?"))) return; remove(id); go("#reise"); toast("Buchung gelöscht", { undo: () => restore(id) }); };
 A.newhotel = el => { const d = el.dataset.d; bookSheet(null, { ty: "Hotel", start: d + "T15:00" + awayOff(d), end: addDay(d) + "T11:00" + awayOff(addDay(d)) }); };
 const addDay = d => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + 1); return todayISO(x); };
@@ -236,7 +253,7 @@ function legRow(l, i) {
   <label class="f"><span>Abflug (Ortszeit)</span><input class="i" type="datetime-local" name="ld${i}" value="${esc((l.dep || "").slice(0, 16))}"></label>${tzs("dep")}
   <label class="f"><span>Ankunft (Ortszeit)</span><input class="i" type="datetime-local" name="la${i}" value="${esc((l.arr || "").slice(0, 16))}"></label>${tzs("arr")}</div>`;
 }
-export function bookSheet(id, pre) {
+export function bookSheet(id, pre, focus) {
   const x = id ? get(id) : Object.assign({ ty: "Hotel", cur: isFx(FX.code) ? FX.code : "EUR", pay: "offen", shared: true }, pre || {});
   if (!x) return;
   const legs = x.legs && x.legs.length ? x.legs : [{}];
@@ -250,10 +267,15 @@ export function bookSheet(id, pre) {
   <label class="f"><span>Koordinaten (für Karte und Wetter)</span><div class="inl"><input class="i" name="ll" value="${x.lat != null && x.lat !== "" ? esc(x.lat + ", " + x.lng) : ""}" placeholder="über „Suchen“ oder 52.87, -118.08"><button type="button" class="gbtn" data-a="geo">${ic("search", "s")}Suchen</button></div></label><div id="geoR"></div>
   <div class="two"><label class="f"><span>Preis</span><input class="i" name="price" inputmode="decimal" value="${x.price ? nf(x.price) : ""}"></label><label class="f"><span>Währung</span><select class="i" name="cur">${[...new Set([FX.code, isFx(x.cur) ? x.cur : "EUR", "EUR"])].map(c => `<option value="${esc(c)}"${(x.cur || "EUR") === c ? " selected" : ""}>${esc(curSym(c))}</option>`).join("")}</select></label></div>
   <div class="two"><label class="f"><span>Kostenlos stornierbar bis</span><input class="i" type="date" name="storno" value="${esc(x.storno || "")}"></label><label class="f"><span>Telefon</span><input class="i" type="tel" name="phone" value="${esc(x.phone || "")}"></label></div>
-  <label class="row" style="margin-top:16px"><span class="sp">Zahlung vor Ort</span><input type="checkbox" name="vorOrt" ${x.vorOrt ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--acc)"></label>`;
+  <label class="row" style="margin-top:16px"><span class="sp">Zahlung vor Ort</span><input type="checkbox" name="vorOrt" ${x.vorOrt ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--acc)"></label>
+  <div id="bkS"${isStay(x) ? "" : " hidden"}><div class="sec" style="margin-top:22px">Unterkunft</div>
+  ${(F => `<div class="two">${F("cin")}${F("cout")}</div>${F("keys")}${F("door")}<div class="two">${F("wifi")}${F("wifipw")}</div>${F("parking")}`)(k => stayIn(x)(STAY_F.find(f => f[0] === k)))}</div>`;
   sheet({
     title: id && !x.ph ? "Buchung bearbeiten" : "Buchung eintragen", body,
-    onOpen: r => { r.querySelector('[name="ty"]').addEventListener("change", e => { const f = e.target.value === "Flug"; r.querySelector("#bkL").hidden = !f; r.querySelector("#bkT").hidden = f; }); },
+    onOpen: r => {
+      r.querySelector('[name="ty"]').addEventListener("change", e => { const f = e.target.value === "Flug"; r.querySelector("#bkL").hidden = !f; r.querySelector("#bkT").hidden = f; r.querySelector("#bkS").hidden = !isStay({ ty: e.target.value }); });
+      if (focus === "stay") setTimeout(() => { const s = r.querySelector("#bkS"); if (s && !s.hidden) { s.scrollIntoView({ block: "start" }); s.querySelector("input")?.focus({ preventScroll: true }); } }, 350);
+    },
     save: r => {
       const t = fv(r, "t"); if (!t) { toast("Bitte einen Namen eingeben"); return false; }
       const ty = fv(r, "ty"), off = fv(r, "tz"), dt = v => v ? v.slice(0, 16) + off : "";
@@ -265,11 +287,13 @@ export function bookSheet(id, pre) {
         r.querySelectorAll("[data-leg]").forEach(el => { const i = el.dataset.leg, g = n => fv(r, n + i); const d = g("ld"), a = g("la"); if (!g("ln") && !d) return; L.push({ nr: g("ln").toUpperCase().replace(/\s/g, ""), f: g("lf").toUpperCase(), to: g("lo").toUpperCase(), dep: d ? d.slice(0, 16) + fv(r, `lt${i}_dep`) : "", arr: a ? a.slice(0, 16) + fv(r, `lt${i}_arr`) : "" }); });
         p.legs = L; p.start = L[0] ? L[0].dep : ""; p.end = L.length ? L[L.length - 1].arr : "";
       } else { p.start = dt(fv(r, "start")); p.end = dt(fv(r, "end")); }
+      if (isStay({ ty })) STAY_F.forEach(([k]) => { const v = fv(r, "s_" + k); if (v || (x[k] != null && x[k] !== "")) p[k] = v; });
       if (id) patch(id, p);
       else { const nid = add("book", Object.assign({ pay: "offen", shared: true, split: allNow() }, p)); setTimeout(() => go("#buchung/" + nid), 60); }
       toast("Gespeichert");
     }
   });
 }
+function stayIn(x) { return ([k, l, ph]) => `<label class="f"><span>${esc(l)}</span><input class="i" name="s_${k}" value="${esc(x[k] || "")}"${ph ? ` placeholder="${esc(ph)}"` : ""} autocomplete="off" autocapitalize="off" spellcheck="false"></label>`; }
 A.addleg = el => { const box = el.closest(".sh-b").querySelector("#legs"); const i = box.querySelectorAll("[data-leg]").length; box.insertAdjacentHTML("beforeend", legRow({}, i)); };
 export { saveUI, S, closeSheet };
