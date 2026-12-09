@@ -1,24 +1,28 @@
 /* Aufgaben: Liste nach Gruppen, Wichtig, Detailseite */
-import { esc, ic, fD, rel, todayISO, haptic } from "../core.js";
+import { esc, ic, fD, rel, todayISO, haptic, eur2 } from "../core.js";
 import { get, patch, add, remove, restore } from "../store.js";
-import { tasks, sortTasks, taskStats, ME, NAME, trip } from "../model.js";
+import { tasks, sortTasks, taskStats, ME, NAME, trip, PERS, persWith, taskAs, forMe, expE } from "../model.js";
+import { expSheet } from "./money.js";
 import { A, UI, chips, prog, ck, swRow, groupHead, isClosed, filesBlock, saveUI } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel } from "../ui.js";
 import { toCalendar } from "../export.js";
 import { go } from "../nav.js";
 
 function row(x) {
-  const [s, c] = x.done ? ["erledigt" + (x.by ? " von " + NAME(x.by) : "") + (x.at ? " am " + fD(x.at) : ""), ""] : rel(x.due);
+  const [s0, c] = x.done ? ["erledigt" + (x.by ? " von " + NAME(x.by) : "") + (x.at ? " am " + fD(x.at) : ""), ""] : rel(x.due);
+  const s = [s0, asText(x)].filter(Boolean).join(" · ");
   return swRow(`<div class="it${x.done ? " dn" : ""}" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="tdone" data-lp="task" data-go="#aufgabe/${esc(x.id)}">${ck(x.done, "tdone", x.id)}<div class="tx"><div class="t">${esc(x.t)}</div>${s ? `<div class="s ${c === "r" ? "red" : c === "w" ? "warn" : ""}">${esc(s)}</div>` : ""}</div>${x.star && !x.done ? ic("star", "s star") : ""}${(x.files || []).length ? ic("clip", "s faint") : ""}${ic("right", "s faint")}</div>`);
 }
+/** „für Anna“, wenn nicht alle zuständig sind */
+function asText(x) { const a = taskAs(x); return a.length && a.length < PERS().length ? "für " + a.map(NAME).join(", ") : ""; }
 function grp(key, title, list) {
   const dn = list.filter(x => x.done).length;
   return groupHead("t" + key, title, `${dn}/${list.length}`) + (isClosed("t" + key) ? "" : `<div class="list">${list.map(row).join("")}</div>`);
 }
 export function vTasks() {
   const all = tasks(), [d, t] = taskStats();
-  const list = UI.tf === "offen" ? all.filter(x => !x.done) : all;
-  let h = chips("tf", [["alle", "Alle"], ["offen", "Nur offene"]], UI.tf) + prog(d, t, "erledigt");
+  const list = UI.tf === "offen" ? all.filter(x => !x.done) : UI.tf === "mine" ? all.filter(x => forMe(x)) : all;
+  let h = chips("tf", [["alle", "Alle"], ["offen", "Nur offene"], ["mine", "Für mich"]], UI.tf) + prog(d, t, "erledigt");
   const star = sortTasks(list.filter(x => x.star));
   if (star.length) h += grp("★", "Wichtig", star);
   const gs = trip().lists.groups.slice();
@@ -36,7 +40,10 @@ export function vTask(id) {
   <p class="sub" style="margin-left:48px">${x.done ? "Erledigt" + (x.by ? " von " + esc(NAME(x.by)) : "") + (x.at ? " am " + fD(x.at) : "") : s ? `<span class="${c === "r" ? "red" : c === "w" ? "warn" : ""}">${esc(s)}</span>` : "Ohne Frist"}</p>
   <div class="card"><label class="f" style="margin-top:0"><span>Frist</span><input class="i" type="date" data-f="due" data-id="${esc(id)}" value="${esc(x.due || "")}"></label>
   <label class="f"><span>Gruppe</span><select class="i" data-f="g" data-id="${esc(id)}">${groups.concat(groups.includes(x.g) || !x.g ? [] : [x.g]).map(g => `<option${g === x.g ? " selected" : ""}>${esc(g)}</option>`).join("")}</select></label>
-  <div class="row" style="margin-top:14px"><span class="sp">Wichtig</span><button class="switch${x.star ? " on" : ""}" data-a="star" data-id="${esc(id)}" role="switch" aria-checked="${!!x.star}" aria-label="Wichtig"></button></div></div>
+  <div class="row" style="margin-top:14px"><span class="sp">Wichtig</span><button class="switch${x.star ? " on" : ""}" data-a="star" data-id="${esc(id)}" role="switch" aria-checked="${!!x.star}" aria-label="Wichtig"></button></div>
+  <div class="row" style="margin-top:14px"><span class="sp">Kostet etwas<br><span class="xs muted">Beim Abhaken den Betrag als Ausgabe eintragen</span></span><button class="switch${x.cost ? " on" : ""}" data-a="tcost" data-id="${esc(id)}" role="switch" aria-checked="${!!x.cost}" aria-label="Kostet etwas"></button></div>
+  ${x.exp && get(x.exp) ? `<button class="cell" data-a="exp" data-id="${esc(x.exp)}" style="width:100%;text-align:left;margin-top:12px;border-radius:14px;background:var(--fill)"><span class="sq" style="--c:#30B05A">${ic("wallet")}</span><span class="sp">Ausgabe ${eur2(expE(get(x.exp)))}</span>${ic("right", "s chev")}</button>` : ""}</div>
+  ${asCard(x)}
   <div class="card"><label class="f" style="margin-top:0"><span>Notiz</span><textarea class="i" data-f="note" data-id="${esc(id)}" placeholder="Notiz">${esc(x.note || "")}</textarea></label>
   <label class="f"><span>Link</span><div class="inl"><input class="i" type="url" inputmode="url" placeholder="https://" data-f="link" data-id="${esc(id)}" value="${esc(x.link || "")}">${/^https?:\/\//.test(x.link || "") ? `<a class="gbtn ic" href="${esc(x.link)}" target="_blank" rel="noopener" aria-label="Link öffnen">${ic("link")}</a>` : ""}</div></label></div>
   <div class="card"><h3>Anhänge</h3>${filesBlock(x)}</div>
@@ -45,6 +52,20 @@ export function vTask(id) {
   return { title: x.t, html: h };
 }
 
+/** Zuständig: niemand gewählt = alle Mitreisenden */
+function asCard(x) {
+  const as = taskAs(x);
+  return `<div class="card"><h3>Zuständig</h3><div class="chips" style="margin:0">${[["", "Alle"]].concat(persWith(as).map(p => [p, NAME(p)])).map(([v, l]) => `<button class="chip${(v ? as.includes(v) : !as.length) ? " on" : ""}" data-a="tas" data-id="${esc(x.id)}" data-v="${esc(v)}">${esc(l)}</button>`).join("")}</div>
+  <p class="xs muted" style="margin-top:8px">${as.length ? "Erinnerungen bekommt nur " + esc(as.map(NAME).join(" und ")) + "." : "Erinnerungen bekommen alle Mitreisenden."}</p></div>`;
+}
+const asNext = (as, v) => { if (!v) return []; const a = as.includes(v) ? as.filter(q => q !== v) : as.concat(v); return a.length >= PERS().length && PERS().every(q => a.includes(q)) ? [] : a; };
+A.tas = (el, id) => { const x = get(id); if (!x) return; patch(id, { as: asNext(taskAs(x), el.dataset.v) }); haptic(); };
+A.tcost = (el, id) => { const x = get(id); patch(id, { cost: !x.cost }); haptic(); };
+A.taspick = el => {
+  const r = el.closest(".sh-b"), inp = r.querySelector('[name="as"]'), cur = inp.value ? inp.value.split(",") : [];
+  const a = asNext(cur, el.dataset.v); inp.value = a.join(",");
+  r.querySelectorAll('[data-a="taspick"]').forEach(b => b.classList.toggle("on", b.dataset.v ? a.includes(b.dataset.v) : !a.length)); haptic();
+};
 export function newTask(pre = {}) {
   const groups = trip().lists.groups;
   sheet({
@@ -52,8 +73,10 @@ export function newTask(pre = {}) {
     body: `<label class="f" style="margin-top:0"><span>Aufgabe</span><input class="i" name="t" maxlength="140" autofocus enterkeyhint="done" placeholder="Was ist zu tun?"></label>
     <div class="two"><label class="f"><span>Gruppe</span><select class="i" name="g">${groups.map(g => `<option${g === (pre.g || groups[0]) ? " selected" : ""}>${esc(g)}</option>`).join("")}</select></label>
     <label class="f"><span>Frist</span><input class="i" type="date" name="due" value="${esc(pre.due || "")}"></label></div>
-    <label class="row" style="margin-top:16px"><span class="sp">Wichtig</span><input type="checkbox" name="star" style="width:22px;height:22px;accent-color:var(--acc)"></label>`,
-    save: r => { const t = fv(r, "t"); if (!t) { toast("Bitte eine Aufgabe eingeben"); return false; } add("task", { t, g: fv(r, "g"), due: fv(r, "due"), star: fv(r, "star"), note: "", link: "", done: false }); toast("Aufgabe angelegt"); }
+    <span class="f"><span>Zuständig</span></span><input type="hidden" name="as" value=""><div class="chips" style="margin-top:0">${[["", "Alle"]].concat(PERS().map(p => [p, NAME(p)])).map(([v, l]) => `<button type="button" class="chip${v ? "" : " on"}" data-a="taspick" data-v="${esc(v)}">${esc(l)}</button>`).join("")}</div>
+    <label class="row" style="margin-top:10px"><span class="sp">Wichtig</span><input type="checkbox" name="star" style="width:22px;height:22px;accent-color:var(--acc)"></label>
+    <label class="row" style="margin-top:12px"><span class="sp">Kostet etwas <span class="xs muted">(beim Abhaken Betrag eintragen)</span></span><input type="checkbox" name="cost" style="width:22px;height:22px;accent-color:var(--acc)"></label>`,
+    save: r => { const t = fv(r, "t"); if (!t) { toast("Bitte eine Aufgabe eingeben"); return false; } const as = fv(r, "as"); add("task", { t, g: fv(r, "g"), due: fv(r, "due"), star: fv(r, "star"), cost: fv(r, "cost"), as: as ? as.split(",") : [], note: "", link: "", done: false }); toast("Aufgabe angelegt"); }
   });
 }
 
@@ -63,10 +86,12 @@ export function toggleTask(id, el) {
   if (el) { el.classList.toggle("on", v); el.classList.add("pop"); }
   haptic();
   setTimeout(() => patch(id, v ? { done: true, by: ME() || "", at: todayISO() } : { done: false, by: "", at: "" }), v ? 380 : 0);
+  // R5: Aufgabe kostet etwas → Ausgabe gleich mit eintragen
+  if (v && x.cost && !(x.exp && get(x.exp))) setTimeout(() => expSheet(null, { note: x.t, tid: id, cat: /versicher/i.test(x.t) ? "Versicherung" : "Sonstiges", date: todayISO() }), 520);
 }
 A.tdone = (el, id) => toggleTask(id, el.classList.contains("ck") ? el : el.querySelector(".ck"));
 A.star = (el, id) => { const x = get(id); patch(id, { star: !x.star }); haptic(); };
-A.tdel = async (el, id) => { if (!(await confirmDel("Diese Aufgabe löschen?"))) return; remove(id); go("#aufgaben"); toast("Aufgabe gelöscht", { undo: () => restore(id) }); };
+A.tdel = async (el, id) => { if (!(await confirmDel("Diese Aufgabe löschen?"))) return; remove(id); go("#listen"); toast("Aufgabe gelöscht", { undo: () => restore(id) }); };
 A.icsT = (el, id) => { const x = get(id); toCalendar("Aufgabe", [{ uid: x.id, t: x.t, day: x.due, d: x.note || "" }]); };
 A.seg = el => { const k = el.dataset.k; UI[k] = el.dataset.v; saveUI(); };
 export function taskMenu(row) {

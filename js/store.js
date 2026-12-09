@@ -307,6 +307,19 @@ export async function tripNew(id, withUids) {
   if (!S.known.includes(tripScope(id))) S.known = S.known.concat(tripScope(id));
   return people;
 }
+/** Konto zur Reise hinzufügen (person leer: Kürzel vergibt die Datenbank) oder entfernen. Gibt die Mitreisenden zurück. */
+export async function tripMember(tripId, uid, person, remove) {
+  let people;
+  if (S.mode === "cloud") people = await rpc("k27_trip_member", { p_trip: tripId, p_user: uid, p_person: person || null, p_remove: !!remove });
+  else {
+    const t = S.trips.find(x => x.id === tripId), cur = ((t && t.people) || []).filter(p => p.uid !== uid);
+    const a = S.people.find(p => p.uid === uid) || { uid, name: "" };
+    people = remove ? cur : cur.concat(Object.assign({}, a, { person }));
+  }
+  if (Array.isArray(people)) S.trips = S.trips.map(t => t.id === tripId ? Object.assign({}, t, { people }) : t);
+  saveMeta(); emit("trips");
+  return people || [];
+}
 /** Reise löschen oder wiederherstellen */
 export async function tripSet(id, deleted) {
   if (S.mode === "cloud") await rpc("k27_trip_set", { p_trip: id, p_deleted: deleted });

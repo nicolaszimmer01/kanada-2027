@@ -7,7 +7,7 @@ import { sheet, fv, toast, contextMenu, actionSheet } from "../ui.js";
 
 const who = () => UI.pv || ME() || PERS()[0];
 /** Reiter je Person: ich zuerst, dazu ehemalige Mitreisende, für die noch etwas eingetragen ist */
-const order = list => persWith(list.map(x => x.for));
+const order = list => persWith(list.map(x => x.for)).concat("G");
 
 function packRow(x, p) {
   const on = chk(x, p), q = x.q || 1;
@@ -16,10 +16,11 @@ function packRow(x, p) {
 }
 export function vPack() {
   const p = who(), me = ME();
-  const all = packs(), mine = all.filter(x => x.for === p || x.for === "B");
+  const all = packs(), mine = p === "G" ? all.filter(x => x.for === "G") : all.filter(x => x.for === p || x.for === "B");
   const [pd, pt] = packStats(p);
   const hb = mine.filter(x => x.hb), hbd = hb.filter(x => chk(x, p)).length;
   let h = chips("pv", order(all).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p);
+  if (p === "G") h += `<p class="sm muted" style="margin:-4px 4px 12px">Gemeinsame Sachen packt einer für alle, z. B. Reiseapotheke oder Ladegeräte. Ein Häkchen reicht.</p>`;
   h += prog(pd, pt, "gepackt", hb.length ? `<p class="pg-s">${ic("backpack", "s")}Handgepäck ${hbd} von ${hb.length}</p>` : "");
   const buy = all.filter(x => x.buy && (x.for === p || x.for === "B"));
   if (buy.length) h += `<a class="card row" href="#einkauf" data-lv="shop" style="color:inherit">${ic("cart", "warn")}<span class="sp">${buy.length} Teil${buy.length > 1 ? "e" : ""} noch kaufen</span>${ic("right", "s faint")}</a>`;
@@ -52,14 +53,14 @@ A.preset = async () => {
   toast("Packliste zurückgesetzt");
 };
 export function packSheet(id) {
-  const x = id ? get(id) : { t: "", cat: trip().lists.packcats[1], for: ME() || "B", q: 1, hb: false, buy: false };
+  const x = id ? get(id) : { t: "", cat: trip().lists.packcats[1], for: UI.pv === "G" ? "G" : ME() || "B", q: 1, hb: false, buy: false };
   if (!x) return;
   const cats = trip().lists.packcats.concat(trip().lists.packcats.includes(x.cat) ? [] : [x.cat]);
   sheet({
     title: id ? "Packstück" : "Neues Packstück",
     body: `<label class="f" style="margin-top:0"><span>Was</span><input class="i" name="t" value="${esc(x.t)}" maxlength="80" ${id ? "" : "autofocus"} placeholder="z. B. Wanderschuhe"></label>
     <label class="f"><span>Kategorie</span><select class="i" name="cat">${cats.map(c => `<option${c === x.cat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
-    <span class="f"><span>Für</span></span><input type="hidden" name="for" value="${x.for}"><div class="seg">${[["B", PERS().length === 2 ? "Beide, je eigenes" : "Alle, je eigenes"]].concat(persWith([x.for]).map(k => [k, NAME(k)])).map(([v, l]) => `<button type="button" class="${x.for === v ? "on" : ""}" data-a="pick" data-n="for" data-v="${v}">${esc(l)}</button>`).join("")}</div>
+    <span class="f"><span>Für</span></span><input type="hidden" name="for" value="${x.for}"><div class="seg">${[["B", "Jede Person"]].concat(persWith([x.for]).filter(k => k !== "G").map(k => [k, NAME(k)])).concat([["G", "Gemeinsam"]]).map(([v, l]) => `<button type="button" class="${x.for === v ? "on" : ""}" data-a="pick" data-n="for" data-v="${v}">${esc(l)}</button>`).join("")}</div>
     <span class="f"><span>Wo</span></span><input type="hidden" name="hb" value="${x.hb ? 1 : 0}"><div class="seg">${[["0", "Koffer"], ["1", "Handgepäck"]].map(([v, l]) => `<button type="button" class="${String(x.hb ? 1 : 0) === v ? "on" : ""}" data-a="pick" data-n="hb" data-v="${v}">${l}</button>`).join("")}</div>
     <div class="row" style="margin-top:6px"><span class="sp">Menge</span><div class="stepper"><button type="button" data-a="sq" data-d="-1" aria-label="Weniger">${ic("minus", "s")}</button><b id="sqv">${x.q || 1}</b><button type="button" data-a="sq" data-d="1" aria-label="Mehr">${ic("plus", "s")}</button></div><input type="hidden" name="q" value="${x.q || 1}"></div>
     <label class="row" style="margin-top:16px"><span class="sp">Noch kaufen</span><input type="checkbox" name="buy" ${x.buy ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--acc)"></label>

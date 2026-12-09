@@ -121,7 +121,8 @@ export function expSheet(id, pre = {}) {
       if (bl && bl.files.length) o.files = [await addFile(bl.files[0])];
       else if (photo && !id) o.files = [await addFile(photo)];
       if (pre.bid) o.bid = pre.bid;
-      if (id) patch(id, o); else add("exp", o);
+      if (pre.tid) o.tid = pre.tid;
+      if (id) patch(id, o); else { const nid = add("exp", o); if (pre.tid && nid) patch(pre.tid, { exp: nid }); }
       toast(id ? "Gespeichert" : "Ausgabe erfasst");
     }
   });
