@@ -766,3 +766,26 @@ body:has(.scrim.in) .toast:not(.in){opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){#splash img{animation:none}#splash{transition:none}}
 .pcalc .minis .tipd{margin-top:2px;font-size:12px;opacity:.85}
 .pcalc .minis span{display:block}
+/* ---------- Paket B ---------- */
+/* F10: Umfragen */
+.poll .pq{font-size:19px;font-weight:700;letter-spacing:-.2px;line-height:1.25}
+.poll .ps{margin:4px 0 10px}
+.popts{display:flex;flex-direction:column;gap:8px}
+.popt{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:14px;background:var(--fill);color:inherit;transition:background .15s,transform .15s}
+.popt:active{transform:scale(.985)}
+.popt.on{background:color-mix(in srgb,var(--acc) 16%,var(--fill));box-shadow:inset 0 0 0 1.5px var(--acc)}
+.popt .pr{display:flex;align-items:center;gap:10px}
+.popt .pk{width:22px;height:22px;flex:none;border-radius:50%;border:1.5px solid var(--faint);display:grid;place-items:center;color:var(--onacc)}
+.popt .pk.sq{border-radius:7px}
+.popt.on .pk{background:var(--acc);border-color:var(--acc)}
+.popt .pk svg{width:14px;height:14px}
+.popt .pt{flex:1;font-size:16px;font-weight:550}
+.popt .pn{font-size:14px;font-variant-numeric:tabular-nums;color:var(--mut)}
+.popt .pbar{display:block;height:6px;border-radius:3px;background:var(--fill2);margin:8px 0 0 32px;overflow:hidden}
+.popt .pbar i{display:block;height:100%;border-radius:3px;background:var(--acc);transition:width .5s var(--ease)}
+.popt .pw{display:block;margin:5px 0 0 32px;font-size:13px;color:var(--mut)}
+.popt[disabled]{opacity:1}
+.poll.closed .popt:not(.win) .pbar i{background:var(--faint)}
+.popt.win .pt{font-weight:700}
+.poll .pa{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:10px}
+.poll .pa .lnk{font-size:15px;font-weight:600}
