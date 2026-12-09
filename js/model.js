@@ -68,6 +68,8 @@ export const places = () => all("place");
 export const memos = () => all("memo");
 export const exps = () => all("exp");
 export const soss = () => all("sos").slice().sort(byOrd);
+/** Länder-Infos der Reise (Abschnitte, nach ord); off = beim Ersetzen ausgeblendet */
+export const lands = () => all("land").filter(x => !x.off).sort(byOrd);
 
 export function sortTasks(a) {
   return a.slice().sort((x, y) => (!!x.done - !!y.done) || ((x.due || "9") < (y.due || "9") ? -1 : (x.due || "9") > (y.due || "9") ? 1 : 0) || (x.t || "").localeCompare(y.t || ""));

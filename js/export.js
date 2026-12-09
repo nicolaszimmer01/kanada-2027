@@ -1,6 +1,6 @@
 /* Reisen · Ausgabe: Kalender (.ics), Excel (.xlsx), PDF, Teilen, Import-Code von Claude, Sicherung */
 import { fD, fT, nf, todayISO, pdt, BT, eur2, cad2, money as fmtM, isFx, FX } from "./core.js";
-import { S, tempLink, cloudReady, all, get, patch, add, getIn, patchIn, addIn, itemsIn, tripScope, tripOf } from "./store.js";
+import { S, tempLink, cloudReady, all, get, patch, add, remove, getIn, patchIn, addIn, allIn, itemsIn, tripScope, tripOf } from "./store.js";
 import { trip, NAME, PERS, persWith, books, tasks, packs, exps, soss, money, rate, bookE, expE, chk, bookCat, docs } from "./model.js";
 import { toast } from "./ui.js";
 
@@ -167,6 +167,7 @@ export async function exportPdf() {
 /* ---------- Import-Code von Claude ---------- */
 // Format: "K27:" + base64url(JSON {v:1, trip?: "<Reise>", items:[{id?, kind, data}]})
 // Ohne trip landet alles in der gerade geöffneten Reise.
+// Länder-Infos (kind "land", data {t, body, src, asof, ord}) kommen als ganzer Satz: Er ersetzt die vorhandenen der Reise.
 export function parseImport(text) {
   const m = String(text || "").match(/K27:([A-Za-z0-9_\-=+/]+)/);
   if (!m) throw new Error("Kein Import-Code gefunden. Er beginnt mit K27:");
@@ -174,8 +175,9 @@ export function parseImport(text) {
   const json = new TextDecoder().decode(Uint8Array.from(atob(b), c => c.charCodeAt(0)));
   const o = JSON.parse(json);
   const items = Array.isArray(o) ? o : o.items || [o];
-  const ok = new Set(["task", "pack", "doc", "book", "abl", "shop", "place", "memo", "exp", "sos", "cfg", "info"]);
-  items.forEach(it => { if (!it || !ok.has(it.kind) || typeof it.data !== "object") throw new Error("Unbekannter Eintrag im Code"); });
+  const ok = new Set(["task", "pack", "doc", "book", "abl", "shop", "place", "memo", "exp", "sos", "cfg", "info", "land"]);
+  items.forEach(it => { if (!it || !ok.has(it.kind) || !it.data || typeof it.data !== "object") throw new Error("Unbekannter Eintrag im Code"); });
+  items.forEach(it => { if (it.kind === "land" && (typeof it.data.t !== "string" || !it.data.t.trim() || typeof it.data.body !== "string")) throw new Error("Länder-Info ohne Titel oder Text"); });
   const out = items.slice();
   if (o.trip && !Array.isArray(o)) {
     if (!tripOf(tripScope(o.trip))) throw new Error("Dieser Code gehört zu einer Reise, die es auf diesem Konto nicht gibt.");
@@ -186,11 +188,24 @@ export function parseImport(text) {
 const target = items => items.trip ? tripScope(items.trip) : S.scope;
 export function describeImport(it, items) {
   const d = it.data || {}, ex = it.id && getIn(target(items || []), it.id);
-  const what = { task: "Aufgabe", pack: "Packstück", doc: "Dokument", book: "Buchung", abl: "Abflug-Schritt", shop: "Einkauf", place: "Ort", memo: "Notiz", exp: "Ausgabe", sos: "Notfallnummer", cfg: "Einstellung", info: "Länder-Info" }[it.kind];
+  const what = { task: "Aufgabe", pack: "Packstück", doc: "Dokument", book: "Buchung", abl: "Abflug-Schritt", shop: "Einkauf", place: "Ort", memo: "Notiz", exp: "Ausgabe", sos: "Notfallnummer", cfg: "Einstellung", info: "Länder-Info", land: "Länder-Info" }[it.kind];
   return `${ex ? "Ändern" : "Neu"}: ${what}${d.t ? " · " + d.t : d.note ? " · " + d.note : ""}`;
+}
+const landsIn = s => allIn(s, "land").filter(x => !x.off);
+/** Hinweis für die Vorschau, wenn der Code die Länder-Infos der Reise ersetzt */
+export function landNote(items) {
+  if (!items.some(it => it.kind === "land")) return "";
+  const n = landsIn(target(items)).length;
+  return n ? `Ersetzt die bisherigen Länder-Infos dieser Reise (${n === 1 ? "1 Abschnitt" : n + " Abschnitte"}).` : "";
 }
 export function applyImport(items) {
   const s = target(items);
+  if (items.some(it => it.kind === "land")) {
+    const keep = new Set(items.filter(it => it.kind === "land" && it.id).map(it => it.id));
+    landsIn(s).forEach(x => { if (!keep.has(x.id)) { if (s === S.scope) remove(x.id); else patchIn(s, x.id, { off: true }, "land"); } });
+    let o = 0;
+    items.forEach(it => { if (it.kind === "land") it.data = Object.assign({ ord: ++o }, it.data, { off: false }); });
+  }
   items.forEach(it => { if (it.id && S.items.has(s + "|" + it.id)) patchIn(s, it.id, it.data, it.kind); else addIn(s, it.kind, it.data, it.id || undefined); });
 }
 export function makeImportCode(items) {
