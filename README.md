@@ -68,6 +68,6 @@ gerade geöffneten Reise.
 ## Push-Erinnerungen
 
 Der Job `Täglich` läuft stündlich und braucht das Repository-Secret `K27_PUSH_TOKEN`. Ohne Secret hält er nur die
-Datenbank wach. Pro Reise erinnert er einmal am Tag ab 8 Uhr (vor und nach der Reise Wiener Zeit, während der Reise
+Datenbank wach. Pro Reise erinnert er einmal am Tag zwischen 8 und 22 Uhr (vor und nach der Reise Wiener Zeit, während der Reise
 Ortszeit), und nur die Konten, die bei dieser Reise dabei sind. Die Protokolle sind öffentlich: Der Job gibt nur
 Zahlen aus, nie Inhalte oder Namen.

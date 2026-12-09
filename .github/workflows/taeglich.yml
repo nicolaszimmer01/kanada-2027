@@ -1,7 +1,7 @@
 # Reisen · täglicher Job
 # Hält die kostenlose Supabase-Datenbank wach und schickt Push-Erinnerungen an Fristen.
 # Läuft stündlich, weil jede Reise ihre eigene Ortszeit hat: Der Job prüft pro Reise selbst,
-# ob es 8 Uhr Wiener Zeit (während der Reise 8 Uhr Ortszeit) vorbei ist, und erinnert nur einmal pro Tag.
+# ob es zwischen 8 und 22 Uhr Wiener Zeit (während der Reise Ortszeit) ist, und erinnert nur einmal pro Tag.
 name: Täglich
 on:
   schedule:

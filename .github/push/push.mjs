@@ -1,7 +1,7 @@
 // Reisen · täglicher Job auf GitHub Actions (läuft stündlich, erinnert pro Reise einmal am Tag)
 // 1. Hält die kostenlose Supabase-Datenbank wach.
 // 2. Schickt Push-Erinnerungen an Fristen der Aufgaben (7 Tage vorher, am Vortag, am Tag selbst),
-//    ab 8 Uhr Wiener Zeit, während einer Reise ab 8 Uhr Ortszeit dieser Reise.
+//    ab 8 Uhr Wiener Zeit, während einer Reise ab 8 Uhr Ortszeit dieser Reise. Nach 22 Uhr kommt nichts mehr.
 //    Jede Reise erinnert nur die Konten, die bei ihr dabei sind.
 // Die Protokolle sind öffentlich sichtbar: Dieser Job gibt deshalb nur Zahlen aus, nie Inhalte oder Namen.
 import fs from "node:fs";
@@ -65,7 +65,7 @@ export function plan(job, now = new Date(), force = false) {
   const subs = job.subs || [];
   const trips = (job.trips && job.trips.length) ? job.trips
     : [{ id: FIRST, trip: job.trip || {}, tasks: job.tasks || [], members: null, sent: [] }]; // Datenbank noch Version 1
-  const info = { trips: trips.length, early: 0, already: 0, nosubs: 0, quiet: 0, due: 0 };
+  const info = { trips: trips.length, night: 0, already: 0, nosubs: 0, quiet: 0, due: 0 };
   const sends = [], done = [];
   // Zahl am App-Symbol: alle überfälligen Aufgaben aller Reisen des Kontos
   const badgeOf = new Map();
@@ -78,7 +78,7 @@ export function plan(job, now = new Date(), force = false) {
   });
   for (const { t, cfg, clk, uids } of ctx) {
     const sent = new Set([...(t.sent || []), ...(t.id === FIRST ? job.sent || [] : [])]);
-    if (clk.h < 8 && !force) { info.early++; continue; }
+    if ((clk.h < 8 || clk.h >= 22) && !force) { info.night++; continue; } // Nachtruhe
     if (sent.has(clk.today) && !force) { info.already++; continue; }
     // Wer ist bei dieser Reise dabei? Alte Anmeldungen ohne Konto gehören zur ersten Reise.
     const mine = subs.filter(s => uids ? (s.user_id ? uids.has(s.user_id) : t.id === FIRST) : true);
@@ -104,7 +104,7 @@ async function main() {
   if (!TOKEN) { console.log("Datenbank wach gehalten. Ohne Push-Schlüssel keine Erinnerungen."); return; }
   const job = await rpc("k27_push_job", { p_token: TOKEN });
   const { sends, done, info } = plan(job, new Date(), FORCE);
-  console.log(`Datenbank wach gehalten. Reisen: ${info.trips}, vor 8 Uhr: ${info.early}, schon erinnert: ${info.already}, ohne iPhone: ${info.nosubs}, ohne Fristen: ${info.quiet}, mit Fristen: ${info.due}.`);
+  console.log(`Datenbank wach gehalten. Reisen: ${info.trips}, Nachtruhe: ${info.night}, schon erinnert: ${info.already}, ohne iPhone: ${info.nosubs}, ohne Fristen: ${info.quiet}, mit Fristen: ${info.due}.`);
   let sent = 0, failed = 0; const gone = new Set(), okKeys = new Map();
   if (sends.length) {
     const { default: webpush } = await import("web-push");
