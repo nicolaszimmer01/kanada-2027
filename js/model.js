@@ -76,18 +76,24 @@ export function money() {
   let nd = days().length; if (d >= t.d0 && d <= t.d1) nd = dd(d, t.d1) + 1;
   return { plan, paid, byCat, budget, rest, daily: budget ? Math.max(rest, 0) / nd : 0, days: nd };
 }
-/** > 0: Person A schuldet Person N, < 0: Person N schuldet Person A (nur geteilte Posten) */
-export function balance() {
-  let s = 0;
-  const add = (v, who, split) => {
+/** Posten, die den Ausgleich bewegen. eff > 0: Person A schuldet Person N, eff < 0: umgekehrt. */
+export function balanceItems() {
+  const out = [];
+  const add = (o, v, who, split) => {
     if (!who || !v) return;
     const sign = who === "N" ? 1 : -1;
-    if (split === "G") s += sign * v / 2; else if (split && split !== who) s += sign * v;
+    let eff = 0;
+    if (split === "G") eff = sign * v / 2; else if (split && split !== who) eff = sign * v;
+    if (eff) out.push(Object.assign(o, { v, who, split, eff }));
   };
-  books().forEach(b => { if (b.ph || b.pay !== "bezahlt" || !b.price) return; add(bookE(b), b.who, b.shared === false ? b.who : "G"); });
-  exps().forEach(x => add(expE(x), x.who, x.split || "G"));
+  books().forEach(b => { if (b.ph || b.pay !== "bezahlt" || !b.price) return; add({ id: b.id, kind: "book", t: b.t, amt: +b.price, cur: b.cur, date: (b.start || "").slice(0, 10) }, bookE(b), b.who, b.shared === false ? b.who : "G"); });
+  exps().forEach(x => add({ id: x.id, kind: "exp", t: x.note || x.cat, amt: +x.amt, cur: x.cur, date: x.date || "" }, expE(x), x.who, x.split || "G"));
+  return out;
+}
+/** > 0: Person A schuldet Person N, < 0: Person N schuldet Person A (nur geteilte Posten) */
+export function balance() {
   const st = main().settled;
-  return s - (st ? +st.amt || 0 : 0);
+  return balanceItems().reduce((s, o) => s + o.eff, 0) - (st ? +st.amt || 0 : 0);
 }
 export function paidBy() {
   const r = { N: 0, A: 0 };

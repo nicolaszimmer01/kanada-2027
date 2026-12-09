@@ -1,8 +1,8 @@
 /* Geld: Summen, Budget, Ausgleich, Trinkgeld, Kategorien, Ausgaben */
 import { esc, ic, fD, nf, eur, eur2, cad, cad2, money as fmt, parseAmt, todayISO, wd, CAT_ICON, BT, haptic } from "../core.js";
 import { get, patch, add, remove, restore, cfg, setCfg } from "../store.js";
-import { trip, ME, NAME, other, money, balance, rate, books, exps, expE, bookE, phase, main } from "../model.js";
-import { A, head, filesBlock, onUpload } from "./common.js";
+import { trip, ME, NAME, other, money, balance, balanceItems, rate, books, exps, expE, bookE, phase, main } from "../model.js";
+import { A, UI, head, filesBlock, onUpload } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, closeSheet, actionSheet } from "../ui.js";
 import { exportExcel } from "../export.js";
 import { addFile } from "../store.js";
@@ -16,7 +16,7 @@ export function vMoney() {
   <p class="sm" style="margin-top:10px">${mo.rest >= 0 ? `Tagesbudget <b>${eur(mo.daily)}</b> <span class="muted">(${cad(mo.daily * r)}) für ${mo.days} Tage</span>` : `<span class="red">${eur(-mo.rest)} über dem Budget</span>`}</p>` : ""}</div>`;
   h += `<div class="card"><h3>Ausgleich (nur geteilte Posten)</h3><p class="bal">${Math.abs(bal) < 0.5 ? "Ihr seid ausgeglichen." : bal > 0 ? `${esc(NAME("A"))} schuldet ${esc(NAME("N"))} <b>${eur2(bal)}</b>` : `${esc(NAME("N"))} schuldet ${esc(NAME("A"))} <b>${eur2(-bal)}</b>`}</p>
   ${Math.abs(bal) >= 0.5 ? `<p class="sm muted" style="margin-top:2px">${cad2(Math.abs(bal) * r)}</p><button class="btn t" style="margin-top:12px" data-a="settle">${ic("check")}Als ausgeglichen markieren</button>` : ""}
-  ${main().settled ? `<p class="xs muted" style="margin-top:8px">Zuletzt ausgeglichen am ${fD(main().settled.at)} · <button type="button" class="lnk" data-a="unsettle">Rückgängig</button></p>` : ""}</div>`;
+  ${main().settled ? `<p class="xs muted" style="margin-top:8px">Zuletzt ausgeglichen am ${fD(main().settled.at)} · <button type="button" class="lnk" data-a="unsettle">Rückgängig</button></p>` : ""}${balDetail(bal)}</div>`;
   h += `<div class="card"><h3>Trinkgeld-Rechner</h3><div class="inl"><input class="i" id="tipA" inputmode="decimal" placeholder="Rechnung in CA$ vor Steuer" style="font-size:20px;font-weight:650" data-live="tip"></div><div class="minis" id="tipR">${tipCells(0)}</div>
   <p class="xs muted" style="margin-top:10px">In Alberta kommt nur die GST von 5 % dazu, keine Provinzsteuer. Trinkgeld rechnet man vom Betrag vor Steuer, üblich sind 15 bis 20 %.</p></div>`;
   const cats = Object.keys(mo.byCat).filter(c => mo.byCat[c].p);
@@ -38,6 +38,25 @@ export function vMoney() {
   h += `<button class="btn g" style="margin-top:22px" data-a="xlsx">${ic("share")}Als Excel-Tabelle exportieren</button>`;
   return { title: "Geld", html: h, fab: () => expSheet() };
 }
+/** Aufschlüsselung: welche Posten den Ausgleich ergeben, antippen öffnet den Posten. */
+function balDetail(bal) {
+  const items = balanceItems(), st = main().settled;
+  if (!items.length && !st) return "";
+  const dir = e => e > 0 ? `${esc(NAME("A"))} an ${esc(NAME("N"))}` : `${esc(NAME("N"))} an ${esc(NAME("A"))}`;
+  let h = `<button type="button" class="lnk bdtog" data-a="baltog" aria-expanded="${!!UI.balOpen}">${UI.balOpen ? "Aufschlüsselung ausblenden" : "Woraus sich das ergibt"}${ic(UI.balOpen ? "up" : "down", "s")}</button>`;
+  if (!UI.balOpen) return h;
+  h += `<div class="bdet">`;
+  items.slice().sort((a, b) => (a.date || "").localeCompare(b.date || "")).forEach(o => {
+    const paid = `${esc(NAME(o.who))} bezahlt ${fmt(o.amt, o.cur)}${o.cur === "CAD" ? ` (${eur2(o.v)})` : ""}`;
+    const how = o.split === "G" ? "geteilt" : "nur für " + esc(NAME(o.split));
+    const inner = `<div class="tx"><div class="t">${esc(o.t || (o.kind === "book" ? "Buchung" : "Ausgabe"))}</div><div class="s">${paid} · ${how}</div></div><div class="v"><b>${eur2(Math.abs(o.eff))}</b><span>${dir(o.eff)}</span></div>`;
+    h += o.kind === "book" ? `<a class="bi" href="#buchung/${esc(o.id)}">${inner}</a>` : `<div class="bi" data-a="exp" data-id="${esc(o.id)}" role="button">${inner}</div>`;
+  });
+  if (st && +st.amt) h += `<div class="bi"><div class="tx"><div class="t">Ausgleich am ${fD(st.at)}</div><div class="s">schon beglichen</div></div><div class="v"><b>− ${eur2(Math.abs(+st.amt))}</b><span>${dir(+st.amt)}</span></div></div>`;
+  h += `<div class="bi tot"><div class="tx"><div class="t">Ergebnis</div></div><div class="v"><b>${Math.abs(bal) < 0.5 ? "ausgeglichen" : eur2(Math.abs(bal))}</b>${Math.abs(bal) < 0.5 ? "" : `<span>${dir(bal)}</span>`}</div></div></div>`;
+  return h;
+}
+A.baltog = () => { UI.balOpen = !UI.balOpen; haptic(); };
 function tipCells(v) { return [15, 18, 20].map(p => `<div><b>${nf(v * p / 100)}</b><span>${p} % · gesamt ${nf(v * (1 + p / 100) + v * 0.05)}</span></div>`).join(""); }
 export function liveTip(inp) { const v = parseAmt(inp.value) || 0; const r = document.getElementById("tipR"); if (r) r.innerHTML = tipCells(v); }
 
