@@ -1,5 +1,6 @@
 /* Reisen · Start der App: Anmeldung, Übersicht der Reisen, Navigation, Ereignisse, Aktualisierung */
-import { ic, esc, dev, applyTheme, THEMES, todayISO, haptic, parseAmt, setFx } from "./core.js";
+import { ic, esc, dev, THEMES, todayISO, haptic, parseAmt, setFx, applyLook } from "./core.js";
+import { logErr } from "./errlog.js";
 import { S, loadLocal, seedIfEmpty, onChange, initCloud, login, logout, checkAccess, syncNow, startSync, patch, get, cacheAllFiles, errText, useNamespace, setScope, tripScope, tripOf, cfgIn, claim, saveMeta, FIRST } from "./store.js";
 import { NAME, ME, trip } from "./model.js";
 import { toast, sheet, closeSheet, sheetOpen, gestures, contextMenu } from "./ui.js";
@@ -7,11 +8,13 @@ import { initNav, resetNav, go, goTab, back, canBack, cur, NAV } from "./nav.js"
 import { refreshRate, refreshWeather } from "./live.js";
 import { A, UI, saveUI, toggleClosed, hydrateThumbs, onUpload } from "./views/common.js";
 import { vStart, tickFlap, tickClocks } from "./views/start.js";
-import { vTasks, vTask, newTask, taskMenu } from "./views/tasks.js";
+import { vTask, newTask, taskMenu } from "./views/tasks.js";
 import { vMoney, expSheet, expMenu, liveTip } from "./views/money.js";
-import { vPack, vShop, packSheet, packMenu, shopMenu, shopAdd } from "./views/pack.js";
+import { packSheet, packMenu, shopMenu, shopAdd } from "./views/pack.js";
+import { vLists } from "./views/lists.js";
+import { vLook, vErrs } from "./views/look.js";
 import { vTrip, vBook, bookSheet, placeMenu } from "./views/trip.js";
-import { vMore, vAbl, vInfo, vDocs, vNotf, vMemo, vRate, vSearch, sosMenu, memoMenu, memoAdd, liveConv } from "./views/more.js";
+import { vPlan, vAbl, vInfo, vDocs, vNotf, vMemo, vRate, vSearch, sosMenu, memoMenu, memoAdd, liveConv } from "./views/more.js";
 import { vTrips, vProfile, vTripSet, H } from "./views/home.js";
 import { pushCheck, pushRefresh } from "./push.js";
 
@@ -21,26 +24,32 @@ const CONF = window.K27_CONFIG || {};
 
 /* ---------- Routen ---------- */
 const ROUTES = {
-  start: { v: vStart }, aufgaben: { v: vTasks }, geld: { v: vMoney }, packliste: { v: vPack }, mehr: { v: vMore },
-  aufgabe: { v: vTask, p: "#aufgaben" }, reise: { v: vTrip, p: "#mehr" }, buchung: { v: vBook, p: "#reise" },
-  abflug: { v: vAbl, p: "#mehr" }, infos: { v: vInfo, p: "#mehr" }, dokumente: { v: vDocs, p: "#mehr" },
-  notfall: { v: vNotf, p: "#mehr" }, einkauf: { v: vShop, p: "#mehr" }, merk: { v: vMemo, p: "#mehr" },
-  kurs: { v: vRate, p: "#mehr" }, einstellungen: { v: vTripSet, p: "#mehr" }, suche: { v: vSearch, p: "#mehr" }
+  start: { v: vStart }, plan: { v: vPlan }, geld: { v: vMoney }, listen: { v: vLists },
+  aufgabe: { v: vTask, p: "#listen" }, reise: { v: vTrip, p: "#plan" }, buchung: { v: vBook, p: "#reise" },
+  abflug: { v: vAbl, p: "#plan" }, infos: { v: vInfo, p: "#plan" }, dokumente: { v: vDocs, p: "#plan" },
+  notfall: { v: vNotf, p: "#plan" }, merk: { v: vMemo, p: "#plan" },
+  kurs: { v: vRate, p: "#plan" }, einstellungen: { v: vTripSet, p: "#plan" }, suche: { v: vSearch, p: "#plan" }
 };
-/* Außerhalb der Reisen: Übersicht und Profil (ohne Tab-Leiste) */
-const HOME = { reisen: vTrips, profil: vProfile };
+/* Adressen aus Version 2.0 (Lesezeichen, Mitteilungen, Links in Daten): Listen-Reiter wählen bzw. Reise-Übersicht */
+const LISTS = { "#aufgaben": "task", "#packliste": "pack", "#einkauf": "shop" };
+function alias(h) {
+  if (LISTS[h]) { if (UI.lv !== LISTS[h]) { UI.lv = LISTS[h]; saveUI(); } return "#listen"; }
+  return h === "#mehr" ? "#plan" : h;
+}
+/* Außerhalb der Reisen: Übersicht, Profil, Erscheinungsbild, Fehlerprotokoll (ohne Tab-Leiste) */
+const HOME = { reisen: vTrips, profil: vProfile, look: vLook, fehler: vErrs };
 let MODE = "home", HV = "reisen";
 const homeKey = h => { const k = String(h || "").replace(/^#/, "").split("/")[0]; return HOME[k] ? k : ""; };
 const parse = h => { const [k, ...r] = String(h || "").replace(/^#/, "").split("/"); return [ROUTES[k] ? k : "start", decodeURIComponent(r.join("/"))]; };
 const parentOf = h => { const k = String(h || "").replace(/^#/, "").split("/")[0]; return ROUTES[k] ? ROUTES[k].p || "" : ""; };
-const TABDEF = [["#start", "house", "Start"], ["#aufgaben", "checklist", "Aufgaben"], ["#geld", "wallet", "Geld"], ["#packliste", "suitcase", "Packen"], ["#mehr", "more", "Mehr"]];
+const TABDEF = [["#start", "house", "Start"], ["#plan", "map", "Reise"], ["+"], ["#geld", "wallet", "Geld"], ["#listen", "list", "Listen"]];
 
 /* ---------- Gerüst und Zeichnen ---------- */
 let shellOn = false, navReady = false, curView = null, lastKey = "", deferred = false, sig = "";
 function shell() {
   app.innerHTML = `<header class="nav" id="nav"><div class="nav-in"><div class="nav-l" id="navL"></div><div class="nav-t" id="navT" aria-hidden="true"></div><div class="nav-r" id="navR"></div></div></header>
   <main class="view" id="view"></main>
-  <nav class="tabs" aria-label="Bereiche"><div class="tabs-in"><div class="tabbar" id="tabbar" role="tablist"><span class="lens" id="lens"></span>${TABDEF.map(([h, i, l]) => `<a href="${h}" data-tab="${h}" role="tab">${ic(i)}<span>${l}</span></a>`).join("")}</div><button class="fab" id="fab" aria-label="Neu">${ic("plus")}</button></div></nav>`;
+  <nav class="tabs" aria-label="Bereiche"><div class="tabs-in"><div class="tabbar" id="tabbar" role="tablist"><span class="lens" id="lens"></span>${TABDEF.map(([h, i, l]) => h === "+" ? `<button class="tplus" id="fab" type="button" aria-label="Neu">${ic("plus")}</button>` : `<a href="${h}" data-tab="${h}" role="tab">${ic(i)}<span>${l}</span></a>`).join("")}</div></div></nav>`;
   shellOn = true; lastKey = "";
   $("#view").addEventListener("animationend", e => { if (e.target.id === "view") e.target.classList.remove("anim-push", "anim-pop", "anim-fade"); });
 }
@@ -51,13 +60,13 @@ function offbar() { return S.mode === "cloud" && !navigator.onLine ? `<div class
 function navRight(k) {
   let h = "";
   if (S.mode === "cloud" && (S.status === "error" || S.status === "offline")) h += `<button class="gbtn ic" data-a="syncinfo" aria-label="Abgleich">${ic("cloudoff", "s")}</button>`;
-  if (MODE === "home" && k === "reisen") h += `<a class="gbtn ic" href="#profil" aria-label="Profil" style="font-weight:750">${S.name ? esc(S.name.slice(0, 1).toUpperCase()) : ic("person", "s")}</a>`;
+  if ((MODE === "home" && k === "reisen") || (MODE === "trip" && k === "start")) h += `<a class="gbtn ic avb" href="#profil" aria-label="Profil">${S.name ? esc(S.name.slice(0, 1).toUpperCase()) : ic("person", "s")}</a>`;
   return h;
 }
 function navLeft() {
-  if (MODE === "home") return HV === "profil" ? `<button class="gbtn ic" data-a="gohome" aria-label="Zurück">${ic("left")}</button>` : "";
+  if (MODE === "home") return HV === "reisen" ? "" : `<button class="gbtn ic" data-a="${HV === "profil" ? "gohome" : "goprofil"}" aria-label="Zurück">${ic("left")}</button>`;
   if (canBack()) return `<button class="gbtn ic" id="backBtn" aria-label="Zurück">${ic("left")}</button>`;
-  return `<button class="gbtn" data-a="gohome" aria-label="Alle Reisen">${ic("left", "s")}Reisen</button>`;
+  return `<button class="gbtn txt" data-a="gohome" aria-label="Alle Reisen">${ic("left", "s")}Reisen</button>`;
 }
 function setTab() {
   const bar = $("#tabbar"); if (!bar) return;
@@ -76,7 +85,7 @@ function render(dir) {
   if (!dir && h === lastKey && ae && el.contains(ae) && ae.matches("input:not([type=checkbox]):not([type=file]),textarea,select")) { deferred = true; return; }
   deferred = false; sig = dataSig();
   let v;
-  try { v = R.v(id); } catch (e) { console.error(e); v = { title: "Hoppla", html: `<div class="empty">${ic("info")}Diese Seite konnte nicht angezeigt werden.<br><span class="xs">${esc(e.message)}</span></div>` }; }
+  try { v = R.v(id); } catch (e) { console.error(e); logErr("ansicht " + k, e); v = { title: "Hoppla", html: `<div class="empty">${ic("info")}Diese Seite konnte nicht angezeigt werden.<br><span class="xs">${esc(e.message)}</span></div>` }; }
   curView = v;
   const same = h === lastKey, y = window.scrollY;
   let html = v.html || "";
@@ -87,7 +96,6 @@ function render(dir) {
   $("#navL").innerHTML = navLeft();
   $("#navR").innerHTML = navRight(k);
   $("#nav").classList.toggle("always", !el.querySelector(".lt"));
-  $("#fab").classList.toggle("hide", !v.fab);
   setTab();
   if (!same) {
     lastKey = h;
@@ -96,7 +104,7 @@ function render(dir) {
     window.scrollTo(0, dir === "pop" || dir === "fade" ? NAV.scroll[h] || 0 : 0);
   } else window.scrollTo(0, y);
   onScroll();
-  if (v.after) { try { v.after(el); } catch (e) { console.error(e); } }
+  if (v.after) { try { v.after(el); } catch (e) { console.error(e); logErr("nach " + k, e); } }
   hydrateThumbs(el);
   document.title = (k === "start" ? "" : (v.title || "") + " · ") + (trip().title || "Reisen");
 }
@@ -106,7 +114,7 @@ function renderHome(dir) {
   if (!dir && homeLast === HV && ae && el.contains(ae) && ae.matches("input:not([type=checkbox]):not([type=file]),textarea,select")) { deferred = true; return; }
   deferred = false; sig = dataSig();
   let v;
-  try { v = HOME[HV](); } catch (e) { console.error(e); v = { title: "Hoppla", html: `<div class="empty">${ic("info")}Diese Seite konnte nicht angezeigt werden.<br><span class="xs">${esc(e.message)}</span></div>` }; }
+  try { v = HOME[HV](); } catch (e) { console.error(e); logErr("ansicht " + HV, e); v = { title: "Hoppla", html: `<div class="empty">${ic("info")}Diese Seite konnte nicht angezeigt werden.<br><span class="xs">${esc(e.message)}</span></div>` }; }
   curView = v;
   const same = homeLast === HV && lastKey === "home", y = window.scrollY;
   el.innerHTML = (offbar() ? offbar() : "") + (v.html || "");
@@ -114,7 +122,6 @@ function renderHome(dir) {
   $("#navL").innerHTML = navLeft();
   $("#navR").innerHTML = navRight(HV);
   $("#nav").classList.toggle("always", !el.querySelector(".lt"));
-  $("#fab").classList.toggle("hide", !v.fab);
   if (!same) {
     homeLast = HV; lastKey = "home";
     el.classList.remove("anim-push", "anim-pop", "anim-fade");
@@ -123,7 +130,7 @@ function renderHome(dir) {
   } else window.scrollTo(0, y);
   onScroll();
   if (v.after) { try { v.after(el); } catch (e) { console.error(e); } }
-  document.title = HV === "profil" ? "Profil · Reisen" : "Reisen";
+  document.title = HV === "reisen" ? "Reisen" : (v.title || "") + " · Reisen";
 }
 function onScroll() { const n = $("#nav"); if (n) n.classList.toggle("s", window.scrollY > 38); }
 let sT = false;
@@ -136,22 +143,29 @@ const NEW = {
   task: () => newTask(), exp: () => expSheet(), book: () => bookSheet(), pack: () => packSheet(),
   shop: () => { go("#einkauf"); focusLater('[name="shopt"]'); }, memo: () => { go("#merk"); focusLater('[name="memot"]'); }
 };
+const NEWS = [["exp", "wallet", "Ausgabe", "#30B05A"], ["book", "plane", "Buchung", "#0A84FF"], ["task", "checklist", "Aufgabe", "#FF9500"], ["pack", "suitcase", "Packstück", "#AF52DE"], ["shop", "cart", "Einkauf", "#FF2D55"], ["memo", "doc", "Notiz", "#8E8E93"]];
+/** Plus in der Mitte der Leiste: immer dasselbe Menü. Seiten mit eigenem Eintrag (fabT) stehen oben. */
 function newMenu() {
-  const items = [["task", "checklist", "Aufgabe"], ["exp", "wallet", "Ausgabe"], ["book", "plane", "Buchung"], ["pack", "suitcase", "Packstück"], ["shop", "cart", "Einkauf"], ["memo", "doc", "Notiz"]];
-  const el = sheet({ title: "Neu", body: `<div class="catg" style="grid-template-columns:repeat(3,1fr);margin-top:0">${items.map(([k, i, l]) => `<button type="button" data-new="${k}">${ic(i, "l")}<span>${l}</span></button>`).join("")}</div>` });
-  el.querySelectorAll("[data-new]").forEach(b => b.onclick = () => { const k = b.dataset.new; haptic(); closeSheet(true); setTimeout(() => NEW[k](), 240); });
+  const f = curView && curView.fab, here = typeof f === "function" && curView.fabT;
+  const el = sheet({ title: "Neu", body: `${here ? `<div class="nlist"><button type="button" class="nrow" data-new="here"><span class="sq" style="--c:var(--acc)">${ic("plus")}</span><span class="sp"><b>${esc(curView.fabT)}</b><small>auf dieser Seite</small></span></button></div>` : ""}
+  <div class="ngrid">${NEWS.map(([k, i, l, c]) => `<button type="button" data-new="${k}"><span class="sq" style="--c:${c}">${ic(i)}</span><span>${l}</span></button>`).join("")}</div>
+  <div class="nlist"><label class="nrow"><span class="sq" style="--c:#5856D6">${ic("camera")}</span><span class="sp"><b>Beleg fotografieren</b><small>Das Foto kommt an eine neue Ausgabe, den Betrag tippst du ein</small></span><input type="file" accept="image/*" capture="environment" id="newCam" hidden></label></div>` });
+  el.querySelectorAll("[data-new]").forEach(b => b.onclick = () => { const k = b.dataset.new; haptic(); closeSheet(true); setTimeout(() => k === "here" ? f() : NEW[k](), 240); });
+  const cam = el.querySelector("#newCam");
+  cam.onchange = () => { const file = cam.files && cam.files[0]; if (!file) return; closeSheet(true); setTimeout(() => expSheet(null, { photo: file }), 240); };
 }
-function fabTap() { const f = curView && curView.fab; haptic(); if (typeof f === "function") f(); else if (f === "menu") newMenu(); }
+function fabTap() { haptic(); if (MODE === "trip") newMenu(); }
 
 /* ---------- Ereignisse ---------- */
 A.gohome = () => { haptic(); openHome("reisen", "pop"); };
+A.goprofil = () => { haptic(); openHome("profil", "pop"); };
 A.syncinfo = () => toast(S.status === "offline" ? "Offline. Änderungen werden abgeglichen, sobald wieder Netz da ist." : "Abgleich gestört: " + (S.err || "unbekannt"));
 async function runAction(el, e) {
   const n = el.dataset.a;
   if (n === "seg") { const k = el.dataset.k, v = el.dataset.v; UI[k] = v; saveUI(); haptic(); return schedule(); }
   if (n === "gtog") { toggleClosed(el.dataset.g); return schedule(); }
   const f = A[n]; if (!f) return;
-  try { await f(el, el.dataset.id, e); } catch (err) { console.error(err); toast("Das hat nicht geklappt"); }
+  try { await f(el, el.dataset.id, e); } catch (err) { console.error(err); logErr("aktion " + n, err); toast("Das hat nicht geklappt"); }
   schedule();
 }
 document.addEventListener("click", e => {
@@ -171,7 +185,7 @@ document.addEventListener("click", e => {
 /** Link folgen: Übersicht und Profil außerhalb, alles andere in der geöffneten Reise */
 function nav(h) {
   const hk = homeKey(h);
-  if (hk) return openHome(hk, hk === "profil" ? "push" : "pop");
+  if (hk) return openHome(hk, hk === "reisen" ? "pop" : "push");
   if (MODE === "trip") return go(h);
 }
 /* Felder direkt in der Ansicht (data-f): beim Tippen verzögert, beim Verlassen sofort sichern */
@@ -235,9 +249,9 @@ let gestOn = false;
 function wireGestures() {
   if (gestOn) return; gestOn = true;
   gestures({
-    canBack: () => shellOn && !sheetOpen() && (MODE === "home" ? HV === "profil" : true),
+    canBack: () => shellOn && !sheetOpen() && (MODE === "home" ? HV !== "reisen" : true),
     view: () => $("#view"),
-    back: () => { if (MODE === "home") return openHome("reisen", ""); if (canBack()) back(true); else openHome("reisen", ""); },
+    back: () => { if (MODE === "home") return openHome(HV === "profil" ? "reisen" : "profil", ""); if (canBack()) back(true); else openHome("reisen", ""); },
     swipe: row => { const f = A[row.dataset.sw]; if (f) { f(row, row.dataset.id); schedule(); } },
     longPress: row => { const f = LP[row.dataset.lp]; if (f) f(row); }
   });
@@ -247,7 +261,10 @@ function wireGestures() {
 const logo = `<img class="logo" src="icons/icon-192.png" alt="">`;
 const APP = "Reisen";
 function gate(html) { shellOn = false; closeSheet(true); const ae = document.activeElement; if (ae && ae !== document.body && ae.blur) ae.blur(); document.body.classList.remove("home", "kb"); app.innerHTML = `<div class="gate">${html}</div>`; window.scrollTo(0, 0); }
-function themeForMe() { let t = dev.get("theme", null); if (!THEMES[t]) t = (S.person || dev.get("me", "")) === "A" ? "beere" : "wald"; applyTheme(t); }
+/** Erscheinungsbild dieses Geräts. Vorgabe je Person, solange nichts gewählt ist: Anna Beere, sonst Wald */
+function themeForMe() { const d = (S.person || dev.get("me", "")) === "A" ? "beere" : "wald"; applyLook(d, d); }
+H.look = () => { themeForMe(); schedule(); };
+try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => themeForMe()); } catch (e) { }
 function showBusy(t) { gate(`${logo}<h1>${APP}</h1><p>${esc(t)}</p>`); }
 function showNotConfigured() {
   gate(`${logo}<h1>${APP}</h1><p>Die App ist bereit. Die Datenbank wird gerade verbunden, danach meldet ihr euch hier an.</p>`);
@@ -301,7 +318,7 @@ function showAccess(a) {
 function ensureShell() {
   if (shellOn) return;
   shell();
-  if (!navReady) { initNav(parentOf, render, hashHook); navReady = true; wireGestures(); }
+  if (!navReady) { initNav(parentOf, render, hashHook, alias); navReady = true; wireGestures(); }
 }
 function hashHook(h) { const hk = homeKey(h); if (hk) { if (MODE !== "home" || HV !== hk) openHome(hk, ""); return true; } return MODE === "home"; }
 /** Übersicht aller Reisen (oder Profil) zeigen */

@@ -2,7 +2,7 @@
 import { esc, ic, haptic } from "../core.js";
 import { get, patch, add, remove, restore, setCfg } from "../store.js";
 import { trip, ME, NAME, PERS, persWith, packs, chk, packStats, shops, main } from "../model.js";
-import { A, UI, head, seg, ck, swRow, groupHead, isClosed, saveUI } from "./common.js";
+import { A, UI, chips, prog, ck, swRow, groupHead, isClosed, saveUI } from "./common.js";
 import { sheet, fv, toast, contextMenu, actionSheet } from "../ui.js";
 
 const who = () => UI.pv || ME() || PERS()[0];
@@ -11,17 +11,18 @@ const order = list => persWith(list.map(x => x.for));
 
 function packRow(x, p) {
   const on = chk(x, p), q = x.q || 1;
-  const sub = [x.hb ? "Handgepäck" : "Koffer", x.for === "B" ? "jede Person" : "", x.buy ? "noch kaufen" : ""].filter(Boolean).join(" · ");
-  return swRow(`<div class="it${on ? " dn" : ""}" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="pchk" data-lp="pack">${ck(on, "pchk", x.id)}<div class="tx" data-a="pedit" data-id="${esc(x.id)}"><div class="t">${esc(x.t)}</div><div class="s">${x.hb ? ic("backpack", "s") : ""}${x.buy ? `<span class="warn">${esc(sub)}</span>` : esc(sub)}</div></div><div class="stepper" aria-label="Menge"><button data-a="pq" data-id="${esc(x.id)}" data-d="-1" aria-label="Weniger">${ic("minus", "s")}</button><b>${q}</b><button data-a="pq" data-id="${esc(x.id)}" data-d="1" aria-label="Mehr">${ic("plus", "s")}</button></div></div>`);
+  const sub = [x.for === "B" ? "jede Person" : "", x.buy ? "noch kaufen" : ""].filter(Boolean).join(" · ");
+  return swRow(`<div class="it${on ? " dn" : ""}" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="pchk" data-lp="pack">${ck(on, "pchk", x.id)}<div class="tx" data-a="pedit" data-id="${esc(x.id)}"><div class="t">${esc(x.t)}</div>${x.hb || sub ? `<div class="s">${x.hb ? `<span class="tag">${ic("backpack", "s")}Handgepäck</span>` : ""}${x.buy ? `<span class="warn">${esc(sub)}</span>` : esc(sub)}</div>` : ""}</div><div class="stepper" aria-label="Menge"><button data-a="pq" data-id="${esc(x.id)}" data-d="-1" aria-label="Weniger">${ic("minus", "s")}</button><b>${q}</b><button data-a="pq" data-id="${esc(x.id)}" data-d="1" aria-label="Mehr">${ic("plus", "s")}</button></div></div>`);
 }
 export function vPack() {
   const p = who(), me = ME();
   const all = packs(), mine = all.filter(x => x.for === p || x.for === "B");
   const [pd, pt] = packStats(p);
-  let h = head("Packliste", `${pt ? Math.round(pd / pt * 100) : 0} % gepackt · ${pd} von ${pt}`);
-  h += seg("pv", order(all).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p);
+  const hb = mine.filter(x => x.hb), hbd = hb.filter(x => chk(x, p)).length;
+  let h = chips("pv", order(all).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p);
+  h += prog(pd, pt, "gepackt", hb.length ? `<p class="pg-s">${ic("backpack", "s")}Handgepäck ${hbd} von ${hb.length}</p>` : "");
   const buy = all.filter(x => x.buy && (x.for === p || x.for === "B"));
-  if (buy.length) h += `<a class="card row" href="#einkauf" style="color:inherit">${ic("cart", "warn")}<span class="sp">${buy.length} Teil${buy.length > 1 ? "e" : ""} noch kaufen</span>${ic("right", "s faint")}</a>`;
+  if (buy.length) h += `<a class="card row" href="#einkauf" data-lv="shop" style="color:inherit">${ic("cart", "warn")}<span class="sp">${buy.length} Teil${buy.length > 1 ? "e" : ""} noch kaufen</span>${ic("right", "s faint")}</a>`;
   const cats = trip().lists.packcats.slice();
   mine.forEach(x => { if (!cats.includes(x.cat)) cats.push(x.cat); });
   cats.forEach(c => {
@@ -88,7 +89,7 @@ export function vShop() {
   const me = ME(), p = UI.sv || me || PERS()[0];
   const own = shops().filter(x => x.for === p), fromP = packs().filter(x => x.buy && (x.for === p || x.for === "B"));
   const open = own.filter(x => !x.done), dn = own.filter(x => x.done);
-  let h = head("Einkaufsliste", `${open.length + fromP.length} offen`) + seg("sv", order(shops()).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p);
+  let h = chips("sv", order(shops()).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p);
   h += `<form class="srch" data-form="shop" style="padding-right:4px">${ic("plus", "s muted")}<input class="i" name="shopt" placeholder="Was muss ${p === me ? "ich" : esc(NAME(p))} kaufen?" maxlength="80" autocomplete="off" enterkeyhint="done"><button class="gbtn ic acc" type="submit" aria-label="Hinzufügen" style="height:36px;min-width:36px;width:36px">${ic("check", "s")}</button></form>`;
   if (!open.length && !fromP.length && !dn.length) h += `<div class="empty">${ic("cart")}Noch nichts auf der Liste. Oben eintippen oder in der Packliste ein Teil als „noch kaufen“ markieren.</div>`;
   if (open.length || fromP.length) h += `<div class="list">${open.map(x => swRow(`<div class="it" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="shopdone" data-lp="shop">${ck(false, "shopdone", x.id)}<div class="tx"><div class="t">${esc(x.t)}</div></div></div>`)).join("")}${fromP.map(x => swRow(`<div class="it" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="bought">${ck(false, "bought", x.id)}<div class="tx"><div class="t">${esc(x.t)}</div><div class="s">aus der Packliste · ${esc(x.cat)}</div></div></div>`)).join("")}</div>`;

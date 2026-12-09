@@ -2,17 +2,18 @@
    Routen sind Hash-Adressen (#start, #buchung/ID). Jeder Tab merkt sich seinen eigenen Stapel,
    die Adresszeile zeigt immer die oberste Seite des aktiven Tabs. Die Übersicht der Reisen und
    das Profil liegen außerhalb der Tabs (main.js, hashHook). */
-export const TABS = ["#start", "#aufgaben", "#geld", "#packliste", "#mehr"];
+export const TABS = ["#start", "#plan", "#geld", "#listen"];
 export const NAV = { tab: "#start", stacks: {}, dir: "", scroll: {} };
-let parentOf = () => "", renderFn = () => {}, hashHook = () => false;
+let parentOf = () => "", renderFn = () => {}, hashHook = () => false, aliasFn = h => h;
 
-const norm = h => { h = String(h || "").split("?")[0]; return !h || h === "#" ? "#start" : (h[0] === "#" ? h : "#" + h); };
+/* Alte Adressen (#aufgaben, #packliste, #einkauf, #mehr aus Version 2.0 und Mitteilungen) führen über aliasFn zur neuen Seite */
+const norm = h => { h = String(h || "").split("?")[0]; return aliasFn(!h || h === "#" ? "#start" : (h[0] === "#" ? h : "#" + h)); };
 export const isTab = h => TABS.includes(h);
 export function cur() { const s = NAV.stacks[NAV.tab]; return s[s.length - 1]; }
 function chainTo(h) { const c = [h]; let p = parentOf(h), n = 0; while (p && n++ < 6) { c.unshift(p); p = parentOf(p); } return c; }
 
-export function initNav(parent, render, hook) {
-  parentOf = parent; renderFn = render; if (hook) hashHook = hook;
+export function initNav(parent, render, hook, alias) {
+  parentOf = parent; renderFn = render; if (hook) hashHook = hook; if (alias) aliasFn = alias;
   resetNav("");
   window.addEventListener("hashchange", () => { const h = norm(location.hash); if (hashHook(h)) return; if (h !== cur()) go(h); });
 }
@@ -34,7 +35,7 @@ function remember() { NAV.scroll[cur()] = window.scrollY; }
 export function go(h, opt = {}) {
   h = norm(h);
   const st = NAV.stacks[NAV.tab];
-  if (h === cur()) { if (opt.force) renderFn(""); return; }
+  if (h === cur()) { renderFn(""); return; }
   remember();
   if (isTab(h)) { NAV.tab = h; NAV.stacks[h] = [h]; return show(h === st[0] ? "pop" : "fade"); }
   const i = st.indexOf(h);

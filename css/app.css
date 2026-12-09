@@ -431,3 +431,206 @@ body.kb .tabs{opacity:0;pointer-events:none;transform:translateY(20px);transitio
 .prof .sp b{font-size:20px}
 .gbtn .ico.s{margin-right:2px}
 .home .tabs-in{justify-content:flex-end}
+
+/* =====================================================================
+   Design 2.1 · Leiste C, Reise-Übersicht, Listen, Neu-Menü, Erscheinungsbild
+   „Schlicht“ (Apple-Stil) hängt an :root.schlicht, „Farbig“ nutzt die Regeln oben.
+   ===================================================================== */
+/* Leiste C: Start, Reise, Plus in der Mitte, Geld, Listen */
+.tabs{padding:0 16px calc(var(--safe-b) + 8px)}
+.tabs-in{display:block}
+.tabbar{display:grid;grid-template-columns:repeat(5,1fr);align-items:center;height:62px;padding:5px;border-radius:31px}
+.tabbar a{height:52px;border-radius:26px;min-width:0}
+.tabbar a span{font-size:10px;font-weight:600}
+.tabbar a .ico{width:24px;height:24px}
+.tabbar .lens{top:5px;bottom:5px;border-radius:26px}
+.tplus{justify-self:center;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;position:relative;z-index:1;
+  background:var(--acc);color:var(--onacc);box-shadow:0 6px 18px color-mix(in srgb,var(--acc) 38%,transparent);transition:transform .2s var(--ease)}
+.tplus .ico{width:26px;height:26px;stroke-width:2.4}
+.tplus:active{transform:scale(.9)}
+.home .tabs{display:none}
+
+/* Symbol-Quadrate (Farbig: wie die alten Abzeichen) */
+.sq{width:29px;height:29px;border-radius:8px;display:grid;place-items:center;background:var(--c,var(--acc));color:#fff;flex:none}
+.sq .ico{width:17px;height:17px;stroke-width:2.1}
+:root:not(.schlicht) .sq{width:32px;height:32px;border-radius:9px;background:var(--acc);color:var(--onacc)}
+:root:not(.schlicht) .sq .ico{width:19px;height:19px}
+
+/* Reise-Übersicht */
+a.srch{color:var(--mut);height:40px}
+.ptiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:2px 0 4px}
+.ptile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--card);border-radius:var(--rad);padding:14px;text-align:left;color:inherit;transition:transform .15s var(--ease)}
+.ptile:active{transform:scale(.97)}
+.ptile .sq{margin-bottom:12px}
+.ptile b{font-size:17px;font-weight:650}
+.ptile>span:last-child{font-size:13px;color:var(--mut)}
+.cell .v .warn{color:var(--warn);font-weight:600}
+
+/* Listen: Fortschritt, Handgepäck-Marke */
+.prog{padding:14px 16px}
+.prog .pg-t{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:15px;color:var(--mut)}
+.prog .pg-t b{color:var(--ink);font-size:17px;font-weight:650}
+.prog .pc{font-weight:650;color:var(--acc);font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:4px;background:var(--fill2);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;border-radius:4px;background:var(--acc);transition:width .6s var(--ease)}
+.prog .pg-s{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mut);margin-top:10px}
+.tag{display:inline-flex;align-items:center;gap:3px;padding:1px 7px 1px 5px;border-radius:6px;background:color-mix(in srgb,var(--acc) 15%,transparent);
+  color:var(--acc);font-size:12px;font-weight:650;margin-right:6px;vertical-align:1px}
+.it .s .tag .ico{width:13px;height:13px;display:inline-block;margin:0}
+
+/* Neu-Menü */
+.ngrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:4px 0 12px}
+.ngrid button{height:92px;border-radius:18px;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  font-size:13px;font-weight:650;transition:transform .15s var(--ease)}
+.ngrid button:active{transform:scale(.95)}
+.ngrid .sq,.nrow .sq{width:40px;height:40px;border-radius:11px}
+.ngrid .sq .ico,.nrow .sq .ico{width:22px;height:22px}
+.nlist{background:var(--card);border-radius:18px;overflow:hidden;margin:0 0 12px}
+.nrow{display:flex;align-items:center;gap:12px;padding:12px 14px;width:100%;text-align:left;cursor:pointer}
+.nrow .sp b{display:block;font-size:16px;font-weight:650}
+.nrow .sp small{display:block;font-size:13px;color:var(--mut);margin-top:1px;line-height:1.3}
+
+/* Erscheinungsbild */
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:4px}
+.mode{background:var(--card);border-radius:18px;padding:14px 8px 12px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:14px}
+.mode b{font-weight:600}
+.mode .radio{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--faint)}
+.mode.on .radio{background:radial-gradient(circle,#fff 0 4px,var(--acc) 4.5px);box-shadow:none}
+.mini{width:62px;height:92px;border-radius:12px;padding:9px 6px;display:flex;flex-direction:column;gap:5px;box-shadow:0 0 0 .5px var(--line),0 2px 8px rgba(0,0,0,.1)}
+.mini i{display:block;height:15px;border-radius:4px}
+.mini i:first-child{width:55%;height:7px;border-radius:3px;background:var(--acc)!important;margin-bottom:2px}
+.mini-hell{background:#F2F2F7}.mini-hell i{background:#fff}
+.mini-dunkel{background:#000}.mini-dunkel i{background:#2C2C2E}
+.mini-auto{background:linear-gradient(135deg,#F2F2F7 50%,#000 50%)}.mini-auto i{background:linear-gradient(135deg,#fff 50%,#2C2C2E 50%)}
+.accs{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 6px}
+.accs button{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12px;font-weight:500;color:var(--mut)}
+.accs .acd{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:#fff;transition:box-shadow .2s}
+.accs .acd .ico{stroke-width:3}
+.accs button.on{color:var(--ink);font-weight:650}
+.accs button.on .acd{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--acc)}
+.lprev .pill{background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc)}
+
+/* ---------- Schlicht: Apple-Look ---------- */
+.schlicht{--font:-apple-system,"SF Pro Text",system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-r:ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;--rad:22px;--rad-s:12px;
+  --seg:#E3E3E8;--segon:#FFFFFF;--sel:rgba(0,0,0,.06);--track:#E5E5EA;--soft:color-mix(in srgb,var(--acc) 13%,transparent);--card2:#FFFFFF}
+.schlicht:not(.light){--seg:#2C2C2E;--segon:#636366;--sel:rgba(255,255,255,.1);--track:#2C2C2E;--soft:color-mix(in srgb,var(--acc) 18%,transparent);--card2:#2C2C2E}
+.schlicht body{font-size:17px;letter-spacing:-.2px}
+.schlicht .lt{font-size:34px;font-weight:700;letter-spacing:.2px;margin:4px 4px 10px}
+.schlicht .lt+.sub{margin-top:-8px}
+.schlicht .sec{font-size:20px;font-weight:700;letter-spacing:-.2px;margin:24px 4px 8px}
+.schlicht .big,.schlicht .amt input,.schlicht .tk-r b,.schlicht .clocks b,.schlicht .day .dl b,.schlicht .rnum{font-family:var(--font-r)}
+.schlicht .gh b{font-size:20px;font-weight:700}
+/* Listen und Zellen */
+.schlicht .cell{min-height:48px;padding:9px 16px}
+.schlicht .cell+.cell::before{left:57px}
+.schlicht .cell:active,.schlicht .it:active{background:var(--sel)}
+.schlicht .badge{width:29px;height:29px;border-radius:8px;background:var(--acc);color:#fff}
+.schlicht .badge .ico{width:17px;height:17px}
+.schlicht .card h3{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.3px;color:var(--mut)}
+/* Segmente, Chips, Suche */
+.schlicht .seg{background:var(--seg);border-radius:10px;padding:2px;margin:0 0 14px}
+.schlicht .seg button{border-radius:8px;padding:6px 6px;font-size:14px;font-weight:500;color:var(--ink)}
+.schlicht .seg button.on{background:var(--segon);font-weight:600;box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04)}
+.schlicht .chip{background:var(--card);font-weight:600;padding:7px 14px;border-radius:18px}
+.schlicht .chip.on{background:var(--acc);color:#fff}
+.schlicht .srch{background:var(--seg);border-radius:12px;padding:0 10px;gap:6px}
+.schlicht a.srch{height:36px;margin:0 0 16px;font-size:17px}
+.schlicht .bar,.schlicht .track{background:var(--track)}
+/* Knöpfe: gefüllt, getönt, Karte */
+.schlicht .btn{border-radius:14px;min-height:50px;font-weight:600;color:#fff}
+.schlicht .btn.t{background:var(--soft);color:var(--acc)}
+.schlicht .btn.g{background:var(--card);color:var(--acc)}
+.schlicht .btn.d{color:var(--red)}
+.schlicht .catg button.on,.schlicht .chip.on{color:#fff}
+/* Kopfzeile: „‹ Reisen“ als Text, Profil als runder Buchstabe */
+.schlicht .gbtn.txt{background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--acc);font-weight:400;font-size:17px;padding:0 6px 0 0;gap:0}
+.schlicht .gbtn.txt .ico{width:24px;height:24px;stroke-width:2.3}
+.schlicht .gbtn.avb{width:36px;min-width:36px;height:36px;margin:4px 0;background:var(--soft);color:var(--acc);border:0;box-shadow:none;font-weight:700;font-size:16px}
+.schlicht .gbtn{border-color:var(--line)}
+/* Leiste */
+.schlicht .tabbar{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(1.8);backdrop-filter:blur(24px) saturate(1.8);
+  border:.5px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.12)}
+.schlicht:not(.light) .tabbar{box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.schlicht .tabbar a{color:var(--ink)}
+.schlicht .tabbar a.on{color:var(--acc)}
+.schlicht .tabbar .lens{background:var(--sel)}
+.schlicht .tplus{color:#fff}
+/* Bögen: im Dunkeln heben sich Karten mit #2C2C2E ab, im Hellen sind Felder weiß */
+.schlicht .sheet{border-radius:30px 30px 0 0}
+.schlicht .sheet .card,.schlicht .sheet .list,.schlicht .sheet .cell,.schlicht .sheet .it,.schlicht .sheet .ngrid button,.schlicht .sheet .nlist,
+.schlicht .sheet .catg button:not(.on),.schlicht .sheet .i,.schlicht .sheet .chip:not(.on){background:var(--card2)}
+.schlicht .sheet .seg{background:var(--seg)}
+.schlicht.light .sheet .seg{background:#E3E3E8}
+.schlicht .toast{border-radius:22px}
+
+/* ---------- Design 2.1: Start, Reisen, Buchung, Geld ---------- */
+/* Countdown (Schlicht; „Farbig“ behält die Klappzahl) */
+.cdc{padding:18px 20px}
+.cdc .cd-l{font-size:15px;color:var(--mut);font-weight:500}
+.cdc .cd-n{display:flex;align-items:baseline;gap:8px;margin:2px 0 6px}
+.cdc .rnum{font-size:56px;font-weight:700;letter-spacing:-1px;line-height:1.05;font-variant-numeric:tabular-nums}
+.cdc .cd-u{font-size:22px;font-weight:600;color:var(--mut)}
+.cdc .cd-s{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--mut)}
+.cdc .cd-s .ico{color:var(--acc)}
+/* Reisen: Bordkarte je Reise */
+.pass{display:block;width:100%;text-align:left;color:inherit;background:var(--card);border-radius:24px;overflow:hidden;margin-bottom:12px;transition:transform .15s var(--ease)}
+.pass:active{transform:scale(.98)}
+.ps-h{position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;min-height:150px;padding:16px 18px;color:#fff;overflow:hidden;
+  background:linear-gradient(150deg,color-mix(in srgb,var(--acc) 78%,#fff) 0%,var(--acc) 52%,color-mix(in srgb,var(--acc) 78%,#000) 100%)}
+.ps-h .ps-ic{position:absolute;right:-12px;top:-8px;width:124px;height:124px;stroke-width:1.1;opacity:.2;transform:rotate(-14deg)}
+.ps-b{position:absolute;top:14px;left:16px;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.22);font-size:13px;font-weight:650}
+.ps-t{font-size:28px;font-weight:700;letter-spacing:-.3px;line-height:1.15}
+.ps-s{font-size:15px;opacity:.92}
+.ps-f{display:flex;align-items:center;gap:12px;padding:12px 16px 14px}
+.ps-p{flex:1;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--mut);font-weight:500}
+.ps-p .bar{margin:0;height:6px}
+.ps-f .chev{margin-left:auto;color:var(--faint)}
+:root:not(.schlicht) .ps-h{color:var(--onacc)}
+:root:not(.schlicht) .ps-b{background:color-mix(in srgb,var(--onacc) 16%,transparent)}
+.btn.nt{min-height:54px}
+.schlicht .avs i{color:#fff}
+.schlicht .avs i:nth-child(2n){background:var(--r2)}
+/* Buchung: Bordkarte in der Farbe der Buchungsart */
+.schlicht .ticket.bp{--pc:#0A84FF;background:var(--pc);color:#fff;box-shadow:0 12px 30px color-mix(in srgb,var(--pc) 28%,transparent)}
+.schlicht .ticket.bp[data-ty="Hotel"]{--pc:#AF52DE}
+.schlicht .ticket.bp[data-ty="Mietwagen"]{--pc:#2E9B4F}
+.schlicht .ticket.bp[data-ty="Parkplatz"]{--pc:#5856D6}
+.schlicht .ticket.bp[data-ty="Versicherung"]{--pc:#E5245B}
+.schlicht .ticket.bp[data-ty="Sonstiges"]{--pc:#636366}
+.schlicht .ticket.bp::before{display:none}
+.schlicht .ticket.bp .tk-h,.schlicht .ticket.bp .tk-r small,.schlicht .ticket.bp .tk-g span,.schlicht .ticket.bp .muted{color:rgba(255,255,255,.78)}
+.schlicht .ticket.bp .tk-r b{font-size:44px}
+.schlicht .ticket.bp .tk-r .mid{color:#fff}
+.schlicht .ticket.bp .tk-r .mid i{border-top-color:rgba(255,255,255,.5)}
+.schlicht .ticket.bp .perf i{border-top-color:rgba(255,255,255,.35)}
+.schlicht .ticket.bp .pill{background:rgba(255,255,255,.22);color:#fff}
+.schlicht .acts{gap:6px;margin:14px 0 16px}
+.schlicht .acts>*{background:none;padding:0;font-size:12px;font-weight:500;color:var(--ink);gap:6px}
+.schlicht .acts>* .ico{width:52px;height:52px;padding:14px;border-radius:50%;background:var(--card);color:var(--acc)}
+.pill.live{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok);gap:6px}
+.pill.live i{width:7px;height:7px;border-radius:50%;background:currentColor;animation:livep 1.6s ease-in-out infinite}
+@keyframes livep{50%{opacity:.3}}
+/* Geld */
+.gbig{font-size:40px}
+.stk{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--track,var(--fill2));margin:14px 0 10px}
+.stk i{display:block;height:100%}
+.stk i:first-child{background:var(--acc)}
+.stk i:nth-child(2){background:color-mix(in srgb,var(--acc) 38%,transparent)}
+.lgd{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mut)}
+.lgd>span{display:inline-flex;align-items:center;gap:6px}
+.lgd b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.lgd i{width:9px;height:9px;border-radius:50%}
+.lgd>span:nth-child(1) i{background:var(--acc)}
+.lgd>span:nth-child(2) i{background:color-mix(in srgb,var(--acc) 38%,transparent)}
+.lgd>span:nth-child(3) i{background:var(--track,var(--fill2));box-shadow:inset 0 0 0 1px var(--line)}
+.lgd .lnk{font-size:14px}
+.catr .sp{display:flex;flex-direction:column;gap:6px}
+.catr .bar{height:5px;margin:0;max-width:170px}
+.catr .bar i{background:var(--c,var(--acc))}
+:root:not(.schlicht) .catr .bar i{background:var(--acc)}
+.catr .v{display:flex;flex-direction:column;align-items:flex-end;gap:1px;color:var(--ink)}
+.catr .v b{font-weight:600;font-variant-numeric:tabular-nums}
+.avt i{width:32px;height:32px;font-size:14px}
+.trf+.trf{margin-top:14px;padding-top:14px;border-top:.5px solid var(--line)}
+.ticket .tk-g .pill{display:inline-flex;text-transform:none;letter-spacing:0;font-size:13px;width:auto}

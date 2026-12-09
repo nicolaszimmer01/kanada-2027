@@ -48,7 +48,7 @@ Dateien liegen im privaten Bucket `k27` unter `t/<Reise>/…` (Reise), `u/<Konto
 ## Einträge von Claude: Import-Code
 
 Claude bekommt keinen Zugang zur Datenbank. Neue Einträge schickt Claude als Code, den die App unter
-„Mehr → Von Claude einfügen“ übernimmt:
+„Reise → Von Claude einfügen“ übernimmt:
 
 ```
 K27:<base64url von {"v":1,"trip":"optional","items":[{"id":"optional","kind":"book","data":{…}}]}>

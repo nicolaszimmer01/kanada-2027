@@ -1,5 +1,5 @@
 /* Reise: Zeitstrahl, Liste, Karte; Buchungen als Wallet-Tickets */
-import { esc, ic, fD, fDs, fT, wd, dd, nf, eur2, cad2, money as fmt, parseAmt, todayISO, tzTime, wmo, BT, BTO, CARPH, haptic, FX, isFx, curSym, tzOffsetH } from "../core.js";
+import { esc, ic, fD, fDs, fT, wd, dd, nf, eur2, cad2, money as fmt, parseAmt, todayISO, tzTime, wmo, BT, BTO, CARPH, haptic, FX, isFx, curSym, tzOffsetH, btc } from "../core.js";
 import { get, patch, add, remove, restore, cfg, S, FIRST, tripScope } from "../store.js";
 import { trip, NAME, ME, PERS, persWith, gp, books, days, nights, openNights, rangeText, dayEvents, exps, expE, bookE, rate, places } from "../model.js";
 import { A, UI, head, seg, filesBlock, saveUI } from "./common.js";
@@ -28,7 +28,7 @@ const payPill = b => { const st = b.pay === "bezahlt" ? "ok" : b.pay === "Anzahl
 
 /* ---------- Wallet-Ticket ---------- */
 export function ticket(b, link = true) {
-  const c = BT[b.ty] ? BT[b.ty].c : "#ccc";
+  const c = btc(b.ty);
   const tag = link ? `a href="#buchung/${esc(b.id)}"` : "div";
   const close = link ? "a" : "div";
   if (b.ph) return `<${tag} class="ticket ph" style="--c:${c};color:inherit"><div class="tk-mini"><span class="badge" style="background:color-mix(in srgb,var(--warn) 25%,transparent);color:var(--warn)">${ic(BT[b.ty].icon)}</span><div class="sp"><div class="warn sm" style="font-weight:700">${esc(b.ty)} · noch nicht gebucht</div><div style="font-weight:650">${esc(b.t)}</div>${b.start ? `<div class="sm muted">${fD(b.start)}${b.end ? " – " + fD(b.end) : ""}</div>` : ""}</div>${ic("right", "s faint")}</div></${close}>`;
@@ -49,9 +49,10 @@ export function ticket(b, link = true) {
 /* ---------- Reise-Übersicht ---------- */
 export function vTrip() {
   const t = trip(), on = openNights(), ns = nights();
-  let h = head("Reise", `${fD(t.d0)} – ${fD(t.d1)} · ${ns.length - on.length} von ${ns.length} Nächten gebucht`);
+  const tt = { zeit: "Tage", liste: "Buchungen", karte: "Karte" }[UI.rv] || "Tage";
+  let h = head(tt, `${fD(t.d0)} – ${fD(t.d1)} · ${ns.length - on.length} von ${ns.length} Nächten gebucht`);
   h += seg("rv", [["zeit", "Zeitstrahl"], ["liste", "Liste"], ["karte", "Karte"]], UI.rv);
-  if (UI.rv === "karte") return { title: "Reise", html: h + mapView(), fab: () => placeSheet(), after: initMap };
+  if (UI.rv === "karte") return { title: tt, html: h + mapView(), fab: () => placeSheet(), fabT: "Ort auf der Karte", after: initMap };
   if (UI.rv === "liste") {
     const bs = books().slice().sort((a, b) => BTO.indexOf(a.ty) - BTO.indexOf(b.ty) || (a.start || "z").localeCompare(b.start || "z"));
     BTO.forEach(ty => {
@@ -60,21 +61,21 @@ export function vTrip() {
       if (!a.length) return;
       h += `<div class="gh"><b>${ty === "Hotel" ? "Unterkünfte" : ty === "Flug" ? "Flüge" : ty}</b><span>${a.filter(Boolean).length}</span></div>` + a.map(b => b ? ticket(b) : `<button class="ticket ph" data-a="newhotel" data-d="${on[0]}" style="width:100%;text-align:left;color:inherit"><div class="tk-mini"><span class="badge" style="background:color-mix(in srgb,var(--warn) 25%,transparent);color:var(--warn)">${ic("bed")}</span><div class="sp"><div class="warn sm" style="font-weight:700">${on.length} ${on.length === 1 ? "Nacht" : "Nächte"} noch offen</div><div class="sm muted">${esc(rangeText(on))}</div></div>${ic("plus", "s")}</div></button>`).join("");
     });
-    return { title: "Reise", html: h, fab: () => bookSheet() };
+    return { title: tt, html: h, fab: () => bookSheet() };
   }
   const today = todayISO(), W = (cfg("weather").days) || {};
   days().forEach(d => {
     const { ev, night, isNight } = dayEvents(d);
     const ex = exps().filter(x => x.date === d), s = ex.reduce((a, x) => a + expE(x), 0), w = W[d];
     h += `<div class="day${d === today ? " now" : ""}" id="d${d}"><div class="dl"><b>${d.slice(8)}</b><span>${wd(d)}</span></div><div class="dc">
-      ${ev.map(e => `<a class="ev" style="--c:${BT[e.b.ty].c};color:inherit" href="#buchung/${esc(e.b.id)}"><span class="tm">${e.tm || ic(e.k === "car" ? "car" : "clock", "s faint")}</span><span class="tx">${esc(e.t)}${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</span></a>`).join("")}
+      ${ev.map(e => `<a class="ev" style="--c:${btc(e.b.ty)};color:inherit" href="#buchung/${esc(e.b.id)}"><span class="tm">${e.tm || ic(e.k === "car" ? "car" : "clock", "s faint")}</span><span class="tx">${esc(e.t)}${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</span></a>`).join("")}
       ${isNight ? (night ? `<a class="night" href="#buchung/${esc(night.id)}">${ic("bed", "s")}${esc(night.t)}</a>` : `<button class="night open" data-a="newhotel" data-d="${d}">${ic("bed", "s")}Übernachtung noch offen ${ic("plus", "s")}</button>`) : ""}
       ${ex.length ? `<a class="night" href="#geld">${ic("wallet", "s")}${ex.length} Ausgabe${ex.length > 1 ? "n" : ""} · ${eur2(s)}</a>` : ""}
       ${w ? `<div class="night">${ic(wmo(w.code)[0], "s")}${Math.round(w.max)}° / ${Math.round(w.min)}° · ${esc(wmo(w.code)[1])}${w.place ? " · " + esc(w.place) : ""}</div>` : ""}
       ${!ev.length && !isNight && !ex.length ? `<div class="night">Reisetag ${dd(trip().d0, d) + 1}</div>` : ""}
     </div></div>`;
   });
-  return { title: "Reise", html: h, fab: () => bookSheet(), after: () => { if (today >= trip().d0 && today <= trip().d1 && !vTrip.scrolled) { vTrip.scrolled = true; document.getElementById("d" + today)?.scrollIntoView({ block: "center" }); } } };
+  return { title: tt, html: h, fab: () => bookSheet(), after: () => { if (today >= trip().d0 && today <= trip().d1 && !vTrip.scrolled) { vTrip.scrolled = true; document.getElementById("d" + today)?.scrollIntoView({ block: "center" }); } } };
 }
 
 /* ---------- Karte ---------- */
@@ -183,9 +184,9 @@ export function vBook(id) {
   if (!b) return { title: "Buchung", html: `<div class="empty">Diese Buchung gibt es nicht mehr.</div>` };
   if (b.ph) return { title: b.t, html: `${ticket(b, false)}<p class="sub">Noch nicht gebucht. Sobald es eine Buchung gibt, hier eintragen oder Claude die Bestätigung schicken.</p><button class="btn" data-a="bedit" data-id="${esc(id)}">${ic("pencil")}Buchung eintragen</button><button class="btn d" style="margin-top:12px" data-a="bdel" data-id="${esc(id)}">${ic("trash")}Platzhalter löschen</button>` };
   const r = rate(), t = trip(), e = bookE(b), maps = mapsUrl(b), f0 = (b.files || [])[0];
-  let h = ticket(b, false);
+  let h = ticket(b, false).replace('class="ticket"', `class="ticket bp" data-ty="${esc(b.ty)}"`);
   h += `<div class="acts">${maps ? `<a href="${esc(maps)}" target="_blank" rel="noopener">${ic("map")}Karten</a>` : `<button disabled>${ic("map")}Karten</button>`}<button data-a="copy" data-v="${esc(b.nr || "")}"${b.nr ? "" : " disabled"}>${ic("copy")}Nummer</button><button data-a="fopen" data-id="${esc(id)}" data-fid="${f0 ? esc(f0.id) : ""}"${f0 ? "" : " disabled"}>${ic("doc")}Bestätigung</button><button data-a="icsB" data-id="${esc(id)}">${ic("calplus")}Kalender</button></div>`;
-  if (b.ty === "Flug" && b.legs) h += `<div class="list">${b.legs.map(l => `<div class="it"><span class="badge" style="background:${BT.Flug.c}">${ic("plane")}</span><div class="tx"><div class="t">${esc(l.nr)} · ${esc(l.f)} → ${esc(l.to)}</div><div class="s">${wd(l.dep)} ${fDs(l.dep)} ${fT(l.dep)} – ${fT(l.arr)}${l.arr.slice(0, 10) !== l.dep.slice(0, 10) ? " (+1)" : ""} Ortszeit · ab ${tzTime(l.dep, t.homeTz)} ${t.homeTz === "Europe/Vienna" ? "Wiener Zeit" : esc(t.homeLabel) + "-Zeit"}</div></div><a class="gbtn" href="https://www.flightradar24.com/data/flights/${esc(l.nr.toLowerCase())}" target="_blank" rel="noopener" style="height:34px;font-size:13px">Live</a></div>`).join("")}</div>`;
+  if (b.ty === "Flug" && b.legs) h += `<div class="sec">Flugabschnitte</div><div class="list">${b.legs.map(l => `<div class="it"><span class="badge" style="background:${btc("Flug")}">${ic("plane")}</span><div class="tx"><div class="t">${esc(l.nr)} · ${esc(l.f)} → ${esc(l.to)}</div><div class="s">${wd(l.dep)} ${fDs(l.dep)} ${fT(l.dep)} – ${fT(l.arr)}${l.arr.slice(0, 10) !== l.dep.slice(0, 10) ? " (+1)" : ""} Ortszeit · ab ${tzTime(l.dep, t.homeTz)} ${t.homeTz === "Europe/Vienna" ? "Wiener Zeit" : esc(t.homeLabel) + "-Zeit"}</div></div><a class="pill live" href="https://www.flightradar24.com/data/flights/${esc(l.nr.toLowerCase())}" target="_blank" rel="noopener"><i></i>Live</a></div>`).join("")}</div>`;
   if (b.price) h += `<div class="card"><span class="sm muted">Kosten</span><div class="sum2"><span class="big">${eur2(e)}</span><small>${isFx(b.cur) ? fmt(b.price, b.cur) : cad2(e * r)}</small></div><p class="xs muted" style="margin-top:4px">Gebucht in ${isFx(b.cur) ? esc(curSym(b.cur)) : "Euro"}${b.ccEur ? " · echter Kartenbetrag eingetragen" : isFx(b.cur) ? b.pay === "bezahlt" && b.payRate ? " · Kurs vom Zahltag " + nf(b.payRate, 4) : " · aktueller Kurs " + nf(r, 4) : ""}</p></div>`;
   const chips = (k, arr, lab) => `<div class="chips">${arr.map(v => `<button class="chip${b[k] === v ? " on" : ""}" data-a="bset" data-k="${k}" data-v="${esc(v)}" data-id="${esc(id)}">${esc(lab ? lab(v) : v)}</button>`).join("")}</div>`;
   h += `<div class="card"><h3>Bezahlung</h3>${chips("pay", ["offen", "Anzahlung", "bezahlt"])}<span class="sm muted">Bezahlt von</span>${chips("who", persWith([b.who]), NAME)}<span class="sm muted">Zahlungsmittel</span>${chips("pm", t.lists.pms)}

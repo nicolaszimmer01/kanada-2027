@@ -7,13 +7,19 @@ import { shareFile } from "../export.js";
 /** Aktionen: data-a="name" → A.name(el, id, event) */
 export const A = {};
 /** flüchtiger Zustand pro Gerät (Filter, zugeklappte Gruppen) */
-export const UI = Object.assign({ tf: "alle", closed: [], rv: "zeit", edit: false, q: "", iv: "ein" }, dev.get("ui", {}));
-export function saveUI() { dev.set("ui", { tf: UI.tf, closed: UI.closed, rv: UI.rv, iv: UI.iv, pv: UI.pv, sv: UI.sv, mv: UI.mv }); }
+export const UI = Object.assign({ tf: "alle", closed: [], rv: "zeit", edit: false, q: "", iv: "ein", lv: "pack" }, dev.get("ui", {}));
+export function saveUI() { dev.set("ui", { tf: UI.tf, closed: UI.closed, rv: UI.rv, iv: UI.iv, pv: UI.pv, sv: UI.sv, mv: UI.mv, lv: UI.lv, gv: UI.gv }); }
 export const isClosed = k => UI.closed.includes(k);
 export function toggleClosed(k) { UI.closed = isClosed(k) ? UI.closed.filter(x => x !== k) : UI.closed.concat(k); saveUI(); }
 
 export const head = (t, sub) => `<h1 class="lt">${esc(t)}</h1>${sub ? `<p class="sub">${sub}</p>` : ""}`;
 export const seg = (k, opts, val) => `<div class="seg" role="tablist">${opts.map(([v, l]) => `<button class="${v === val ? "on" : ""}" data-a="seg" data-k="${k}" data-v="${esc(v)}" role="tab" aria-selected="${v === val}">${esc(l)}</button>`).join("")}</div>`;
+/** Auswahl als Chips (gleiche Aktion wie seg) */
+export const chips = (k, opts, val) => `<div class="chips" role="tablist">${opts.map(([v, l]) => `<button class="chip${v === val ? " on" : ""}" data-a="seg" data-k="${k}" data-v="${esc(v)}" role="tab" aria-selected="${v === val}">${esc(l)}</button>`).join("")}</div>`;
+/** Fortschritt als Karte: „12 von 44 gepackt“ mit Balken */
+export const prog = (d, t, label, extra = "") => `<div class="card prog"><div class="pg-t"><span><b>${d} von ${t}</b> ${label}</span><span class="pc">${t ? Math.round(d / t * 100) : 0} %</span></div><div class="bar"><i style="width:${t ? Math.round(d / t * 1000) / 10 : 0}%"></i></div>${extra}</div>`;
+/** Farbiges Symbol-Quadrat (Apple-Stil, bei „Farbig“ wie die alten Abzeichen) */
+export const sq = (i, c) => `<span class="sq" style="--c:${c}">${ic(i)}</span>`;
 export const ck = (on, act, id, extra = "") => `<button class="ck${on ? " on" : ""}${extra}" data-a="${act}" data-id="${esc(id)}" aria-label="${on ? "Erledigt, zurücksetzen" : "Abhaken"}" aria-pressed="${on}">${CK}</button>`;
 export const swRow = (html) => `<div class="swr"><div class="swbg">${ic("check", "l")}</div>${html}</div>`;
 export const chev = () => ic("right", "s chev");

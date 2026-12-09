@@ -1,8 +1,8 @@
 /* Mehr: Abflugtag, Einreise, Dokumente, Notfall, Merkzettel, Kurs, Einstellungen, Suche, Import */
-import { esc, ic, fD, fDs, nf, parseAmt, todayISO, THEMES, applyTheme, dev, haptic, VERSION, wd, FX, CUR, isFx } from "../core.js";
+import { esc, ic, fD, fDs, nf, parseAmt, todayISO, THEMES, applyTheme, dev, haptic, VERSION, wd, FX, CUR, isFx, dd, plural } from "../core.js";
 import { S, get, patch, add, remove, restore, cfg, setCfg, FIRST, tripScope } from "../store.js";
-import { trip, ME, NAME, PERS, persWith, abl, docs, docWarn, docStats, soss, memos, shops, packs, openNights, rate, tasks, books, exps, main, offsetH } from "../model.js";
-import { A, UI, head, seg, ck, swRow, filesBlock, groupHead, isClosed, saveUI } from "./common.js";
+import { trip, ME, NAME, PERS, persWith, abl, docs, docWarn, docStats, soss, memos, shops, packs, openNights, nights, rate, tasks, books, exps, main, offsetH } from "../model.js";
+import { A, UI, head, seg, sq, ck, swRow, filesBlock, groupHead, isClosed, saveUI } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, actionSheet, closeSheet } from "../ui.js";
 import { exportPdf, exportBackup, parseImport, describeImport, applyImport } from "../export.js";
 import { refreshRate } from "../live.js";
@@ -10,21 +10,25 @@ import { INFO } from "../content.js";
 import { go } from "../nav.js";
 import { syncText } from "./home.js";
 
-const cell = (h, i, t, v, cls = "") => `<a class="cell ${cls}" href="${h}" style="color:inherit"><span class="badge">${ic(i)}</span><span class="sp">${t}</span><span class="v">${v == null ? "" : v}</span>${ic("right", "s chev")}</a>`;
-const btnCell = (a, i, t, v) => `<button class="cell" data-a="${a}" style="width:100%;text-align:left"><span class="badge">${ic(i)}</span><span class="sp">${t}</span><span class="v">${v || ""}</span></button>`;
 export function syncLine() { const t = syncText(); return S.mode === "cloud" && S.status === "online" ? t + " · für alle Mitreisenden sichtbar" : t; }
 
-export function vMore() {
-  const on = openNights().length, [d, dt] = docStats(), A2 = abl();
-  const buy = shops().filter(x => !x.done).length + packs().filter(x => x.buy).length;
-  const h = `${head("Mehr")}<a class="srch" href="#suche" style="color:var(--faint)">${ic("search", "s")}<span class="i" style="color:var(--faint)">In allem suchen</span></a>
-  <div class="list">${cell("#reise", "plane", "Reise und Buchungen", on ? `<span class="warn">${on} Nächte offen</span>` : "")}${cell("#dokumente", "idcard", "Dokumente", d + "/" + dt)}${cell("#notfall", "sos", "Notfall", "")}</div>
-  <div class="list">${cell("#abflug", "clock", "Abflugtag " + fDs(trip().d0), A2.length ? A2.filter(x => x.done).length + "/" + A2.length : "")}${S.scope === tripScope(FIRST) ? cell("#infos", "globe", "Einreise und Verkehr", "") : ""}${cell("#merk", "doc", "Merkzettel", memos().length || "")}</div>
-  <div class="list">${cell("#einkauf", "cart", "Einkaufsliste", buy || "")}${isFx(FX.code) ? cell("#kurs", "fx", "Wechselkurs", nf(rate(), 4)) : ""}${btnCell("pdf", "share", "Als PDF exportieren")}${btnCell("import", "paste", "Von Claude einfügen")}</div>
-  <div class="list">${cell("#einstellungen", "gear", "Reise-Einstellungen", "")}<button class="cell" data-a="gohome" style="width:100%;text-align:left"><span class="badge">${ic("suitcase")}</span><span class="sp">Alle Reisen und Profil</span><span class="v"></span>${ic("right", "s chev")}</button></div>
+/* ---------- Reise-Übersicht (Reiter „Reise“, Design 2.1) ---------- */
+const pcell = (h, i, c, t, v) => `<a class="cell" href="${h}" style="color:inherit">${sq(i, c)}<span class="sp">${t}</span><span class="v">${v == null ? "" : v}</span>${ic("right", "s chev")}</a>`;
+const pbtn = (a, i, c, t, v, x = "") => `<button class="cell" data-a="${a}"${x} style="width:100%;text-align:left">${sq(i, c)}<span class="sp">${t}</span><span class="v">${v || ""}</span>${ic("right", "s chev")}</button>`;
+/** „11.–26.09.“ bzw. „28.09.–03.10.“ */
+function shortSpan(a, b) { return a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8, 10)}.–${fDs(b)}` : `${fDs(a)}–${fDs(b)}`; }
+export function vPlan() {
+  const t = trip(), ns = nights(), on = openNights().length, [d, dt] = docStats(), A2 = abl(), bs = books(), so = soss().length;
+  let h = `${head("Reise")}<a class="srch" href="#suche">${ic("search", "s")}<span>In allem suchen</span></a>
+  <div class="ptiles"><button class="ptile" data-a="rvgo" data-v="zeit">${sq("cal", "var(--acc)")}<b>Tage</b><span>${shortSpan(t.d0, t.d1)} · ${dd(t.d0, t.d1) + 1} Tage</span></button><button class="ptile" data-a="rvgo" data-v="karte">${sq("pin", "#34A853")}<b>Karte</b><span>Orte und Unterkünfte</span></button></div>
+  <div class="sec">Planung</div><div class="list">${pbtn("rvgo", "plane", "#0A84FF", "Buchungen", bs.length || "", ' data-v="liste"')}${ns.length ? pbtn("rvgo", "bed", "#AF52DE", "Unterkünfte", `<span class="${on ? "warn" : ""}">${ns.length - on} von ${ns.length} Nächten</span>`, ' data-v="liste"') : ""}${pcell("#abflug", "clock", "#FF9500", "Abflugtag", A2.length ? `${A2.filter(x => x.done).length} von ${A2.length}` : "")}</div>
+  <div class="sec">Unterwegs</div><div class="list">${S.scope === tripScope(FIRST) ? pcell("#infos", "globe", "#30B05A", "Einreise und Verkehr", "") : ""}${pcell("#notfall", "sos", "#FF3B30", "Notfall", so ? plural(so, "Nummer", "Nummern") : "")}${isFx(FX.code) ? pcell("#kurs", "fx", "#00A3B4", "Wechselkurs", `1 € = ${nf(rate(), 2)} ${esc(FX.sym)}`) : ""}</div>
+  <div class="sec">Ablage</div><div class="list">${pcell("#dokumente", "idcard", "#8E8E93", "Dokumente", dt ? `<span class="${d < dt ? "warn" : ""}">${d} von ${dt}</span>` : "")}${pcell("#merk", "doc", "#E6A700", "Merkzettel", memos().length || "")}</div>
+  <div class="sec">Mehr</div><div class="list">${pbtn("pdf", "share", "#5E5CE6", "Als PDF exportieren")}${pbtn("import", "paste", "#32ADE6", "Von Claude einfügen")}${pcell("#einstellungen", "gear", "#8E8E93", "Reise-Einstellungen", "")}${pbtn("gohome", "suitcase", "#636366", "Alle Reisen und Profil")}</div>
   <p class="foot" style="text-align:center">${syncLine()}</p>`;
-  return { title: "Mehr", html: h, fab: "menu" };
+  return { title: "Reise", html: h };
 }
+A.rvgo = el => { UI.rv = el.dataset.v; saveUI(); go("#reise"); };
 
 /* ---------- Abflugtag ---------- */
 export function vAbl() {
@@ -35,7 +39,7 @@ export function vAbl() {
   h += `<div class="list">${a.map(x => swRow(`<div class="it${x.done ? " dn" : ""}" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="abldone" data-lp="abl">${ck(x.done, "abldone", x.id)}<span class="tm">${esc(x.tm || "")}</span><div class="tx" data-a="abledit" data-id="${esc(x.id)}"><div class="t">${esc(x.t)}</div>${x.d ? `<div class="s">${esc(x.d)}</div>` : ""}</div></div>`)).join("")}</div>
   <p class="foot">Die Uhrzeiten sind ein Vorschlag, antippen zum Ändern. Nach dem Umstieg gilt ${esc(t.awayLabel)}-Ortszeit.</p>
   ${dn ? `<button class="btn g" style="margin-top:14px" data-a="ablreset">${ic("refresh")}Alle Häkchen entfernen</button>` : ""}`;
-  return { title: "Abflugtag", html: h, fab: () => ablSheet() };
+  return { title: "Abflugtag", html: h, fab: () => ablSheet(), fabT: "Schritt am Abflugtag" };
 }
 function ablSheet(id) {
   const x = id ? get(id) : { tm: "", t: "", d: "" };
@@ -67,7 +71,7 @@ export function vDocs() {
     h += `<div class="list">${a.map(x => { const st = x.st || "fehlt", w = docWarn(x); return `<div class="it" data-id="${esc(x.id)}" data-lp="doc"><span class="badge">${ic(/pass/i.test(x.t) ? "idcard" : /eta/i.test(x.t) ? "globe" : /führer/i.test(x.t) ? "car" : /kredit/i.test(x.t) ? "wallet" : /versich/i.test(x.t) ? "shield" : "doc")}</span><div class="tx" data-a="docedit" data-id="${esc(x.id)}"><div class="t">${esc(x.t)}</div><div class="s">${w ? `<span class="${w[1] === "r" ? "red" : w[1] === "w" ? "warn" : ""}">${esc(w[0])}</span>` : "ohne Ablaufdatum"}${(x.files || []).length ? " · " + ic("clip", "s") : ""}</div></div><button data-a="docst" data-id="${esc(x.id)}" aria-label="Status ändern">${stPill(st)}</button></div>`; }).join("")}</div>`;
   });
   h += `<p class="foot">Hier stehen bewusst keine Dokumentnummern, nur Status und Ablaufdatum.</p>`;
-  return { title: "Dokumente", html: h, fab: () => docSheet() };
+  return { title: "Dokumente", html: h, fab: () => docSheet(), fabT: "Dokument" };
 }
 A.docst = (el, id) => { const x = get(id), o = ["fehlt", "beantragt", "vorhanden"]; patch(id, { st: o[(o.indexOf(x.st || "fehlt") + 1) % 3] }); haptic(); };
 A.docedit = (el, id) => docSheet(id);
@@ -91,7 +95,7 @@ export function vNotf() {
   h += `<div class="list">${list.map(n => n.v ? `<a class="cell" href="tel:${esc(n.v.replace(/[^\d+]/g, ""))}" style="color:inherit" data-lp="sos" data-id="${esc(n.id)}"><span class="badge" style="background:${n.v === "911" ? "var(--red)" : "var(--acc)"}">${ic("phone")}</span><span class="sp"><b>${esc(n.t)}</b><br><span class="sm muted">${esc(n.v)}${n.s ? " · " + esc(n.s) : ""}</span></span></a>` : `<div class="cell" data-lp="sos" data-id="${esc(n.id)}"><span class="badge" style="background:var(--fill2);color:var(--mut)">${ic("phone")}</span><span class="sp"><b>${esc(n.t)}</b><br><span class="sm muted">${esc(n.s || "Nummer noch eintragen")}</span></span><button class="gbtn" data-a="sosedit" data-id="${esc(n.id)}" style="height:34px;font-size:14px">Eintragen</button></div>`).join("")}</div>`;
   if (hotels.length) h += `<div class="gh"><b>Unterkünfte</b></div><div class="list">${hotels.map(b => `<a class="cell" href="tel:${esc(b.phone.replace(/[^\d+]/g, ""))}" style="color:inherit"><span class="badge">${ic("bed")}</span><span class="sp"><b>${esc(b.t)}</b><br><span class="sm muted">${esc(b.phone)}</span></span></a>`).join("")}</div>`;
   h += `<p class="foot">Kreditkarte verloren: sofort sperren lassen und bei der Polizei melden. Versicherungsfall: zuerst die 24-Stunden-Nummer anrufen. Lange drücken zum Bearbeiten.</p>`;
-  return { title: "Notfall", html: h, fab: () => sosSheet() };
+  return { title: "Notfall", html: h, fab: () => sosSheet(), fabT: "Notfallnummer" };
 }
 function sosSheet(id) {
   const x = id ? get(id) : { t: "", v: "", s: "" };

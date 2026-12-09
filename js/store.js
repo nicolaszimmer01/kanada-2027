@@ -5,6 +5,7 @@
    Änderungen sind flache Patches (data || patch), dadurch überschreiben sich
    gleichzeitige Änderungen verschiedener Felder nicht. */
 import { todayISO, pdt, dev } from "./core.js";
+import { logErr } from "./errlog.js";
 
 export const FIRST = "kanada27"; // erste Reise (aus Version 1)
 const K = { items: "k27.v2.items", out: "k27.v2.outbox", cur: "k27.v2.cursor", meta: "k27.v2.meta", rej: "k27.v2.rejected", sync: "k27.synced", fout: "k27.fileout", seq: "k27.seq" };
@@ -29,7 +30,7 @@ let seq = ls.get(K.seq, 0);
 const subs = new Set();
 export function onChange(f) { subs.add(f); return () => subs.delete(f); }
 const memo = new Map();
-export function emit(src) { S.rev++; memo.clear(); subs.forEach(f => { try { f(src); } catch (e) { console.error(e); } }); }
+export function emit(src) { S.rev++; memo.clear(); subs.forEach(f => { try { f(src); } catch (e) { console.error(e); logErr("anzeige", e); } }); }
 const key = (s, id) => s + "|" + id;
 export const tripScope = id => "t:" + id;
 export const tripIdOf = s => String(s || "").startsWith("t:") ? s.slice(2) : "";
@@ -278,7 +279,7 @@ export async function checkAccess() {
     } else if (!data || !data.member) S.access = "member";
     else if ((+data.version || 1) < 2) S.access = "upgrade";
     else { S.access = "ok"; applyStatus(data); }
-  } catch (e) { S.access = navigator.onLine ? "error" : "offline"; S.err = errText(e); }
+  } catch (e) { S.access = navigator.onLine ? "error" : "offline"; S.err = errText(e); if (navigator.onLine) logErr("zugriff", e); }
   return S.access;
 }
 async function rpc(fn, args) {
@@ -342,6 +343,7 @@ async function runSync(quiet) {
   } catch (e) {
     S.status = navigator.onLine ? "error" : "offline";
     S.err = errText(e);
+    if (navigator.onLine && !(e && e.message === "offline")) logErr("abgleich", e);
     if (e && (e.code === "42501" || /row-level security|permission denied/i.test(e.message || ""))) S.access = "member";
   }
 }

@@ -2,7 +2,9 @@
 import { esc, ic, fD, fDs, nf, todayISO, dd, addDays, wd, THEMES, applyTheme, dev, haptic, VERSION, CUR, curSym, isFx, tzOffsetH, plural } from "../core.js";
 import { S, allIn, cfgIn, addIn, patch, cfg, tripScope, tripOf, tripNew, tripSet, setName, syncNow, cacheAllFiles, pendingUploads, logout } from "../store.js";
 import { trip, ME, NAME, main } from "../model.js";
-import { A, UI, head } from "./common.js";
+import { A, UI, head, sq } from "./common.js";
+import { errList } from "../errlog.js";
+import { lookLabel } from "./look.js";
 import { sheet, fv, toast, actionSheet, closeSheet } from "../ui.js";
 import { exportBackup } from "../export.js";
 import { refreshRate } from "../live.js";
@@ -99,17 +101,15 @@ export function vTrips() {
   const gone = S.trips.filter(t => t.deleted).map(tripInfo);
   let h = head("Reisen", S.name ? `Hallo ${esc(S.name)}` : "");
   if (!list.length) h += `<div class="empty">${ic("suitcase", "l")}<br>${isAdmin() ? "Noch keine Reise. Mit dem Plus legst du die erste an." : "Noch keine Reise. Sobald du zu einer Reise eingeladen wirst, erscheint sie hier."}</div>`;
-  if (now.length) h += now.map(x => {
-    const tk = allIn(tripScope(x.id), "task"), dn = tk.filter(q => q.done).length, need = !x.t.person;
-    return `<button class="tcard" data-a="topen" data-id="${esc(x.id)}">
-      <span class="tc-w">${x.loading ? "wird geladen …" : esc(when(x))}</span>
-      <span class="tc-t">${esc(x.title || "Neue Reise")}</span>
-      <span class="tc-s">${esc(span(x))}</span>
-      <span class="tc-f">${avatars(x.t)}${tk.length ? `<span>${ic("checklist", "s")}${dn}/${tk.length}</span>` : ""}${need ? `<span class="warn">Wer bist du?</span>` : ""}${ic("right", "s chev")}</span>
+  if (now.length) h += `<div class="sec">Bevorstehend</div>` + now.map(x => {
+    const tk = allIn(tripScope(x.id), "task"), dn = tk.filter(q => q.done).length, need = !x.t.person, pc = tk.length ? Math.round(dn / tk.length * 100) : 0;
+    return `<button class="pass" data-a="topen" data-id="${esc(x.id)}">
+      <span class="ps-h">${ic("plane", "ps-ic")}<span class="ps-b">${x.loading ? "wird geladen …" : esc(when(x))}</span><span class="ps-t">${esc(x.title || "Neue Reise")}</span><span class="ps-s">${esc(span(x))}</span></span>
+      <span class="ps-f">${avatars(x.t)}${need ? `<span class="warn sm" style="font-weight:600">Wer bist du?</span>` : tk.length ? `<span class="ps-p"><span>Vorbereitung ${pc} %</span><span class="bar"><i style="width:${pc}%"></i></span></span>` : ""}${ic("right", "s chev")}</span>
     </button>`;
   }).join("");
-  if (past.length) h += `<div class="sec">Vergangene Reisen</div><div class="list">${past.map(x => `<button class="cell" data-a="topen" data-id="${esc(x.id)}" style="width:100%;text-align:left"><span class="badge">${ic("timeline")}</span><span class="sp">${esc(x.title)}<br><span class="xs muted">${esc(span(x))}</span></span>${ic("right", "s chev")}</button>`).join("")}</div>`;
-  if (isAdmin()) h += `<button class="btn t" style="margin-top:16px" data-a="tnew">${ic("plus")}Neue Reise</button>`;
+  if (past.length) h += `<div class="sec">Vergangen</div><div class="list">${past.map(x => `<button class="cell" data-a="topen" data-id="${esc(x.id)}" style="width:100%;text-align:left"><span class="badge">${ic("timeline")}</span><span class="sp">${esc(x.title)}<br><span class="xs muted">${esc(span(x))}</span></span>${ic("right", "s chev")}</button>`).join("")}</div>`;
+  if (isAdmin()) h += `<button class="btn nt" style="margin-top:18px" data-a="tnew">${ic("plus")}Neue Reise</button>`;
   if (gone.length && isAdmin()) h += `<div class="sec">Gelöscht</div><div class="list">${gone.map(x => `<div class="cell plain"><span class="sp">${esc(x.title || x.id)}<br><span class="xs muted">${esc(span(x))}</span></span><button class="gbtn" data-a="trestore" data-id="${esc(x.id)}">Wiederherstellen</button></div>`).join("")}</div>`;
   return { title: "Reisen", html: h, fab: isAdmin() ? () => newTripSheet() : null };
 }
@@ -190,7 +190,7 @@ export async function createTrip(o, withU, tpl) {
   return id;
 }
 
-/* ---------- Reise-Einstellungen (in der Reise unter Mehr) ---------- */
+/* ---------- Reise-Einstellungen (Reiter „Reise“, ganz unten) ---------- */
 export function vTripSet() {
   const t = trip(), c = cfg("trip"), z = zoneOf(t.awayTz), me = tripOf();
   const ppl = (me && me.people) || [];
@@ -202,7 +202,7 @@ export function vTripSet() {
   <p class="xs muted" style="margin-top:8px">Freunde mit eigenem Login einladen kommt in der nächsten Ausbaustufe.</p></div>
   <div class="list"><button class="cell" data-a="budget" style="width:100%;text-align:left"><span class="badge">${ic("wallet")}</span><span class="sp">Gesamtbudget</span><span class="v">${main().budget ? nf(main().budget, 0) + " €" : "festlegen"}</span></button><button class="cell" data-a="startedit" style="width:100%;text-align:left"><span class="badge">${ic("house")}</span><span class="sp">Startseite anpassen</span><span class="v"></span></button><button class="cell" data-a="backup" style="width:100%;text-align:left"><span class="badge">${ic("download")}</span><span class="sp">Sicherung dieser Reise</span><span class="v"></span></button></div>`;
   if (isAdmin()) h += `<button class="btn d" style="margin-top:8px" data-a="tripdel">${ic("trash")}Reise löschen</button>`;
-  h += `<p class="foot" style="text-align:center;margin-top:16px">Farben, Mitteilungen und Abmelden findest du im Profil (Übersicht der Reisen, oben rechts).</p>`;
+  h += `<p class="foot" style="text-align:center;margin-top:16px">Erscheinungsbild, Mitteilungen und Abmelden findest du im Profil (Übersicht der Reisen, oben rechts).</p>`;
   return { title: "Reise-Einstellungen", html: h };
 }
 A.tripedit = () => tripSheet();
@@ -242,12 +242,12 @@ function tripSheet() {
 
 /* ---------- Profil ---------- */
 export function vProfile() {
-  const th = dev.get("theme", S.person === "A" ? "beere" : "wald");
   const mine = S.trips.filter(t => !t.deleted).map(tripInfo);
   let h = `${head("Profil")}
   <div class="card prof"><span class="av lg">${initial(S.name || (S.user && S.user.email))}</span><div class="sp"><b>${esc(S.name || "Ohne Namen")}</b><span class="sm muted">${S.mode === "cloud" ? esc(S.user ? S.user.email : "") : "Vorschau ohne Datenbank"}</span><span class="xs muted">${isAdmin() ? "Verwaltet Reisen und lädt ein" : "Mitreisend"}</span></div><button class="gbtn" data-a="pname">${ic("pencil", "s")}Name</button></div>`;
   if (mine.length) h += `<div class="card"><h3>In deinen Reisen</h3><div class="list" style="background:var(--fill)">${mine.map(x => { const p = x.t.person, nm = p ? ((x.c.persons || {})[p] || p) : ""; return `<button class="cell" data-a="topen" data-id="${esc(x.id)}" style="width:100%;text-align:left;background:none"><span class="sp">${esc(x.title || x.id)}<br><span class="xs muted">${p ? "Du bist " + esc(nm) : "Noch nicht zugeordnet"}</span></span>${ic("right", "s chev")}</button>`; }).join("")}</div></div>`;
-  h += `<div class="card"><h3>Farben auf diesem iPhone</h3><div class="themes">${Object.entries(THEMES).map(([k, [n, c]]) => `<button class="${k === th ? "on" : ""}" data-a="theme" data-k="${k}" aria-pressed="${k === th}"><span class="sw" style="background:${c[0]}"><i style="background:linear-gradient(135deg,transparent 50%,${c[4]} 50%)"></i><i style="inset:28% ;border-radius:50%;background:${c[1]}"></i></span>${esc(n)}</button>`).join("")}</div><p class="xs muted">Jede Person wählt auf ihrem iPhone, die Daten bleiben gemeinsam.</p></div>`;
+  const ne = errList().length;
+  h += `<div class="list"><a class="cell" href="#look" style="color:inherit">${sq("palette", "var(--acc)")}<span class="sp">Erscheinungsbild</span><span class="v">${esc(lookLabel())}</span>${ic("right", "s chev")}</a><a class="cell" href="#fehler" style="color:inherit">${sq("bug", "#8E8E93")}<span class="sp">Fehlerprotokoll</span><span class="v">${ne || ""}</span>${ic("right", "s chev")}</a></div>`;
   if (S.mode === "cloud") {
     const pu = pendingUploads();
     h += `<div class="card"><h3>Daten</h3><p class="sm">${syncText()}</p>${pu ? `<p class="sm warn" style="margin-top:6px">${pu} Datei${pu > 1 ? "en warten" : " wartet"} auf das Hochladen.</p>` : ""}<div class="btns"><button class="btn t" data-a="syncnow">${ic("refresh")}Abgleichen</button><button class="btn t" data-a="cacheall">${ic("download")}Dateien offline</button></div></div>`;
@@ -277,7 +277,6 @@ A.pname = () => {
     }
   });
 };
-A.theme = el => { dev.set("theme", el.dataset.k); applyTheme(el.dataset.k); haptic(); };
 A.syncnow = async () => { await syncNow(); toast(S.status === "online" ? "Abgeglichen" : "Abgleich gerade nicht möglich"); };
 A.cacheall = async () => { toast("Dateien werden geladen …"); const n = await cacheAllFiles(); toast(n ? `${n} Datei${n > 1 ? "en" : ""} offline verfügbar` : "Noch keine Dateien"); };
 A.logout = async () => {

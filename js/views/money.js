@@ -1,31 +1,39 @@
 /* Geld: Summen, Budget, Ausgleich, Trinkgeld, Kategorien, Ausgaben */
-import { esc, ic, fD, nf, eur, eur2, cad, cad2, money as fmt, parseAmt, todayISO, wd, CAT_ICON, BT, haptic, FX, isFx, curSym } from "../core.js";
+import { esc, ic, fD, nf, eur, eur2, cad, cad2, money as fmt, parseAmt, todayISO, wd, CAT_ICON, BT, haptic, FX, isFx, curSym, btc } from "../core.js";
 import { get, patch, add, remove, restore, cfg, setCfg } from "../store.js";
 import { trip, ME, NAME, PERS, persMe, gp, splitOf, money, nets, transfers, costItems, effOn, pays, legacyPay, rate, books, exps, expE, bookE, phase, main } from "../model.js";
-import { A, UI, head, filesBlock, onUpload } from "./common.js";
+import { A, UI, head, seg, sq, filesBlock, onUpload } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, closeSheet, actionSheet } from "../ui.js";
 import { exportExcel } from "../export.js";
 import { addFile } from "../store.js";
 
+const GV = [["ueb", "Übersicht"], ["aus", "Ausgaben"], ["bud", "Budget"]];
+const CATC = { "Flüge": "#0A84FF", "Unterkunft": "#AF52DE", "Mietwagen": "#34A853", "Sprit": "#FF9500", "Essen und Trinken": "#FF2D55", "Lebensmittel": "#30B05A", "Eintritte und Parks": "#00A3B4", "Parken": "#5856D6", "Versicherung": "#FF3B30", "Souvenirs": "#E6A700", "Sonstiges": "#8E8E93" };
+const catC = c => CATC[c] || "#8E8E93";
+const ini = p => esc(String(NAME(p) || p || "?").slice(0, 1).toUpperCase());
 export function vMoney() {
-  const mo = money(), r = rate(), R = cfg("rate"), t = trip();
-  let h = head("Geld", isFx(FX.code) ? `1 € = ${nf(r, 4)} ${FX.sym}${R.date && (R.cur || "CAD") === FX.code ? " · EZB " + fD(R.date) : ""}` : "");
-  h += `<div class="card"><span class="sm muted">Eingeplant</span><div class="sum2"><span class="big">${eur2(mo.plan)}</span><small>${cad2(mo.plan * r)}</small></div>
-  <div class="minis"><div><b>${eur(mo.paid)}</b><span>bezahlt</span></div><div><b>${eur(mo.plan - mo.paid)}</b><span>noch offen</span></div><button data-a="budget" style="text-align:left;background:var(--fill);border-radius:14px;padding:10px 12px"><b>${mo.budget ? eur(mo.budget) : "–"}</b><span style="font-size:12px;color:var(--mut);font-weight:600">Budget ${ic("pencil", "s")}</span></button></div>
-  ${mo.budget ? `<div class="track" style="margin-top:14px"><i class="p" style="width:${Math.min(100, mo.plan / mo.budget * 100)}%"></i><i class="b" style="width:${Math.min(100, mo.paid / mo.budget * 100)}%"></i></div>
-  <p class="sm" style="margin-top:10px">${mo.rest >= 0 ? `Tagesbudget <b>${eur(mo.daily)}</b> <span class="muted">${isFx(FX.code) ? `(${cad(mo.daily * r)}) ` : ""}für ${mo.days} Tage</span>` : `<span class="red">${eur(-mo.rest)} über dem Budget</span>`}</p>` : ""}</div>`;
+  const mo = money(), r = rate(), R = cfg("rate"), t = trip(), gv = GV.some(([k]) => k === UI.gv) ? UI.gv : "ueb";
+  let h = head("Geld", isFx(FX.code) ? `1 € = ${nf(r, 4)} ${FX.sym}${R.date && (R.cur || "CAD") === FX.code ? " · EZB " + fD(R.date) : ""}` : "") + seg("gv", GV, gv);
+  if (gv === "ueb") {
+  const tot = Math.max(mo.plan, mo.budget || 0) || 1, open = Math.max(0, mo.plan - mo.paid), free = mo.budget ? Math.max(0, mo.budget - mo.plan) : 0;
+  h += `<div class="card"><span class="sm muted">Eingeplant</span><div class="sum2"><span class="big gbig">${eur2(mo.plan)}</span>${isFx(FX.code) ? `<small>${cad2(mo.plan * r)}</small>` : ""}</div>
+  <div class="stk"><i style="width:${mo.paid / tot * 100}%"></i><i style="width:${open / tot * 100}%"></i></div>
+  <div class="lgd"><span><i></i>Bezahlt <b>${eur(mo.paid)}</b></span><span><i></i>Offen <b>${eur(open)}</b></span>${mo.budget ? `<span><i></i>${mo.rest >= 0 ? "Frei" : "Über Budget"} <b>${eur(mo.rest >= 0 ? free : -mo.rest)}</b></span>` : `<button class="lnk" data-a="budget">Budget festlegen</button>`}</div></div>`;
   const n = nets(), tr = transfers(n);
-  h += `<div class="card"><h3>Ausgleich</h3>${!tr.length ? `<p class="bal">Ihr seid ausgeglichen.</p>` : tr.map(x => `<div class="trf"><p class="bal">${esc(NAME(x.from))} schuldet ${esc(NAME(x.to))} <b>${eur2(x.amt)}</b></p>${isFx(FX.code) ? `<p class="sm muted" style="margin-top:2px">${cad2(x.amt * r)}</p>` : ""}<button class="btn t" style="margin-top:10px" data-a="payadd" data-from="${esc(x.from)}" data-to="${esc(x.to)}" data-amt="${x.amt}">${ic("check")}Als bezahlt eintragen</button></div>`).join("")}
+  h += `<div class="card"><h3>Ausgleich</h3>${!tr.length ? `<p class="bal">Ihr seid ausgeglichen.</p>` : tr.map(x => `<div class="trf"><div class="row" style="gap:12px;align-items:flex-start"><span class="avs avt"><i>${ini(x.from)}</i><i>${ini(x.to)}</i></span><p class="sp bal">${esc(NAME(x.from))} überweist ${esc(NAME(x.to))} <b>${eur2(x.amt)}</b>${isFx(FX.code) ? `<span class="sm muted" style="display:block;margin-top:2px;font-weight:500">${cad2(x.amt * r)}</span>` : ""}</p></div><button class="btn t" style="margin-top:10px" data-a="payadd" data-from="${esc(x.from)}" data-to="${esc(x.to)}" data-amt="${x.amt}">${ic("check")}Als bezahlt eintragen</button></div>`).join("")}
   ${tr.length > 1 ? `<p class="xs muted" style="margin-top:8px">So braucht es die wenigsten Überweisungen.</p>` : ""}${balDetail(n)}</div>`;
   if (TIP_CUR.has(FX.code)) h += `<div class="card"><h3>Trinkgeld-Rechner</h3><div class="inl"><input class="i" id="tipA" inputmode="decimal" placeholder="Rechnung in ${FX.sym} vor Steuer" style="font-size:20px;font-weight:650" data-live="tip"></div><div class="minis" id="tipR">${tipCells(0)}</div>
   <p class="xs muted" style="margin-top:10px">${tipTax() ? "In Alberta kommt nur die GST von 5 % dazu, keine Provinzsteuer. " : "Gesamt ohne Steuern. "}Trinkgeld rechnet man vom Betrag vor Steuer, üblich sind 15 bis 20 %.</p></div>`;
-  const cats = Object.keys(mo.byCat).filter(c => mo.byCat[c].p);
-  if (cats.length) {
-    const mx = Math.max(...cats.map(c => mo.byCat[c].p));
-    h += `<div class="sec">Geplant und bezahlt</div><div class="card bars" style="padding-top:4px">${cats.map(c => { const x = mo.byCat[c]; return `<div class="br"><div class="bl"><span class="row" style="gap:8px">${ic(CAT_ICON[c] || "tag", "s muted")}${esc(c)}</span><b>${eur(x.b)} <span class="muted" style="font-weight:500">/ ${eur(x.p)}</span></b></div><div class="track"><i class="p" style="width:${x.p / mx * 100}%"></i><i class="b" style="width:${x.b / mx * 100}%"></i></div></div>`; }).join("")}<p class="xs muted">Heller Balken: eingeplant, dunkler: bezahlt.</p></div>`;
-  }
+  const cats = Object.keys(mo.byCat).filter(c => mo.byCat[c].p).sort((a, b) => mo.byCat[b].p - mo.byCat[a].p);
+  if (cats.length) h += `<div class="sec">Nach Kategorie</div><div class="list">${cats.map(c => { const x = mo.byCat[c]; return `<div class="cell catr" style="--c:${catC(c)}">${sq(CAT_ICON[c] || "tag", catC(c))}<span class="sp">${esc(c)}<span class="bar"><i style="width:${x.p ? Math.min(100, x.b / x.p * 100) : 0}%"></i></span></span><span class="v"><b>${eur(x.p)}</b><span class="xs muted">${eur(x.b)} bezahlt</span></span></div>`; }).join("")}</div>`;
+  } else if (gv === "bud") {
+  h += `<div class="card"><span class="sm muted">Eingeplant und Budget</span><div class="sum2"><span class="big">${eur2(mo.plan)}</span><small>${cad2(mo.plan * r)}</small></div>
+  <div class="minis"><div><b>${eur(mo.paid)}</b><span>bezahlt</span></div><div><b>${eur(mo.plan - mo.paid)}</b><span>noch offen</span></div><button data-a="budget" style="text-align:left;background:var(--fill);border-radius:14px;padding:10px 12px"><b>${mo.budget ? eur(mo.budget) : "–"}</b><span style="font-size:12px;color:var(--mut);font-weight:600">Budget ${ic("pencil", "s")}</span></button></div>
+  ${mo.budget ? `<div class="track" style="margin-top:14px"><i class="p" style="width:${Math.min(100, mo.plan / mo.budget * 100)}%"></i><i class="b" style="width:${Math.min(100, mo.paid / mo.budget * 100)}%"></i></div>
+  <p class="sm" style="margin-top:10px">${mo.rest >= 0 ? `Tagesbudget <b>${eur(mo.daily)}</b> <span class="muted">${isFx(FX.code) ? `(${cad(mo.daily * r)}) ` : ""}für ${mo.days} Tage</span>` : `<span class="red">${eur(-mo.rest)} über dem Budget</span>`}</p>` : ""}</div>`;
   const bs = books().filter(b => !b.ph && b.price);
-  if (bs.length) h += `<div class="sec">Buchungen</div><div class="list">${bs.map(b => `<a class="it" href="#buchung/${esc(b.id)}" style="color:inherit"><span class="badge" style="background:${BT[b.ty].c}">${ic(BT[b.ty].icon)}</span><div class="tx"><div class="t">${esc(b.t)}</div><div class="s">${esc(b.pay || "offen")}${b.vorOrt && b.pay !== "bezahlt" ? " · vor Ort" : ""}${b.who && b.pay === "bezahlt" ? " · " + esc(NAME(b.who)) : ""}</div></div><div style="text-align:right"><div class="num">${fmt(b.price, b.cur)}</div>${isFx(b.cur) ? `<div class="s num">${eur2(bookE(b))}</div>` : ""}</div></a>`).join("")}</div>`;
+  if (bs.length) h += `<div class="sec">Buchungen</div><div class="list">${bs.map(b => `<a class="it" href="#buchung/${esc(b.id)}" style="color:inherit"><span class="badge" style="background:${btc(b.ty)}">${ic(BT[b.ty].icon)}</span><div class="tx"><div class="t">${esc(b.t)}</div><div class="s">${esc(b.pay || "offen")}${b.vorOrt && b.pay !== "bezahlt" ? " · vor Ort" : ""}${b.who && b.pay === "bezahlt" ? " · " + esc(NAME(b.who)) : ""}</div></div><div style="text-align:right"><div class="num">${fmt(b.price, b.cur)}</div>${isFx(b.cur) ? `<div class="s num">${eur2(bookE(b))}</div>` : ""}</div></a>`).join("")}</div>`;
+  } else {
   const all = exps();
   h += `<div class="sec">Ausgaben <small>${all.length}</small></div>`;
   if (!all.length) h += `<div class="empty">${ic("receipt")}Noch keine Ausgaben. Mit dem Plus-Knopf geht’s los.</div>`;
@@ -36,6 +44,8 @@ export function vMoney() {
     h += `<div class="gh"><b>${d ? wd(d) + " " + fD(d) : "Ohne Datum"}</b><span>${eur2(s)}</span></div><div class="list">${by[d].map(x => `<div class="it" data-a="exp" data-id="${esc(x.id)}" data-lp="exp" role="button"><span class="badge">${ic(CAT_ICON[x.cat] || "tag")}</span><div class="tx"><div class="t">${esc(x.note || x.cat)}</div><div class="s">${esc(NAME(x.who))}${x.pm ? " · " + esc(x.pm) : ""}${notAll(splitOf(x)) ? " · " + esc(forText(splitOf(x))) : ""}${(x.files || []).length ? " · Beleg" : ""}</div></div><div style="text-align:right"><div class="num" style="font-weight:600">${fmt(x.amt, x.cur)}</div>${isFx(x.cur) ? `<div class="s num">${eur2(expE(x))}${x.ccEur ? " ✓" : ""}</div>` : ""}</div></div>`).join("")}</div>`;
   });
   h += `<button class="btn g" style="margin-top:22px" data-a="xlsx">${ic("share")}Als Excel-Tabelle exportieren</button>`;
+
+  }
   return { title: "Geld", html: h, fab: () => expSheet() };
 }
 /** Für wen ein Posten ist, als Text */
@@ -75,6 +85,7 @@ export function liveTip(inp) { const v = parseAmt(inp.value) || 0; const r = doc
 /* ---------- Ausgabe erfassen (wie Apple Cash) ---------- */
 const picks = (n, arr, val, lab) => `<input type="hidden" name="${n}" value="${esc(val)}"><div class="chips" data-pick="${n}">${arr.map(v => `<button type="button" class="chip${v === val ? " on" : ""}" data-a="pick" data-n="${n}" data-v="${esc(v)}">${esc(lab ? lab(v) : v)}</button>`).join("")}</div>`;
 export function expSheet(id, pre = {}) {
+  const photo = pre.photo || null; pre = Object.assign({}, pre); delete pre.photo;
   const t = trip(), me = ME() || PERS()[0];
   const x = id ? get(id) : Object.assign({ cur: phase() === "vor" || !isFx(FX.code) ? "EUR" : FX.code, cat: "Essen und Trinken", who: me, pm: (t.pmDefault || {})[me] || t.lists.pms[0], split: PERS(), date: todayISO() }, pre);
   if (!x) return;
@@ -89,7 +100,7 @@ export function expSheet(id, pre = {}) {
   <div class="two"><label class="f"><span>Datum</span><input class="i" type="date" name="date" value="${esc(x.date || todayISO())}"></label><label class="f"><span>Notiz oder Ort</span><input class="i" name="note" value="${esc(x.note || "")}" maxlength="80" placeholder="optional"></label></div>
   <label class="f" id="ccW"${isFx(x.cur) ? "" : " hidden"}><span>Echter Betrag laut Kreditkarte in €</span><input class="i" name="ccEur" inputmode="decimal" value="${x.ccEur ? nf(x.ccEur) : ""}" placeholder="optional, überschreibt den Kurs"></label>
   ${id ? `<div class="card" style="margin-top:16px;background:var(--fill)"><h3>Beleg</h3>${filesBlock(x, "Beleg hinzufügen")}</div><button type="button" class="btn d" style="margin-top:12px" data-a="expdel" data-id="${esc(id)}">${ic("trash")}Ausgabe löschen</button>`
-      : `<label class="btn t" style="margin-top:16px">${ic("camera")}<span id="belegL">Belegfoto aufnehmen</span><input type="file" accept="image/*" capture="environment" name="beleg" hidden></label>`}`;
+      : `<label class="btn t" style="margin-top:16px">${ic("camera")}<span id="belegL">${photo ? "Foto ausgewählt ✓" : "Belegfoto aufnehmen"}</span><input type="file" accept="image/*" capture="environment" name="beleg" hidden></label>`}`;
   sheet({
     title: id ? "Ausgabe" : "Neue Ausgabe", body,
     onOpen: r => {
@@ -108,6 +119,7 @@ export function expSheet(id, pre = {}) {
       const cc = parseAmt(fv(r, "ccEur")); o.ccEur = isFx(cur) && cc > 0 ? cc : null;
       const bl = r.querySelector('[name="beleg"]');
       if (bl && bl.files.length) o.files = [await addFile(bl.files[0])];
+      else if (photo && !id) o.files = [await addFile(photo)];
       if (pre.bid) o.bid = pre.bid;
       if (id) patch(id, o); else add("exp", o);
       toast(id ? "Gespeichert" : "Ausgabe erfasst");

@@ -2,7 +2,7 @@
 import { esc, ic, fD, rel, todayISO, haptic } from "../core.js";
 import { get, patch, add, remove, restore } from "../store.js";
 import { tasks, sortTasks, taskStats, ME, NAME, trip } from "../model.js";
-import { A, UI, head, seg, ck, swRow, groupHead, isClosed, filesBlock, saveUI } from "./common.js";
+import { A, UI, chips, prog, ck, swRow, groupHead, isClosed, filesBlock, saveUI } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel } from "../ui.js";
 import { toCalendar } from "../export.js";
 import { go } from "../nav.js";
@@ -18,7 +18,7 @@ function grp(key, title, list) {
 export function vTasks() {
   const all = tasks(), [d, t] = taskStats();
   const list = UI.tf === "offen" ? all.filter(x => !x.done) : all;
-  let h = head("Aufgaben", `${d} von ${t} erledigt`) + seg("tf", [["alle", "Alle"], ["offen", "Nur offene"]], UI.tf);
+  let h = chips("tf", [["alle", "Alle"], ["offen", "Nur offene"]], UI.tf) + prog(d, t, "erledigt");
   const star = sortTasks(list.filter(x => x.star));
   if (star.length) h += grp("★", "Wichtig", star);
   const gs = trip().lists.groups.slice();

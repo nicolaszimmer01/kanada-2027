@@ -1,5 +1,5 @@
 /* Reisen · Grundlagen: Helfer, Symbole, Farbthemen, feste Listen */
-export const VERSION = "2.0.3";
+export const VERSION = "2.1.0";
 
 /* ---------- Text, Datum, Geld ---------- */
 export const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -149,6 +149,8 @@ const P = {
   leaf: '<path d="M12 21v-4.6M12 16.4l-4.6 1.2.8-2.6-4.4-3.4 2-.7-.9-3.6 3 1.2.8-1.7L12 10V3.4"/><path d="M12 16.4l4.6 1.2-.8-2.6 4.4-3.4-2-.7.9-3.6-3 1.2-.8-1.7L12 10"/>',
   bolt: '<path d="M13 3 5.5 13.4h5.6L10.5 21 18.5 10h-5.7z"/>',
   sparkle: '<path d="M12 3.5c.6 3.8 2.6 6 6.5 6.6-3.9.6-5.9 2.8-6.5 6.6-.6-3.8-2.6-6-6.5-6.6 3.9-.6 5.9-2.8 6.5-6.6zM18.5 15.5c.3 1.8 1.2 2.7 3 3-1.8.3-2.7 1.2-3 3-.3-1.8-1.2-2.7-3-3 1.8-.3 2.7-1.2 3-3z"/>',
+  palette: '<path d="M12 3.2a8.8 8.8 0 1 0 0 17.6c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7h2.1a4.2 4.2 0 0 0 4.2-4.2c0-4.3-3.9-7.6-8.8-7.6z"/><circle cx="7.6" cy="11.2" r="1.1"/><circle cx="10.4" cy="7.4" r="1.1"/><circle cx="15" cy="7.6" r="1.1"/>',
+  bug: '<rect x="8" y="7.5" width="8" height="11.5" rx="4"/><path d="M12 7.5V5M9.3 4.6l1.2 2.2M14.7 4.6l-1.2 2.2M8 11.5H4.5M8 15.5H5M16 11.5h3.5M16 15.5h3M12 11v8"/>',
   list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.6" cy="6.5" r="1"/><circle cx="4.6" cy="12" r="1"/><circle cx="4.6" cy="17.5" r="1"/>',
   timeline: '<path d="M6 3.5v17"/><circle cx="6" cy="7" r="1.8"/><circle cx="6" cy="17" r="1.8"/><path d="M10.5 7h9.5M10.5 17h7"/>',
   download: '<path d="M12 3.8v11M8 11l4 4 4-4M5 19.6h14"/>',
@@ -181,11 +183,43 @@ export const LIGHT = new Set(["sand", "salbei", "rose", "gletscher"]);
 const TK = ["bg", "card", "sheet", "ink", "acc", "sand", "onacc", "fc", "fct", "r1", "r2", "r3"];
 export function applyTheme(key) {
   const t = (THEMES[key] || THEMES.wald)[1];
-  const st = document.documentElement.style;
+  const root = document.documentElement, st = root.style;
+  root.classList.remove("schlicht");
+  SK.forEach(k => st.removeProperty("--" + k));
   TK.forEach((n, i) => st.setProperty("--" + n, t[i]));
-  document.documentElement.classList.toggle("light", LIGHT.has(key));
+  root.classList.toggle("light", LIGHT.has(key));
   const m = document.querySelector('meta[name="theme-color"]');
   if (m) m.content = t[0];
+}
+
+/* ---------- Erscheinungsbild: „Schlicht“ (Apple-Stil) oder „Farbig“ (die zwölf Farbdesigns) ---------- */
+/** Akzentfarben für „Schlicht“: [Name, hell, dunkel] */
+export const ACCENTS = {
+  wald: ["Wald", "#1E7A4C", "#3CCB7F"], ozean: ["Ozean", "#0A6FD6", "#409CFF"], indigo: ["Indigo", "#5048C8", "#7D7AFF"],
+  lavendel: ["Lavendel", "#8944C8", "#BF5AF2"], beere: ["Beere", "#B8336A", "#F0609A"], ahorn: ["Ahorn", "#C2410C", "#FF7A45"],
+  sand: ["Sand", "#946A10", "#C9962A"], graphit: ["Graphit", "#48484A", "#8E8E93"]
+};
+const SCH = {
+  hell: { bg: "#F2F2F7", card: "#FFFFFF", sheet: "#F2F2F7", ink: "#000000", mut: "#6C6C70", faint: "#AEAEB2", line: "rgba(60,60,67,.18)", fill: "rgba(118,118,128,.12)", fill2: "rgba(118,118,128,.2)", glass: "rgba(255,255,255,.78)", warn: "#B25000", red: "#D70015", ok: "#248A3D" },
+  dunkel: { bg: "#000000", card: "#1C1C1E", sheet: "#1C1C1E", ink: "#FFFFFF", mut: "#98989F", faint: "#636366", line: "rgba(84,84,88,.65)", fill: "rgba(118,118,128,.24)", fill2: "rgba(118,118,128,.36)", glass: "rgba(28,28,30,.72)", warn: "#FF9F0A", red: "#FF453A", ok: "#30D158" }
+};
+const SK = ["mut", "faint", "line", "fill", "fill2", "glass", "warn", "red", "ok"];
+/** Einstellung dieses Geräts: style schlicht|farbig, mode auto|hell|dunkel, acc (Akzent), theme (Farbdesign) */
+export const lookGet = () => Object.assign({ style: "schlicht", mode: "auto", acc: "", theme: "" }, dev.get("look", {}));
+export function lookSet(p) { dev.set("look", Object.assign(lookGet(), p)); }
+export const lookDark = (l = lookGet()) => l.mode === "dunkel" || (l.mode !== "hell" && !!window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+/** Erscheinungsbild anwenden. defAcc/defTheme: Vorgaben je Person, solange nichts gewählt ist */
+export function applyLook(defAcc = "wald", defTheme = "wald") {
+  const l = lookGet();
+  if (l.style === "farbig") return applyTheme(THEMES[l.theme] ? l.theme : (THEMES[dev.get("theme", "")] ? dev.get("theme", "") : defTheme));
+  const dark = lookDark(l), P = SCH[dark ? "dunkel" : "hell"], a = ACCENTS[l.acc] || ACCENTS[defAcc] || ACCENTS.wald, acc = a[dark ? 2 : 1];
+  const root = document.documentElement, st = root.style;
+  root.classList.add("schlicht"); root.classList.toggle("light", !dark);
+  const v = { bg: P.bg, card: P.card, sheet: P.sheet, ink: P.ink, acc, sand: acc, onacc: "#FFFFFF", fc: dark ? "#2C2C2E" : "#E5E5EA", fct: P.ink, r1: acc, r2: "#0A84FF", r3: "#FF9500" };
+  Object.entries(v).forEach(([k, x]) => st.setProperty("--" + k, x));
+  SK.forEach(k => st.setProperty("--" + k, P[k]));
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.content = P.bg;
 }
 
 /* ---------- Feste Listen ---------- */
@@ -198,6 +232,9 @@ export const BT = {
   Sonstiges: { icon: "tag", c: "#D8C7AE", cat: "Sonstiges" }
 };
 export const BTO = Object.keys(BT);
+/** Farbe je Buchungsart: „Schlicht“ kräftige Systemfarben, „Farbig“ die alten Pastelltöne */
+const BTS = { Flug: "#0A84FF", Hotel: "#AF52DE", Mietwagen: "#2E9B4F", Parkplatz: "#5856D6", Versicherung: "#E5245B", Sonstiges: "#636366" };
+export const btc = ty => lookGet().style !== "farbig" ? BTS[ty] || BTS.Sonstiges : (BT[ty] || BT.Sonstiges).c;
 export const CAT_ICON = {
   "Flüge": "plane", "Unterkunft": "bed", "Mietwagen": "car", "Sprit": "fuel", "Essen und Trinken": "food", "Lebensmittel": "basket",
   "Eintritte und Parks": "ticket", "Parken": "parking", "Versicherung": "shield", "Souvenirs": "gift", "Sonstiges": "tag"
