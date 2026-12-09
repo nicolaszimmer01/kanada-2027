@@ -454,9 +454,9 @@ begin
 end $$;
 
 -- ---------- Kontrolle: Konten, Rollen und Personen ----------
--- Neue Konten (z. B. von Freunden) schaltet ihr frei mit:
---   insert into public.members (user_id) select id from auth.users on conflict do nothing;
--- Sie sind dann Mitreisende und sehen nur Reisen, zu denen ihr sie einladet.
+-- Neue Konten (z. B. von Freunden) schaltet ihr frei mit (Vorname und E-Mail anpassen):
+--   insert into public.members (user_id, name) select id, 'Vorname' from auth.users where email = 'name@beispiel.at' on conflict (user_id) do nothing;
+-- Sie sind dann Gäste und sehen nur Reisen, zu denen ihr sie in der App hinzufügt (Reise-Einstellungen, Mitreisende).
 select u.email as konto, m.name, m.person, m.role as rolle,
   (select string_agg(tm.trip_id || ' = ' || coalesce(tm.person, 'noch offen'), ', ') from public.trip_members tm where tm.user_id = m.user_id) as reisen
 from public.members m join auth.users u on u.id = m.user_id order by m.created_at;
