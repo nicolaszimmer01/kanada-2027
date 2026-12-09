@@ -95,15 +95,33 @@ export function bookE(b) {
   if (!isFx(b.cur)) return +b.price;
   return +b.price / ((b.pay === "bezahlt" && b.payRate) ? b.payRate : rate());
 }
+/** Anzahlung in Buchungswährung (0 bis Preis), nur bei „Anzahlung“ */
+export function depAmt(b) { if (!b || b.pay !== "Anzahlung" || !(+b.price)) return 0; return Math.max(0, Math.min(+b.dep || 0, +b.price)); }
+/** Noch offener Betrag in Buchungswährung */
+export const restAmt = b => b.pay === "bezahlt" ? 0 : Math.max(0, (+b.price || 0) - depAmt(b));
+/** Schon bezahlter Teil in Euro: ganz bei „bezahlt“, anteilig bei Anzahlung */
+export function bookPaidE(b) { if (b.pay === "bezahlt") return bookE(b); const d = depAmt(b); return d ? bookE(b) * d / +b.price : 0; }
+/** Unterkunft-Buchungen haben feste Felder für die Infos vor Ort */
+export const isStay = b => !!b && b.ty === "Hotel";
+export const STAY_F = [["cin", "Check-in-Zeit", "z. B. ab 15 Uhr"], ["cout", "Check-out-Zeit", "z. B. bis 11 Uhr"], ["keys", "Schlüsselabholung", "z. B. Schlüsselbox neben der Tür"], ["door", "Türcode", ""], ["wifi", "WLAN-Name", ""], ["wifipw", "WLAN-Passwort", ""], ["parking", "Parken", "z. B. Hof, kostenlos"]];
+/** Storno-Ampel: ok mehr als 14 Tage, w 4 bis 14, r 0 bis 3, x vorbei. null ohne Datum. */
+export function stornoLight(b, today = todayISO()) {
+  if (!b || !b.storno || b.ph || !/^\d{4}-\d\d-\d\d/.test(b.storno)) return null;
+  const n = dd(today, b.storno.slice(0, 10));
+  if (n < 0) return { c: "x", n, t: "Nicht mehr kostenlos stornierbar" };
+  if (n > 14) return { c: "ok", n, t: "Kostenlos stornierbar bis " + fD(b.storno) };
+  return { c: n <= 3 ? "r" : "w", n, t: "Kostenlos stornierbar " + (n === 0 ? "nur noch heute" : n === 1 ? "bis morgen" : "noch " + n + " Tage") + " (bis " + fDs(b.storno) + ")" };
+}
 export function expE(x) { if (x.ccEur) return +x.ccEur; return isFx(x.cur) ? (+x.amt) / (x.rate || rate()) : +x.amt; }
 export function bookCat(b) { return BT[b.ty] ? BT[b.ty].cat : "Sonstiges"; }
 export function money() {
   const cats = trip().lists.cats;
   let plan = 0, paid = 0; const byCat = {};
   cats.forEach(c => byCat[c] = { p: 0, b: 0 });
-  const put = (c, v, isPaid) => { if (!byCat[c]) byCat[c] = { p: 0, b: 0 }; byCat[c].p += v; plan += v; if (isPaid) { byCat[c].b += v; paid += v; } };
-  books().forEach(b => { if (b.ph || !b.price) return; put(bookCat(b), bookE(b), b.pay === "bezahlt"); });
-  exps().forEach(x => put(byCat[x.cat] ? x.cat : "Sonstiges", expE(x), true));
+  // pv: davon schon bezahlt (Euro); Anzahlungen zählen anteilig als bezahlt
+  const put = (c, v, pv) => { if (!byCat[c]) byCat[c] = { p: 0, b: 0 }; byCat[c].p += v; plan += v; if (pv) { byCat[c].b += pv; paid += pv; } };
+  books().forEach(b => { if (b.ph || !b.price) return; put(bookCat(b), bookE(b), bookPaidE(b)); });
+  exps().forEach(x => { const v = expE(x); put(byCat[x.cat] ? x.cat : "Sonstiges", v, v); });
   const budget = +main().budget || 0, rest = budget ? budget - plan : 0;
   const t = trip(), d = todayISO();
   let nd = days().length; if (d >= t.d0 && d <= t.d1) nd = dd(d, t.d1) + 1;
@@ -112,7 +130,7 @@ export function money() {
 /** Bezahlte Posten, die zwischen Personen aufgeteilt werden: v in Euro, who zahlte, parts teilen sich den Betrag */
 export function costItems() {
   const out = [];
-  books().forEach(b => { if (b.ph || b.pay !== "bezahlt" || !b.price || !b.who) return; out.push({ id: b.id, kind: "book", t: b.t, amt: +b.price, cur: b.cur, date: (b.start || "").slice(0, 10), v: bookE(b), who: b.who, parts: bookParts(b) }); });
+  books().forEach(b => { if (b.ph || !b.price || !b.who) return; const v = bookPaidE(b); if (!v) return; out.push({ id: b.id, kind: "book", t: b.t, amt: b.pay === "bezahlt" ? +b.price : depAmt(b), cur: b.cur, date: (b.start || "").slice(0, 10), v, who: b.who, parts: bookParts(b), dep: b.pay !== "bezahlt" }); });
   exps().forEach(x => { if (!x.who || !(+x.amt)) return; out.push({ id: x.id, kind: "exp", t: x.note || x.cat, amt: +x.amt, cur: x.cur, date: x.date || "", v: expE(x), who: x.who, parts: splitOf(x) }); });
   return out;
 }
@@ -157,7 +175,7 @@ export function balance() { const n = nets(), a = PERS(); return a.length ? n[a[
 /** Wer wie viel bezahlt hat (Euro), je Person */
 export function paidBy() {
   const r = {}; PERS().forEach(p => r[p] = 0);
-  books().forEach(b => { if (!b.ph && b.pay === "bezahlt" && b.who) r[b.who] = (r[b.who] || 0) + bookE(b); });
+  books().forEach(b => { if (!b.ph && b.who) { const v = bookPaidE(b); if (v) r[b.who] = (r[b.who] || 0) + v; } });
   exps().forEach(x => { if (x.who) r[x.who] = (r[x.who] || 0) + expE(x); });
   return r;
 }
@@ -181,7 +199,14 @@ export function lucken() {
   if (on.length) L.push({ r: 0, t: on.length + (on.length === 1 ? " Nacht" : " Nächte") + " ohne Unterkunft", s: rangeText(on), h: "#reise" });
   books().forEach(b => {
     if (b.ph) { L.push({ r: 0, t: b.t + ": noch nicht gebucht", s: "", h: "#buchung/" + b.id }); return; }
-    if (b.price && b.pay !== "bezahlt") L.push({ r: 0, t: b.t + ": " + (b.pay === "Anzahlung" ? "Restzahlung offen" : "noch nicht bezahlt"), s: fmtM(b.price, b.cur) + (b.vorOrt ? " · Zahlung vor Ort" : ""), h: "#buchung/" + b.id });
+    if (b.price && b.pay !== "bezahlt") {
+      const dep = depAmt(b), due = b.pay === "Anzahlung" && /^\d{4}-\d\d-\d\d/.test(b.restDue || "") ? b.restDue.slice(0, 10) : "";
+      const o = { r: 0, t: b.t + ": " + (b.pay === "Anzahlung" ? "Restzahlung offen" : "noch nicht bezahlt"), h: "#buchung/" + b.id,
+        s: (dep ? "Rest " + fmtM(restAmt(b), b.cur) + " von " + fmtM(b.price, b.cur) : fmtM(b.price, b.cur)) + (due ? " · fällig " + fD(due) : "") + (b.vorOrt ? " · Zahlung vor Ort" : "") };
+      const n = due ? dd(todayISO(), due) : null;
+      if (n != null && n <= 7) { o.r = 1; o.t = b.t + ": Restzahlung " + (n < 0 ? "überfällig" : n === 0 ? "heute fällig" : n === 1 ? "morgen fällig" : "in " + n + " Tagen fällig"); L.unshift(o); }
+      else L.push(o);
+    }
     if (b.storno) { const n = dd(todayISO(), b.storno); if (n >= 0 && n <= 30) L.unshift({ r: 1, t: "Kostenlose Stornierung endet " + (n === 0 ? "heute" : n === 1 ? "morgen" : "in " + n + " Tagen"), s: b.t + " · bis " + fD(b.storno), h: "#buchung/" + b.id }); }
   });
   return L;

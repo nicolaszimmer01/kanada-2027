@@ -648,3 +648,16 @@ a.srch{color:var(--mut);height:40px}
 :root:not(.light) .dlg::after{background:#FF453A}
 .addrow{width:100%;border:0;font:inherit;color:var(--acc);text-align:left;cursor:pointer}
 .addrow .badge{background:transparent;color:var(--acc)}
+/* ---------- Buchungen: Storno-Ampel, Unterkunft, Anzahlung (R10, R14, R16) ---------- */
+.ticket .tk-st{display:flex;align-items:center;gap:8px;margin:0 16px 14px;padding:8px 12px;border-radius:12px;font-size:14px;font-weight:600;background:color-mix(in srgb,var(--sc) 14%,transparent);color:var(--sc)}
+.ticket .tk-st i{width:9px;height:9px;border-radius:50%;background:var(--sc);flex:none}
+.tk-st.ok{--sc:var(--ok)}.tk-st.w{--sc:var(--warn)}.tk-st.r{--sc:var(--red)}.tk-st.x{--sc:var(--mut)}
+.stay .sty{display:flex;flex-direction:column}
+.stay .sty-r{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 0}
+.stay .sty-r+.sty-r{border-top:.5px solid var(--line)}
+.stay .sty-l{color:var(--mut);font-size:15px;flex:none;min-width:38%}
+.stay .sty-v{flex:1;text-align:right;font-size:16px;overflow-wrap:anywhere}
+.stay .sty-v.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;letter-spacing:.3px}
+.stay .gbtn.ic.sm{width:34px;height:34px;flex:none}
+.ticket.bp .tk-st{background:rgba(255,255,255,.24);color:inherit}
+.ticket.bp .tk-st i{box-shadow:0 0 0 2px rgba(255,255,255,.9)}
