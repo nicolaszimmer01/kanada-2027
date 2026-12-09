@@ -6,7 +6,9 @@
 <meta name="theme-color" content="#1F3B2D">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- Bewusst ohne apple-mobile-web-app-status-bar-style: Mit "black-translucent" legt iOS 27 in der App vom
+     Home-Bildschirm eine Unschärfe über die obersten rund 105 Punkte (Kopfzeile). Ohne den Eintrag färbt iOS die
+     Statusleiste in der Farbe des Streifens .sbar (siehe unten). Wirkt erst, wenn die App neu hinzugefügt wird. -->
 <meta name="apple-mobile-web-app-title" content="Reisen">
 <meta name="format-detection" content="telephone=no">
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
@@ -25,6 +27,7 @@
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
+<div class="sbar" aria-hidden="true"></div>
 <div id="app"><div class="gate"><p>Reisen wird geladen …</p></div></div>
 <noscript><p style="padding:40px;text-align:center">Diese App braucht JavaScript.</p></noscript>
 </body>

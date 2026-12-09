@@ -35,6 +35,11 @@ h1,h2,h3,p{margin:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
 /* ---------- Gerüst ---------- */
+/* Unsichtbarer Streifen am oberen Rand: iOS (ab 26) sucht dort ein festes, deckendes Element über die ganze Breite.
+   Findet es eins, färbt es die Statusleiste in dessen Hintergrundfarbe und lässt die eigene Unschärfe weg.
+   background-clip:text ohne Text malt nichts, die Farbe zählt für iOS trotzdem. Mindestens 11 px hoch. */
+.sbar{position:fixed;top:0;left:0;right:0;height:12px;z-index:2147483647;pointer-events:none;
+  background-color:var(--bg);-webkit-background-clip:text;background-clip:text;color:transparent}
 #app{position:relative;max-width:640px;margin:0 auto;min-height:100dvh}
 .nav{position:fixed;top:0;left:0;right:0;z-index:30;padding-top:var(--safe-t);pointer-events:none}
 .nav-in{position:relative;max-width:640px;margin:0 auto;height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 12px}

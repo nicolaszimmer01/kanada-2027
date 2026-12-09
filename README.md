@@ -65,6 +65,10 @@ gerade geöffneten Reise.
    ist nach 1 bis 2 Minuten aktuell, die App zeigt dann „Neue Version laden“.
 4. Ändert sich die Datenbank, zuerst das neue `supabase/schema.sql` im SQL Editor ausführen, dann die App pushen.
 
+Statusleiste auf dem iPhone: `index.html` setzt bewusst kein `apple-mobile-web-app-status-bar-style`. Mit
+`black-translucent` legt iOS 27 eine eigene Unschärfe über die Kopfzeile. Der unsichtbare Streifen `.sbar` gibt iOS
+die Farbe für die Statusleiste vor. iOS liest diese Einstellung nur beim Hinzufügen zum Home-Bildschirm.
+
 ## Push-Erinnerungen
 
 Der Job `Täglich` läuft stündlich und braucht das Repository-Secret `K27_PUSH_TOKEN`. Ohne Secret hält er nur die

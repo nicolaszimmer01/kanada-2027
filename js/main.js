@@ -67,6 +67,7 @@ function setTab() {
 }
 function render(dir) {
   if (!shellOn) return;
+  kbFix();
   document.body.classList.toggle("home", MODE === "home");
   if (MODE === "home") return renderHome(dir);
   setFx(trip().cur);
@@ -202,6 +203,16 @@ document.addEventListener("change", e => {
   if (el.dataset.f) saveField(el);
 });
 document.addEventListener("submit", e => { const f = e.target.closest("[data-form]"); if (!f) return; e.preventDefault(); const h = FORMS[f.dataset.form]; if (h) h(f); });
+/* Tastatur offen: Tab-Leiste ausblenden (body.kb). iOS meldet nicht immer, wenn ein Feld mitsamt Bogen verschwindet,
+   darum räumt kbFix die Klasse bei jedem Zeichnen, Tippen und Zurückkehren auf, sobald kein Eingabefeld mehr aktiv ist. */
+function kbFix() {
+  if (!document.body.classList.contains("kb")) return;
+  const a = document.activeElement;
+  if (!a || a === document.body || !a.isConnected || !a.matches("input,textarea,select")) document.body.classList.remove("kb");
+}
+document.addEventListener("pointerdown", kbFix, true);
+window.addEventListener("pageshow", kbFix);
+document.addEventListener("k27:sheetclosed", () => setTimeout(kbFix, 120));
 document.addEventListener("focusin", e => { if (e.target.matches && e.target.matches("input:not([type=checkbox]):not([type=file]):not([type=radio]),textarea")) document.body.classList.add("kb"); });
 document.addEventListener("focusout", () => setTimeout(() => {
   const a = document.activeElement;
@@ -209,6 +220,7 @@ document.addEventListener("focusout", () => setTimeout(() => {
 }, 80));
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { flushFields(); return; }
+  kbFix();
   if (!shellOn) return;
   refreshRate(); refreshWeather(); schedule();
 });
@@ -234,7 +246,7 @@ function wireGestures() {
 /* ---------- Anmeldung und Personenwahl ---------- */
 const logo = `<img class="logo" src="icons/icon-192.png" alt="">`;
 const APP = "Reisen";
-function gate(html) { shellOn = false; closeSheet(true); document.body.classList.remove("home"); app.innerHTML = `<div class="gate">${html}</div>`; window.scrollTo(0, 0); }
+function gate(html) { shellOn = false; closeSheet(true); const ae = document.activeElement; if (ae && ae !== document.body && ae.blur) ae.blur(); document.body.classList.remove("home", "kb"); app.innerHTML = `<div class="gate">${html}</div>`; window.scrollTo(0, 0); }
 function themeForMe() { let t = dev.get("theme", null); if (!THEMES[t]) t = (S.person || dev.get("me", "")) === "A" ? "beere" : "wald"; applyTheme(t); }
 function showBusy(t) { gate(`${logo}<h1>${APP}</h1><p>${esc(t)}</p>`); }
 function showNotConfigured() {

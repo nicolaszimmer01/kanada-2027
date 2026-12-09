@@ -23,6 +23,7 @@ export function closeSheet(force) {
   const c = current; if (!c) return;
   if (!force && c.onClose && c.onClose() === false) return;
   current = null;
+  const ae = document.activeElement; if (ae && c.el.contains(ae) && ae.blur) ae.blur();
   c.el.classList.remove("in"); c.scrim.classList.remove("in");
   window.visualViewport && window.visualViewport.removeEventListener("resize", c.vv);
   setTimeout(() => { c.el.remove(); c.scrim.remove(); }, 420);
