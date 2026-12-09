@@ -3,3 +3,4 @@ demo-seed.json
 *.sql.private
 node_modules/
 .DS_Store
+dist/

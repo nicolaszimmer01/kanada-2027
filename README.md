@@ -1,7 +1,7 @@
 # Kanada 2027
 
 Reise-App als Web-App (PWA) für zwei Personen, gedacht als Symbol am Home-Bildschirm des iPhones.
-Der Code liegt öffentlich auf GitHub Pages. Alle Reisedaten, Buchungen und Dateien liegen nur in einer
+Die App wird über Cloudflare Pages ausgeliefert. Alle Reisedaten, Buchungen und Dateien liegen nur in einer
 privaten Supabase-Datenbank hinter der Anmeldung. **In dieses Repository gehören keine persönlichen Daten.**
 
 ## Aufbau
@@ -11,6 +11,7 @@ privaten Supabase-Datenbank hinter der Anmeldung. **In dieses Repository gehöre
 | Oberfläche, ohne Build-Schritt (ES-Module) | `index.html`, `css/app.css`, `js/` |
 | Einstellungen für den Browser (öffentlich) | `config.js` |
 | Offline-Betrieb und Push | `sw.js` |
+| Auslieferung über Cloudflare Pages: kopiert nur die App nach `dist/`, setzt Header | `cloudflare-build.sh`, `_headers` |
 | Datenbank-Schema ohne Inhalte | `supabase/schema.sql` |
 | Täglicher Job: Datenbank wach halten, Push-Erinnerungen | `.github/workflows/taeglich.yml`, `.github/push/push.mjs` |
 
@@ -49,7 +50,8 @@ Ohne `id` legt die App einen neuen Eintrag an, mit `id` wird der Eintrag ergänz
 
 1. `VERSION` in `js/core.js` und in `sw.js` gleich erhöhen, sonst bleibt auf den iPhones die alte Version im Speicher.
 2. Neue Dateien in `SHELL` in `sw.js` eintragen.
-3. Auf `main` pushen. GitHub Pages ist nach 1 bis 2 Minuten aktuell, die App zeigt dann „Neue Version laden“.
+3. Auf `main` pushen. Cloudflare Pages baut automatisch (Build command `sh cloudflare-build.sh`, Ausgabe `dist`)
+   und ist nach 1 bis 2 Minuten aktuell, die App zeigt dann „Neue Version laden“.
 
 ## Push-Erinnerungen
 
