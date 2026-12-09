@@ -1,5 +1,5 @@
 /* Kanada 2027 · Grundlagen: Helfer, Symbole, Farbthemen, feste Listen */
-export const VERSION = "1.0.4";
+export const VERSION = "1.0.5";
 
 /* ---------- Text, Datum, Geld ---------- */
 export const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

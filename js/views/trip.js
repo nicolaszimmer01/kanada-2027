@@ -112,7 +112,10 @@ async function initMap(root) {
   const light = document.documentElement.classList.contains("light");
   lmap = L.map(el, { zoomControl: false, attributionControl: true }).setView([51.2, -115.6], 7);
   lmap.attributionControl.setPrefix(false);
-  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${light ? "rastertiles/voyager" : "dark_all"}/{z}/{x}/{y}{r}.png`, { maxZoom: 18, subdomains: "abcd", referrerPolicy: "strict-origin-when-cross-origin", attribution: "© OpenStreetMap-Mitwirkende © CARTO" }).addTo(lmap);
+  // OpenStreetMap-Kacheln (CARTO verlangt seit 25.09.2026 einen Schlüssel). OSM braucht die Herkunft als Referer,
+  // deshalb hier strict-origin-when-cross-origin, obwohl die App sonst keinen Referer schickt. Dunkle Themes: Kacheln per Filter abdunkeln.
+  el.classList.toggle("lmdark", !light);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin", attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende' }).addTo(lmap);
   const P = mapPts(), b = [];
   P.forEach(p => {
     const m = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: "", html: `<div class="lpin">${p.day || "•"}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(lmap);

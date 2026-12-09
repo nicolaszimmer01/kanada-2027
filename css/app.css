@@ -326,6 +326,7 @@ input[type=date].i,input[type=time].i,input[type=datetime-local].i{min-height:48
 .map .pin{cursor:pointer}
 #lmap{height:56vh;min-height:320px;border-radius:var(--rad);overflow:hidden;margin-bottom:12px;background:var(--card)}
 .leaflet-container{font-family:var(--font);background:var(--card)}
+.lmdark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.88) saturate(.55)}
 .lpin{width:30px;height:30px;border-radius:50%;background:var(--acc);color:var(--onacc);display:grid;place-items:center;font-weight:750;font-size:13px;
   box-shadow:0 0 0 3px var(--card),0 4px 12px rgba(0,0,0,.35)}
 .lme{width:18px;height:18px;border-radius:50%;background:#0A84FF;box-shadow:0 0 0 4px rgba(255,255,255,.9),0 0 0 10px rgba(10,132,255,.25)}
