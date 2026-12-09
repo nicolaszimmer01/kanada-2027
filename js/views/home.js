@@ -1,5 +1,5 @@
 /* Reisen · Übersicht aller Reisen, neue Reise, Reise-Einstellungen, Profil */
-import { esc, ic, fD, fDs, nf, todayISO, dd, addDays, wd, THEMES, applyTheme, dev, haptic, VERSION, CUR, curSym, isFx, tzOffsetH, plural } from "../core.js";
+import { esc, ic, fD, fDs, nf, todayISO, dd, addDays, wd, THEMES, applyTheme, dev, haptic, VERSION, CUR, curSym, isFx, tzOffsetH, plural, DEF_LISTS } from "../core.js";
 import { S, allIn, cfgIn, addIn, patch, cfg, setCfg, tripScope, tripOf, tripNew, tripSet, tripMember, setName, setNameOf, syncNow, cacheAllFiles, pendingUploads, logout } from "../store.js";
 import { trip, ME, NAME, main, exps, pays, books } from "../model.js";
 import { A, UI, head, sq } from "./common.js";
@@ -10,6 +10,7 @@ import { exportBackup } from "../export.js";
 import { refreshRate } from "../live.js";
 import { pushCard } from "../push.js";
 import { shiftRel } from "./tasks.js";
+import { PACK_TPLS, packTpl, packTplCats } from "../packtpl.js";
 
 /** Wird von main.js gesetzt: Reise öffnen und zur Übersicht wechseln */
 export const H = { open: () => { }, home: () => { } };
@@ -131,6 +132,7 @@ export function newTripSheet() {
   ${others.length ? `<span class="f"><span>Mitreisende</span></span><div class="list" style="background:var(--fill)">${others.map(p => `<label class="cell plain" style="background:none"><span class="sp">${esc(p.name || p.email || "Konto")}</span><input type="checkbox" name="with_${esc(p.uid)}" checked style="width:22px;height:22px;accent-color:var(--acc)"></label>`).join("")}</div><p class="xs muted" style="margin:6px 4px 0">Freunde mit eigenem Login kommen in der nächsten Ausbaustufe dazu.</p>` : ""}
   <span class="f"><span>Inhalt</span></span><input type="hidden" name="tpl" value="${src.length ? "copy" : "empty"}">
   <div class="seg" style="margin-bottom:10px"><button type="button" class="${src.length ? "" : "on"}" data-a="tplmode" data-v="empty">Leer starten</button><button type="button" class="${src.length ? "on" : ""}" data-a="tplmode" data-v="copy"${src.length ? "" : " disabled"}>Vorlage übernehmen</button></div>
+  <label class="f" id="tplPack"${src.length ? " hidden" : ""} style="margin-top:0"><span>Packliste</span><select class="i" name="packtpl"><option value="">keine</option>${PACK_TPLS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></label>
   <div id="tplBox"${src.length ? "" : " hidden"}><label class="f" style="margin-top:0"><span>Aus der Reise</span><select class="i" name="src">${src.map(x => `<option value="${esc(x.id)}">${esc(x.title)}</option>`).join("")}</select></label>
   <div class="list" style="background:var(--fill);margin-top:8px">${TPL.map(([k, l, on]) => `<label class="cell plain" style="background:none"><span class="sp sm">${esc(l)}</span><input type="checkbox" name="tpl_${k}"${on ? " checked" : ""} style="width:22px;height:22px;accent-color:var(--acc)"></label>`).join("")}</div>
   <p class="xs muted" style="margin:6px 4px 0">Buchungen, Ausgaben, Dokumente und Notizen werden nie übernommen.</p></div>`;
@@ -148,7 +150,7 @@ export function newTripSheet() {
       if (S.mode === "cloud" && !navigator.onLine) { toast("Für eine neue Reise braucht es Internet"); return false; }
       const withU = others.filter(p => r.querySelector(`[name="with_${p.uid}"]`).checked).map(p => p.uid);
       const o = { title, d0: d0v, d1: d1v, awayTz: fv(r, "tz"), awayLabel: fv(r, "awayLabel") || "Reiseziel", cur: fv(r, "cur") };
-      const tpl = fv(r, "tpl") === "copy" ? { src: fv(r, "src"), pick: Object.fromEntries(TPL.map(([k]) => [k, fv(r, "tpl_" + k)])) } : null;
+      const tpl = fv(r, "tpl") === "copy" ? { src: fv(r, "src"), pick: Object.fromEntries(TPL.map(([k]) => [k, fv(r, "tpl_" + k)])) } : fv(r, "packtpl") ? { pack: fv(r, "packtpl") } : null;
       try { const id = await createTrip(o, withU, tpl); toast("Reise angelegt"); setTimeout(() => H.open(id), 300); }
       catch (e) { toast("Anlegen fehlgeschlagen: " + (e.message || e)); return false; }
     }
@@ -157,7 +159,7 @@ export function newTripSheet() {
 A.tplmode = el => {
   const r = el.closest(".sh-b"); r.querySelector('[name="tpl"]').value = el.dataset.v;
   r.querySelectorAll('[data-a="tplmode"]').forEach(b => b.classList.toggle("on", b === el));
-  r.querySelector("#tplBox").hidden = el.dataset.v !== "copy"; haptic();
+  r.querySelector("#tplBox").hidden = el.dataset.v !== "copy"; r.querySelector("#tplPack").hidden = el.dataset.v === "copy"; haptic();
 };
 const newTripId = () => "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const homeOff = d => { const h = tzOffsetH("Europe/Vienna", d), a = Math.abs(h); return (h < 0 ? "-" : "+") + String(Math.floor(a)).padStart(2, "0") + ":" + (a % 1 ? "30" : "00"); };
@@ -186,7 +188,11 @@ export async function createTrip(o, withU, tpl) {
     if (P.task) allIn(ss, "task").forEach(x => { const y = strip(x, ["by", "at"]); y.done = false; if (y.due && /^\d{4}-\d\d-\d\d$/.test(y.due)) y.due = addDays(y.due, shift); addIn(s, "task", y); });
     if (P.abl) allIn(ss, "abl").forEach(x => addIn(s, "abl", Object.assign(strip(x), { done: false })));
     if (P.sos) allIn(ss, "sos").forEach(x => addIn(s, "sos", strip(x)));
-  } else addIn(s, "cfg", c, "cfg_trip");
+  } else {
+    // Leer starten, wahlweise mit einer Packliste nach Reiseart
+    if (tpl && tpl.pack) { const items = packTpl(tpl.pack); c.lists.packcats = [...new Set(DEF_LISTS.packcats.concat(packTplCats(tpl.pack)))]; items.forEach(x => addIn(s, "pack", x)); }
+    addIn(s, "cfg", c, "cfg_trip");
+  }
   addIn(s, "cfg", { round: 1 }, "cfg_main");
   return id;
 }
