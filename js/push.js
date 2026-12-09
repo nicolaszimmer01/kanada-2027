@@ -46,8 +46,8 @@ export function pushCard() {
   if (s === "install") body = `<p class="sm">Mitteilungen gehen nur in der App vom Home-Bildschirm. Öffne Kanada 2027 über das Symbol und schalte sie dort ein.</p>`;
   else if (s === "unsupported") body = `<p class="sm">Dieses Gerät unterstützt keine Mitteilungen für Web-Apps. Dafür braucht es iOS 16.4 oder neuer.</p>`;
   else if (s === "denied") body = `<p class="sm">Mitteilungen sind gesperrt. In den iPhone-Einstellungen unter „Mitteilungen“ bei „Kanada 2027“ erlauben.</p>`;
-  else if (s === "on") body = `<p class="sm">${ic("check", "s okc")} Eingeschaltet. Du bekommst eine Mitteilung, wenn eine Aufgabe in 7 Tagen, morgen oder heute fällig ist, um 8 Uhr Wiener Zeit, während der Reise um 8 Uhr Ortszeit.</p><div class="btns"><button class="btn t" data-a="pushtest">${ic("sparkle")}Probe</button><button class="btn t" data-a="pushoff">${ic("x")}Ausschalten</button></div>`;
-  else body = `<p class="sm">Erinnerungen an Fristen der Aufgaben: 7 Tage vorher, am Vortag und am Tag selbst, jeweils um 8 Uhr Wiener Zeit, während der Reise um 8 Uhr Ortszeit.</p><button class="btn" style="margin-top:12px" data-a="pushon"${PS.busy ? " disabled" : ""}>${ic("bolt")}Mitteilungen einschalten</button>`;
+  else if (s === "on") body = `<p class="sm">${ic("check", "s okc")} Eingeschaltet. Du bekommst eine Mitteilung, wenn eine Aufgabe in 7 Tagen, morgen oder heute fällig ist, morgens gegen 8 Uhr Wiener Zeit, während der Reise gegen 8 Uhr Ortszeit.</p><div class="btns"><button class="btn t" data-a="pushtest">${ic("sparkle")}Probe</button><button class="btn t" data-a="pushoff">${ic("x")}Ausschalten</button></div>`;
+  else body = `<p class="sm">Erinnerungen an Fristen der Aufgaben: 7 Tage vorher, am Vortag und am Tag selbst, morgens gegen 8 Uhr Wiener Zeit, während der Reise gegen 8 Uhr Ortszeit.</p><button class="btn" style="margin-top:12px" data-a="pushon"${PS.busy ? " disabled" : ""}>${ic("bolt")}Mitteilungen einschalten</button>`;
   return `<div class="card"><h3>Mitteilungen auf diesem iPhone</h3>${body}</div>`;
 }
 
