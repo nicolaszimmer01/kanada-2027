@@ -112,7 +112,7 @@ async function initMap(root) {
   const light = document.documentElement.classList.contains("light");
   lmap = L.map(el, { zoomControl: false, attributionControl: true }).setView([51.2, -115.6], 7);
   lmap.attributionControl.setPrefix(false);
-  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${light ? "rastertiles/voyager" : "dark_all"}/{z}/{x}/{y}{r}.png`, { maxZoom: 18, subdomains: "abcd", attribution: "© OpenStreetMap-Mitwirkende © CARTO" }).addTo(lmap);
+  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${light ? "rastertiles/voyager" : "dark_all"}/{z}/{x}/{y}{r}.png`, { maxZoom: 18, subdomains: "abcd", referrerPolicy: "strict-origin-when-cross-origin", attribution: "© OpenStreetMap-Mitwirkende © CARTO" }).addTo(lmap);
   const P = mapPts(), b = [];
   P.forEach(p => {
     const m = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: "", html: `<div class="lpin">${p.day || "•"}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(lmap);

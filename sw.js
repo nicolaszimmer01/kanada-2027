@@ -1,9 +1,9 @@
 /* Kanada 2027 · Service Worker: App ohne Netz, Aktualisierungen, Push-Mitteilungen.
    Bei jeder Änderung an der App VERSION hier und in js/core.js erhöhen. */
-const VERSION = "1.0.3";
+const VERSION = "1.0.4";
 const CACHE = "k27-app-" + VERSION;
 const SHELL = [
-  "./", "index.html", "config.js", "manifest.webmanifest",
+  "./", "index.html", "config.js", "manifest.webmanifest", "js/boot.js",
   "css/app.css",
   "js/main.js", "js/core.js", "js/store.js", "js/model.js", "js/ui.js", "js/nav.js", "js/live.js", "js/export.js", "js/content.js", "js/push.js",
   "js/views/common.js", "js/views/start.js", "js/views/tasks.js", "js/views/money.js", "js/views/pack.js", "js/views/trip.js", "js/views/more.js",

@@ -324,7 +324,7 @@ export async function tempLink(name, blob, type) {
   const path = `tmp/${Date.now().toString(36)}-${safeName(name)}`;
   const { error } = await S.sb.storage.from(BUCKET).upload(path, blob, { contentType: type, upsert: true });
   if (error) return null;
-  const { data, error: e2 } = await S.sb.storage.from(BUCKET).createSignedUrl(path, 3600);
+  const { data, error: e2 } = await S.sb.storage.from(BUCKET).createSignedUrl(path, 600);
   return e2 ? null : data.signedUrl;
 }
 export { ls, dev };

@@ -5,5 +5,5 @@
 set -e
 rm -rf dist
 mkdir -p dist
-cp -R index.html config.js manifest.webmanifest sw.js _headers css js icons dist/
+cp -R index.html config.js manifest.webmanifest sw.js _headers robots.txt css js icons dist/
 echo "App-Dateien in dist/: $(find dist -type f | wc -l)"
