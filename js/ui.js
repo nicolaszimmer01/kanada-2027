@@ -210,3 +210,32 @@ export function viewImage(url, name, onShare) {
   x.onclick = () => { v.classList.remove("in"); setTimeout(() => v.remove(), 260); };
   sh.onclick = () => onShare && onShare();
 }
+
+/* ---------- D17: kleine Feier (Packliste komplett, alles ausgeglichen, alle Aufgaben erledigt) ----------
+   Dezent: ein kurzer Konfetti-Bogen von unten, gut eine Sekunde, nimmt nichts weg und blockiert keine Tipps.
+   Bei „Bewegung reduzieren“ nur die Meldung und ein Tipp-Feedback. */
+let celeBusy = false;
+export function celebrate(msg) {
+  if (celeBusy) return; celeBusy = true; setTimeout(() => { celeBusy = false; }, 1500);
+  haptic();
+  if (msg) toast(msg);
+  const calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (calm || !document.body.animate) return;
+  const box = document.createElement("div"); box.className = "cele"; box.setAttribute("aria-hidden", "true");
+  const C = ["var(--acc)", "#FF9F0A", "#30D158", "#0A84FF", "#FF375F", "#FFD60A"], N = 26, W = window.innerWidth, H = window.innerHeight;
+  for (let i = 0; i < N; i++) {
+    const p = document.createElement("i"), a = (-90 + (Math.random() - .5) * 110) * Math.PI / 180, v = H * (.38 + Math.random() * .3);
+    p.style.background = C[i % C.length];
+    if (i % 3 === 0) p.style.borderRadius = "50%";
+    box.appendChild(p);
+    const dx = Math.cos(a) * v * .7, dy = Math.sin(a) * v, r = (Math.random() - .5) * 720;
+    p.animate([
+      { transform: "translate(0,0) rotate(0)", opacity: 1 },
+      { transform: `translate(${dx * .8}px,${dy}px) rotate(${r / 2}deg)`, opacity: 1, offset: .55 },
+      { transform: `translate(${dx}px,${dy + H * .22}px) rotate(${r}deg)`, opacity: 0 }
+    ], { duration: 1000 + Math.random() * 400, easing: "cubic-bezier(.2,.7,.3,1)", fill: "forwards" });
+  }
+  box.style.left = W / 2 + "px";
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 1600);
+}
