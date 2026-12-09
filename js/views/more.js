@@ -1,10 +1,10 @@
 /* Mehr: Abflugtag, Einreise, Dokumente, Notfall, Merkzettel, Kurs, Einstellungen, Suche, Import */
 import { esc, ic, fD, fDs, nf, parseAmt, todayISO, THEMES, applyTheme, dev, haptic, VERSION, wd, FX, CUR, isFx, dd, plural } from "../core.js";
 import { S, get, patch, add, remove, restore, cfg, setCfg, FIRST, tripScope } from "../store.js";
-import { trip, ME, NAME, PERS, persWith, abl, docs, docWarn, docStats, soss, memos, shops, packs, openNights, nights, rate, tasks, books, exps, main, offsetH } from "../model.js";
+import { trip, ME, NAME, PERS, persWith, lands, abl, docs, docWarn, docStats, soss, memos, shops, packs, openNights, nights, rate, tasks, books, exps, main, offsetH } from "../model.js";
 import { A, UI, head, seg, sq, ck, swRow, filesBlock, groupHead, isClosed, saveUI } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, actionSheet, closeSheet } from "../ui.js";
-import { exportPdf, exportBackup, parseImport, describeImport, applyImport } from "../export.js";
+import { exportPdf, exportBackup, parseImport, describeImport, applyImport, landNote } from "../export.js";
 import { refreshRate } from "../live.js";
 import { INFO } from "../content.js";
 import { go } from "../nav.js";
@@ -22,7 +22,7 @@ export function vPlan() {
   let h = `${head("Reise")}<a class="srch" href="#suche">${ic("search", "s")}<span>In allem suchen</span></a>
   <div class="ptiles"><button class="ptile" data-a="rvgo" data-v="zeit">${sq("cal", "var(--acc)")}<b>Tage</b><span>${shortSpan(t.d0, t.d1)} · ${dd(t.d0, t.d1) + 1} Tage</span></button><button class="ptile" data-a="rvgo" data-v="karte">${sq("pin", "#34A853")}<b>Karte</b><span>Orte und Unterkünfte</span></button></div>
   <div class="sec">Planung</div><div class="list">${pbtn("rvgo", "plane", "#0A84FF", "Buchungen", bs.length || "", ' data-v="liste"')}${ns.length ? pbtn("rvgo", "bed", "#AF52DE", "Unterkünfte", `<span class="${on ? "warn" : ""}">${ns.length - on} von ${ns.length} Nächten</span>`, ' data-v="liste"') : ""}${pcell("#abflug", "clock", "#FF9500", "Abflugtag", A2.length ? `${A2.filter(x => x.done).length} von ${A2.length}` : "")}</div>
-  <div class="sec">Unterwegs</div><div class="list">${S.scope === tripScope(FIRST) ? pcell("#infos", "globe", "#30B05A", "Einreise und Verkehr", "") : ""}${pcell("#notfall", "sos", "#FF3B30", "Notfall", so ? plural(so, "Nummer", "Nummern") : "")}${isFx(FX.code) ? pcell("#kurs", "fx", "#00A3B4", "Wechselkurs", `1 € = ${nf(rate(), 2)} ${esc(FX.sym)}`) : ""}</div>
+  <div class="sec">Unterwegs</div><div class="list">${pcell("#infos", "globe", "#30B05A", "Länder-Infos", lands().length || "")}${pcell("#notfall", "sos", "#FF3B30", "Notfall", so ? plural(so, "Nummer", "Nummern") : "")}${isFx(FX.code) ? pcell("#kurs", "fx", "#00A3B4", "Wechselkurs", `1 € = ${nf(rate(), 2)} ${esc(FX.sym)}`) : ""}</div>
   <div class="sec">Ablage</div><div class="list">${pcell("#dokumente", "idcard", "#8E8E93", "Dokumente", dt ? `<span class="${d < dt ? "warn" : ""}">${d} von ${dt}</span>` : "")}${pcell("#merk", "doc", "#E6A700", "Merkzettel", memos().length || "")}</div>
   <div class="sec">Mehr</div><div class="list">${pbtn("pdf", "share", "#5E5CE6", "Als PDF exportieren")}${pbtn("import", "paste", "#32ADE6", "Von Claude einfügen")}${pcell("#einstellungen", "gear", "#8E8E93", "Reise-Einstellungen", "")}${pbtn("gohome", "suitcase", "#636366", "Alle Reisen und Profil")}</div>
   <p class="foot" style="text-align:center">${syncLine()}</p>`;
@@ -54,10 +54,39 @@ A.abledit = (el, id) => ablSheet(id);
 A.abldel = (el, id) => { closeSheet(true); remove(id); toast("Schritt gelöscht", { undo: () => restore(id) }); };
 A.ablreset = async () => { if (!(await actionSheet("Alle Häkchen beim Abflugtag entfernen?", [{ label: "Entfernen", danger: true, value: true }]))) return; abl().forEach(x => { if (x.done) patch(x.id, { done: false }); }); };
 
-/* ---------- Einreise und Verkehr ---------- */
+/* ---------- Länder-Infos ---------- */
+// Text eines Abschnitts: Zeilen mit "- " werden zur Liste, **fett**, Adressen mit https:// werden zu Links.
+const inl = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/https:\/\/[^\s<>"']+[^\s<>"'.,;:)]/g, u => `<a href="${u}" target="_blank" rel="noopener">${u.replace(/^https:\/\/(www\.)?/, "").split(/[/?#]/)[0]}</a>`);
+// Quelle „Name: https://…“ wird zu einem Link mit dem Namen, sonst wie normaler Text
+const srcLink = s => { const m = s.match(/^(.+?):\s*(https:\/\/[^\s<>"']+)$/); return m ? `<a href="${esc(m[2])}" target="_blank" rel="noopener">${esc(m[1])}</a>` : inl(s); };
+export function landHtml(body) {
+  let h = "", ul = false;
+  for (const raw of String(body || "").split(/\r?\n/)) {
+    const l = raw.trim();
+    const li = l.match(/^[-•*]\s+(.*)$/);
+    if (li) { if (!ul) { h += "<ul>"; ul = true; } h += `<li>${inl(li[1])}</li>`; continue; }
+    if (ul) { h += "</ul>"; ul = false; }
+    if (l) h += `<p>${inl(l)}</p>`;
+  }
+  return h + (ul ? "</ul>" : "");
+}
 export function vInfo() {
-  const v = UI.iv || "ein";
-  return { title: "Einreise und Verkehr", html: head("Einreise und Verkehr") + seg("iv", [["ein", "Einreise"], ["ver", "Verkehr"]], v) + `<div class="card info">${INFO[v]}</div>` };
+  const L = lands(), T = "Länder-Infos";
+  if (L.length) {
+    const srcs = [...new Set(L.flatMap(x => String(x.src || "").split(/\r?\n/)).map(v => v.trim()).filter(Boolean))];
+    const asof = L.map(x => x.asof || "").filter(Boolean).sort().pop();
+    let h = head(T, asof ? "Stand " + fD(asof) : "");
+    h += L.map(x => `<div class="card info land"><h4>${esc(x.t || "")}</h4>${landHtml(x.body)}</div>`).join("");
+    h += `<div class="landsrc">${srcs.length ? `<div class="sec">Quellen</div><div class="card info"><ul>${srcs.map(s => `<li>${srcLink(s)}</li>`).join("")}</ul></div>` : ""}
+    <p class="foot">${asof ? "Stand " + fD(asof) + ". " : ""}Nur Fakten, ohne Gewähr. Vor der Reise auf den offiziellen Seiten prüfen.</p></div>`;
+    return { title: T, html: h };
+  }
+  if (S.scope === tripScope(FIRST)) {
+    const v = UI.iv || "ein";
+    return { title: T, html: head(T) + seg("iv", [["ein", "Einreise"], ["ver", "Verkehr"]], v) + `<div class="card info">${INFO[v]}</div>` };
+  }
+  return { title: T, html: head(T) + `<div class="empty">${ic("globe", "l")}<br>Noch keine Länder-Infos für diese Reise.<br><span class="sm">Claude stellt sie zusammen: den Code aus dem Chat über „Von Claude einfügen“ übernehmen.</span></div>
+  <button class="btn t" data-a="import">${ic("paste")}Von Claude einfügen</button>` };
 }
 
 /* ---------- Dokumente ---------- */
@@ -183,7 +212,7 @@ A.import = () => {
 };
 function impPreview(r) {
   const box = r.querySelector("#impP");
-  try { const items = parseImport(fv(r, "code")); box.innerHTML = `<div class="list" style="margin-top:12px;background:var(--fill)">${items.map(it => `<div class="cell plain" style="background:none">${ic("plus", "s okc")}<span class="sp sm">${esc(describeImport(it, items))}</span></div>`).join("")}</div><p class="foot">Mit dem Häkchen oben rechts übernehmen.</p>`; }
+  try { const items = parseImport(fv(r, "code")), note = landNote(items); box.innerHTML = `${note ? `<p class="sm muted" style="margin:12px 4px 0">${esc(note)}</p>` : ""}<div class="list" style="margin-top:12px;background:var(--fill)">${items.map(it => `<div class="cell plain" style="background:none">${ic("plus", "s okc")}<span class="sp sm">${esc(describeImport(it, items))}</span></div>`).join("")}</div><p class="foot">Mit dem Häkchen oben rechts übernehmen.</p>`; }
   catch (e) { box.innerHTML = fv(r, "code") ? `<p class="sm red" style="margin:10px 4px">${esc(e.message)}</p>` : ""; }
 }
 A.impclip = async el => {
