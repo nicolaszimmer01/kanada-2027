@@ -1,6 +1,6 @@
 /* Reisen · abgeleitete Werte der geöffneten Reise: Reise, Geld, Lücken, Tage */
 import { todayISO, dd, addDays, fDs, fD, fT, eur2, money as fmtM, BT, DEF_LISTS, isFx, tzOffsetH, FX } from "./core.js";
-import { all, cfg, get, tripOf } from "./store.js";
+import { all, cfg, get, tripOf, allIn, S, scopes, userScope } from "./store.js";
 
 export function trip() {
   const t = cfg("trip");
@@ -259,8 +259,30 @@ export function lucken() {
     }
     if (b.storno) { const n = dd(todayISO(), b.storno); if (n >= 0 && n <= 30) L.unshift({ r: 1, t: "Kostenlose Stornierung endet " + (n === 0 ? "heute" : n === 1 ? "morgen" : "in " + n + " Tagen"), s: b.t + " · bis " + fD(b.storno), h: "#buchung/" + b.id }); }
   });
+  /* Profil-Dokumente, die nicht bis Reiseende gelten */
+  if (phase() !== "nach") tripPdocs().forEach(({ x, p, w }) => { if (w[1] === "r") L.unshift({ r: 1, t: x.t + " von " + NAME(p) + ": " + w[0], s: "Im Profil aktualisieren", h: "#dokumente" }); });
   return L;
 }
+/* ---------- Profil-Dokumente (Etappe 3): kind "pdoc" im Bereich u:<Konto>, einmal eintragen, jede Reise prüft ---------- */
+export const PDOC_SUG = ["Reisepass", "Personalausweis", "Führerschein", "Internationaler Führerschein", "Kreditkarte", "Krankenversicherungskarte", "Reiseversicherung"];
+export const pdocsIn = sc => allIn(sc, "pdoc").sort((a, b) => (a.t || "").localeCompare(b.t || ""));
+/** Prüfung gegen eine Reise (d1 = Reiseende) oder ohne Reise nur gegen heute */
+export function pdocCheck(x, d1) {
+  if (!x.exp) return ["ohne Ablaufdatum", ""];
+  const n = dd(todayISO(), x.exp);
+  if (n < 0) return ["abgelaufen seit " + fD(x.exp), "r"];
+  if (d1 && x.exp < d1) return ["läuft vor Reiseende ab (" + fD(x.exp) + ")", "r"];
+  if (n <= 92) return ["läuft in " + n + " Tagen ab", "w"];
+  return [(d1 ? "gilt über die Reise hinaus, " : "") + "bis " + fD(x.exp), "ok"];
+}
+/** Profil-Bereiche der Personen dieser Reise, die dieses Konto lesen darf: [Kürzel, Bereich] */
+export function pdocScopes() {
+  const t = tripOf(), ok = new Set(scopes());
+  if (S.mode !== "cloud") return ME() ? [[ME(), userScope()]] : [];
+  return ((t && t.people) || []).filter(p => p.person && p.uid && ok.has("u:" + p.uid)).map(p => [p.person, "u:" + p.uid]);
+}
+/** Profil-Dokumente der Reise-Personen mit Prüfung gegen diese Reise */
+export function tripPdocs() { const d1 = trip().d1; return pdocScopes().flatMap(([p, sc]) => pdocsIn(sc).map(x => ({ x, p, sc, w: pdocCheck(x, d1) }))); }
 export function docWarn(x) {
   if (!x.exp) return null;
   const t = trip();

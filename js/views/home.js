@@ -1,8 +1,8 @@
 /* Reisen · Übersicht aller Reisen, neue Reise, Reise-Einstellungen, Profil */
 import { esc, ic, fD, fDs, nf, todayISO, dd, addDays, wd, THEMES, applyTheme, dev, haptic, VERSION, CUR, curSym, isFx, tzOffsetH, plural, DEF_LISTS } from "../core.js";
-import { S, allIn, cfgIn, addIn, patch, cfg, setCfg, tripScope, tripOf, tripNew, tripSet, tripMember, setName, setNameOf, syncNow, cacheAllFiles, pendingUploads, logout } from "../store.js";
-import { trip, ME, NAME, main, exps, pays, books } from "../model.js";
-import { A, UI, head, sq } from "./common.js";
+import { S, allIn, cfgIn, addIn, patch, patchIn, getIn, removeIn, restoreIn, userScope, scopes, cfg, setCfg, tripScope, tripOf, tripNew, tripSet, tripMember, setName, setNameOf, syncNow, cacheAllFiles, pendingUploads, logout } from "../store.js";
+import { trip, ME, NAME, main, exps, pays, books, PDOC_SUG, pdocsIn, pdocCheck } from "../model.js";
+import { A, UI, head, sq, filesBlock } from "./common.js";
 import { errList } from "../errlog.js";
 import { lookLabel } from "./look.js";
 import { sheet, fv, toast, actionSheet, closeSheet } from "../ui.js";
@@ -324,10 +324,51 @@ function tripSheet() {
 }
 
 /* ---------- Profil ---------- */
+/* ---------- Persönliche Dokumente im Profil (Etappe 3, Antwort 9 und 14 B) ---------- */
+const pdocIcon = t => /pass|ausweis/i.test(t) ? "idcard" : /führer/i.test(t) ? "car" : /kredit/i.test(t) ? "wallet" : /versich|kranken/i.test(t) ? "shield" : "doc";
+/** Nächste Reise dieses Kontos, gegen deren Ende geprüft wird */
+function nextTrip() {
+  const today = todayISO();
+  return S.trips.filter(t => !t.deleted).map(t => cfgIn(tripScope(t.id), "trip")).filter(c => c.d1 && c.d1 >= today).sort((a, b) => a.d0.localeCompare(b.d0))[0] || null;
+}
+export function pdocRows(sc, nt) {
+  const a = pdocsIn(sc);
+  return `${a.map(x => { const w = pdocCheck(x, nt && nt.d1); return `<div class="it" data-lp="pdoc" data-us="${esc(sc)}" data-id="${esc(x.id)}"><span class="badge">${ic(pdocIcon(x.t))}</span><div class="tx" data-a="pdocedit" data-us="${esc(sc)}" data-id="${esc(x.id)}"><div class="t">${esc(x.t)}</div><div class="s"><span class="${w[1] === "r" ? "red" : w[1] === "w" ? "warn" : ""}">${esc(w[0])}</span>${(x.files || []).length ? " · " + ic("clip", "s") : ""}</div></div>${ic("right", "s chev")}</div>`; }).join("")}
+  <button type="button" class="cell addrow" data-a="pdocnew" data-us="${esc(sc)}"><span class="badge">${ic("plus")}</span><span class="sp">Dokument hinzufügen</span></button>`;
+}
+function pdocCard() {
+  const nt = nextTrip(), mine = userScope(), ok = new Set(scopes());
+  const others = S.mode === "cloud" && S.role === "admin" ? S.people.filter(p => p.role === "admin" && p.uid && p.uid !== S.uid && ok.has("u:" + p.uid)) : [];
+  let h = `<div class="card"><h3>Meine Dokumente</h3><div class="list" style="background:var(--fill)">${pdocRows(mine, nt)}</div>
+  <p class="xs muted" style="margin-top:8px">Einmal eintragen, jede Reise prüft das Ablaufdatum${nt ? ` (nächste: „${esc(nt.title || "Reise")}“ bis ${fD(nt.d1)})` : ""}. Nur Name, Ablaufdatum und auf Wunsch ein Scan, keine Nummern. ${S.role === "admin" ? "Sehen können das du und wer die Reisen mit dir verwaltet, mitreisende Freunde nicht." : "Sehen kannst nur du das."}</p></div>`;
+  others.forEach(p => { h += `<div class="card"><h3>Dokumente von ${esc(p.name || "Konto")}</h3><div class="list" style="background:var(--fill)">${pdocRows("u:" + p.uid, nt)}</div></div>`; });
+  return h;
+}
+A.pdocnew = el => pdocSheet(el.dataset.us, null);
+A.pdocedit = (el, id) => pdocSheet(el.dataset.us, id);
+export function pdocSheet(sc, id) {
+  const x = id ? getIn(sc, id) : { t: "", exp: "" };
+  if (!x) return;
+  sheet({
+    title: id ? "Dokument" : "Neues Dokument",
+    body: `<label class="f" style="margin-top:0"><span>Dokument</span><input class="i" name="t" value="${esc(x.t || "")}" maxlength="60"${id ? "" : " autofocus"}></label>
+    ${id ? "" : `<div class="chips" style="margin:8px 0 0">${PDOC_SUG.map(t => `<button type="button" class="chip" data-a="pdocsug" data-v="${esc(t)}">${esc(t)}</button>`).join("")}</div>`}
+    <label class="f"><span>Gültig bis</span><input class="i" type="date" name="exp" value="${esc(x.exp || "")}"></label>
+    ${id ? `<div class="card" style="margin-top:16px;background:var(--fill)"><h3>Scan oder Foto</h3>${filesBlock(x, "Datei hinzufügen", sc)}</div><button type="button" class="btn d" style="margin-top:12px" data-a="pdocdel" data-us="${esc(sc)}" data-id="${esc(id)}">${ic("trash")}Dokument löschen</button>` : ""}`,
+    save: r => {
+      const t = fv(r, "t"), exp = fv(r, "exp");
+      if (!t) { toast("Bitte einen Namen eingeben"); return false; }
+      if (id) patchIn(sc, id, { t, exp }); else addIn(sc, "pdoc", { t, exp });
+    }
+  });
+}
+A.pdocsug = el => { const i = el.closest(".sh-b").querySelector('[name="t"]'); i.value = el.dataset.v; haptic(); };
+A.pdocdel = async (el, id) => { const sc = el.dataset.us; closeSheet(true); if (!(await actionSheet("Dieses Dokument löschen?", [{ label: "Löschen", danger: true, value: true }]))) return; removeIn(sc, id); toast("Dokument gelöscht", { undo: () => restoreIn(sc, id) }); };
 export function vProfile() {
   const mine = S.trips.filter(t => !t.deleted).map(tripInfo);
   let h = `${head("Profil")}
   <div class="card prof"><span class="av lg">${initial(S.name || (S.user && S.user.email))}</span><div class="sp"><b>${esc(S.name || "Ohne Namen")}</b><span class="sm muted">${S.mode === "cloud" ? esc(S.user ? S.user.email : "") : "Vorschau ohne Datenbank"}</span><span class="xs muted">${isAdmin() ? "Verwaltet Reisen und lädt ein" : "Mitreisend"}</span></div><button class="gbtn" data-a="pname">${ic("pencil", "s")}Name</button></div>`;
+  h += pdocCard();
   if (mine.length) h += `<div class="card"><h3>In deinen Reisen</h3><div class="list" style="background:var(--fill)">${mine.map(x => { const p = x.t.person, nm = p ? ((x.c.persons || {})[p] || p) : ""; return `<button class="cell" data-a="topen" data-id="${esc(x.id)}" style="width:100%;text-align:left;background:none"><span class="sp">${esc(x.title || x.id)}<br><span class="xs muted">${p ? "Du bist " + esc(nm) : "Noch nicht zugeordnet"}</span></span>${ic("right", "s chev")}</button>`; }).join("")}</div></div>`;
   const ne = errList().length;
   h += `<div class="list"><a class="cell" href="#look" style="color:inherit">${sq("palette", "var(--acc)")}<span class="sp">Erscheinungsbild</span><span class="v">${esc(lookLabel())}</span>${ic("right", "s chev")}</a><a class="cell" href="#fehler" style="color:inherit">${sq("bug", "#8E8E93")}<span class="sp">Fehlerprotokoll</span><span class="v">${ne || ""}</span>${ic("right", "s chev")}</a></div>`;

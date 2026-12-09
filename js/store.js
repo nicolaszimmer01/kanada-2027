@@ -120,6 +120,8 @@ function setDel(s, id, del) {
 }
 export const remove = id => setDel(S.scope, id, true);
 export const restore = id => setDel(S.scope, id, false);
+export const removeIn = (s, id) => setDel(s, id, true);
+export const restoreIn = (s, id) => setDel(s, id, false);
 
 /* ---------- Abgleich mit Supabase ---------- */
 function tsISO(s) { const d = pdt(s); return d ? d.toISOString() : ""; }
@@ -232,7 +234,12 @@ async function pullAll(s) {
   memo.clear();
 }
 /** Bereiche, die dieses Konto sehen darf: eigene Reisen und das eigene Profil */
-export function scopes() { const a = S.trips.map(t => tripScope(t.id)); if (S.uid) a.push(userScope()); return a; }
+export function scopes() {
+  const a = S.trips.map(t => tripScope(t.id)); if (S.uid) a.push(userScope());
+  /* Verwalter sehen die Profil-Dokumente der anderen Verwalter (Antwort 14 B) */
+  if (S.uid && S.role === "admin") S.people.forEach(p => { if (p.role === "admin" && p.uid && p.uid !== S.uid) a.push("u:" + p.uid); });
+  return a;
+}
 async function pull() {
   for (const s of scopes()) if (!S.known.includes(s)) { await pullAll(s); S.known = S.known.concat(s); saveMeta(); }
   const since = S.cursor ? new Date(Date.parse(S.cursor) - 120000).toISOString() : "1970-01-01T00:00:00Z";

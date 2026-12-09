@@ -1,7 +1,7 @@
 /* Mehr: Abflugtag, Einreise, Dokumente, Notfall, Merkzettel, Kurs, Einstellungen, Suche, Import */
 import { esc, ic, fD, fDs, nf, parseAmt, todayISO, THEMES, applyTheme, dev, haptic, VERSION, wd, FX, CUR, isFx, dd, plural } from "../core.js";
 import { S, get, patch, add, remove, restore, cfg, setCfg, FIRST, tripScope } from "../store.js";
-import { trip, ME, NAME, PERS, persWith, lands, abl, docs, docWarn, docStats, soss, memos, shops, packs, openNights, nights, rate, tasks, books, exps, main, offsetH } from "../model.js";
+import { trip, ME, NAME, PERS, persWith, lands, abl, docs, docWarn, docStats, tripPdocs, pdocScopes, soss, memos, shops, packs, openNights, nights, rate, tasks, books, exps, main, offsetH } from "../model.js";
 import { A, UI, head, seg, sq, ck, swRow, filesBlock, groupHead, isClosed, saveUI } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, actionSheet, closeSheet } from "../ui.js";
 import { exportPdf, exportBackup, parseImport, describeImport, applyImport, landNote } from "../export.js";
@@ -99,8 +99,16 @@ export function vDocs() {
     if (isClosed("d" + p)) return;
     h += `<div class="list">${a.map(x => { const st = x.st || "fehlt", w = docWarn(x); return `<div class="it" data-id="${esc(x.id)}" data-lp="doc"><span class="badge">${ic(/pass/i.test(x.t) ? "idcard" : /eta/i.test(x.t) ? "globe" : /führer/i.test(x.t) ? "car" : /kredit/i.test(x.t) ? "wallet" : /versich/i.test(x.t) ? "shield" : "doc")}</span><div class="tx" data-a="docedit" data-id="${esc(x.id)}"><div class="t">${esc(x.t)}</div><div class="s">${w ? `<span class="${w[1] === "r" ? "red" : w[1] === "w" ? "warn" : ""}">${esc(w[0])}</span>` : "ohne Ablaufdatum"}${(x.files || []).length ? " · " + ic("clip", "s") : ""}</div></div><button data-a="docst" data-id="${esc(x.id)}" aria-label="Status ändern">${stPill(st)}</button></div>`; }).join("")}<button type="button" class="cell addrow" data-a="docnew" data-p="${esc(p)}"><span class="badge">${ic("plus")}</span><span class="sp">Dokument für ${esc(NAME(p))}</span></button></div>`;
   });
+  h += pdocTripCard();
   h += `<p class="foot">Nach links wischen zum Löschen. Hier stehen bewusst keine Dokumentnummern, nur Status und Ablaufdatum.</p>`;
   return { title: "Dokumente", html: h, fab: () => docSheet(), fabT: "Dokument" };
+}
+/** Profil-Dokumente der Mitreisenden, geprüft gegen diese Reise (Etappe 3, Antwort 4) */
+function pdocTripCard() {
+  const a = tripPdocs(), sc = pdocScopes();
+  if (!a.length) return `<div class="card"><h3>Aus dem Profil</h3><p class="sm">Pass, Führerschein und Co. tragt ihr einmal im Profil ein. Jede Reise prüft dann, ob sie bis Reiseende gelten.</p><button class="btn t" style="margin-top:10px" data-a="goprofil">${ic("idcard")}Zum Profil</button></div>`;
+  return `<div class="card"><h3>Aus dem Profil</h3><div class="list" style="background:var(--fill)">${a.map(({ x, p, sc: s, w }) => `<div class="it" data-lp="pdoc" data-us="${esc(s)}" data-id="${esc(x.id)}"><span class="badge">${ic(/pass|ausweis/i.test(x.t) ? "idcard" : /führer/i.test(x.t) ? "car" : /kredit/i.test(x.t) ? "wallet" : /versich|kranken/i.test(x.t) ? "shield" : "doc")}</span><div class="tx" data-a="pdocedit" data-us="${esc(s)}" data-id="${esc(x.id)}"><div class="t">${esc(x.t)}${sc.length > 1 ? ` · ${esc(NAME(p))}` : ""}</div><div class="s"><span class="${w[1] === "r" ? "red" : w[1] === "w" ? "warn" : ""}">${esc(w[0])}</span></div></div>${w[1] === "ok" ? `<span class="pill ok">passt</span>` : w[1] === "r" ? `<span class="pill r">prüfen</span>` : ""}</div>`).join("")}</div>
+  <p class="xs muted" style="margin-top:8px">Ändern im Profil oder hier antippen.</p></div>`;
 }
 A.docst = (el, id) => { const x = get(id), o = ["fehlt", "beantragt", "vorhanden"]; patch(id, { st: o[(o.indexOf(x.st || "fehlt") + 1) % 3] }); haptic(); };
 A.docedit = (el, id) => docSheet(id);

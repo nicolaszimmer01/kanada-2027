@@ -1,7 +1,7 @@
 /* Reisen · Start der App: Anmeldung, Übersicht der Reisen, Navigation, Ereignisse, Aktualisierung */
 import { ic, esc, dev, THEMES, todayISO, haptic, parseAmt, setFx, applyLook, dd } from "./core.js";
 import { logErr } from "./errlog.js";
-import { S, loadLocal, seedIfEmpty, onChange, initCloud, login, logout, checkAccess, syncNow, startSync, patch, get, remove, restore, cacheAllFiles, errText, useNamespace, setScope, tripScope, tripOf, cfgIn, claim, saveMeta, FIRST } from "./store.js";
+import { S, loadLocal, seedIfEmpty, onChange, initCloud, login, logout, checkAccess, syncNow, startSync, patch, get, getIn, remove, restore, removeIn, restoreIn, cacheAllFiles, errText, useNamespace, setScope, tripScope, tripOf, cfgIn, claim, saveMeta, FIRST } from "./store.js";
 import { NAME, ME, trip } from "./model.js";
 import { toast, sheet, closeSheet, sheetOpen, gestures, contextMenu } from "./ui.js";
 import { initNav, resetNav, go, goTab, back, canBack, cur, NAV } from "./nav.js";
@@ -246,7 +246,7 @@ window.addEventListener("offline", () => schedule());
 
 /* Langes Drücken und Wischen */
 const editDel = (edit, del) => row => contextMenu(row, [{ label: "Bearbeiten", icon: "pencil", act: () => A[edit](row, row.dataset.id) }, { label: "Löschen", icon: "trash", danger: true, act: () => A[del](row, row.dataset.id) }]);
-const LP = { task: taskMenu, pack: packMenu, exp: expMenu, shop: shopMenu, place: placeMenu, sos: sosMenu, memo: memoMenu, abl: editDel("abledit", "abldel"), doc: editDel("docedit", "docdel"), cash: editDel("cash", "cashdel") };
+const LP = { task: taskMenu, pack: packMenu, exp: expMenu, shop: shopMenu, place: placeMenu, sos: sosMenu, memo: memoMenu, abl: editDel("abledit", "abldel"), doc: editDel("docedit", "docdel"), cash: editDel("cash", "cashdel"), pdoc: editDel("pdocedit", "pdocdel") };
 let gestOn = false;
 function wireGestures() {
   if (gestOn) return; gestOn = true;
@@ -261,9 +261,11 @@ function wireGestures() {
   });
 }
 /* ---------- Wischen nach links: Löschen, danach ein paar Sekunden „Rückgängig“ ---------- */
-const DELN = { task: "Aufgabe", pack: "Packstück", shop: "Einkauf", exp: "Ausgabe", place: "Ort", sos: "Nummer", memo: "Notiz", abl: "Schritt", doc: "Dokument", cash: "Abhebung" };
+const DELN = { task: "Aufgabe", pack: "Packstück", shop: "Einkauf", exp: "Ausgabe", place: "Ort", sos: "Nummer", memo: "Notiz", abl: "Schritt", doc: "Dokument", cash: "Abhebung", pdoc: "Dokument" };
 async function delRow(row) {
-  const kind = row.dataset.lp, id = row.dataset.id;
+  const kind = row.dataset.lp, id = row.dataset.id, sc = row.dataset.us;
+  /* Einträge außerhalb der offenen Reise (Profil-Dokumente) */
+  if (sc) { if (!getIn(sc, id)) return; removeIn(sc, id); return toast(DELN[kind] + " gelöscht", { undo: () => restoreIn(sc, id) }); }
   if (!get(id)) return;
   if (kind === "pack") return packDel(id);
   remove(id); toast(DELN[kind] + " gelöscht", { undo: () => restore(id) });
