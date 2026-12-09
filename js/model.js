@@ -10,6 +10,7 @@ export function trip() {
     depart: t.depart || d0 + "T09:00:00", departLabel: t.departLabel || "",
     lastNight: t.lastNight || addDays(d1, -2),
     persons: t.persons && Object.keys(t.persons).length ? t.persons : { N: "N", A: "A" },
+    former: t.former || {},
     homeTz: t.homeTz || "Europe/Vienna", homeLabel: t.homeLabel || "Zuhause",
     awayTz: t.awayTz || "America/Edmonton", awayLabel: t.awayLabel || "Kanada",
     cur: t.cur || "CAD", country: t.country || "",
@@ -23,8 +24,26 @@ export function trip() {
 export function offsetH(t = trip()) { return tzOffsetH(t.homeTz, t.d0) - tzOffsetH(t.awayTz, t.d0); }
 /** Mein Kürzel in der geöffneten Reise (z. B. N) */
 export const ME = () => { const t = tripOf(); return (t && t.person) || ""; };
-export const NAME = p => trip().persons[p] || p || "";
-export const other = p => (p === "N" ? "A" : "N");
+export const NAME = p => { const t = trip(); return t.persons[p] || t.former[p] || (p === "G" ? "Gemeinsam" : p) || ""; };
+
+/* ---------- Personen ---------- */
+/** Kürzel der Mitreisenden dieser Reise in fester Reihenfolge (ohne ehemalige) */
+export const PERS = () => Object.keys(trip().persons);
+/** Ich zuerst, dann die anderen */
+export function persMe() { const me = ME(), a = PERS(); return a.includes(me) ? [me].concat(a.filter(p => p !== me)) : a; }
+/** persMe() plus ehemalige Mitreisende, die in den Einträgen noch vorkommen (damit nichts verschwindet) */
+export function persWith(codes) { const a = persMe(); codes.forEach(c => { if (c && c !== "B" && c !== "G" && !a.includes(c)) a.push(c); }); return a; }
+/** Wen „geteilt“ (G) aus Version 1 und 2.0 meint: die Personen, die es vor dem ersten Einladen gab */
+export function gp() { const g = cfg("trip").gp; return Array.isArray(g) && g.length ? g : PERS(); }
+/** Für wen eine Ausgabe ist (Liste der Kürzel). split: Liste, "G" (alle von damals) oder ein Kürzel (Version 1) */
+export function splitOf(x) { const s = x.split; if (Array.isArray(s)) return s.length ? s : gp(); return !s || s === "G" ? gp() : [s]; }
+/** Für wen eine bezahlte Buchung ist */
+export function bookParts(b) { if (b.shared === false) return [b.who]; return Array.isArray(b.split) && b.split.length ? b.split : gp(); }
+/** Für wen eine Aufgabe ist: leer heißt alle */
+export const taskAs = x => Array.isArray(x.as) ? x.as.filter(Boolean) : x.as ? [x.as] : [];
+export const forMe = (x, me = ME()) => { const a = taskAs(x); return !a.length || a.includes(me); };
+/** Wer ein Packstück einpackt: B = jede Person ihr eigenes, G = einmal für alle (gemeinsam), sonst eine Person */
+export function packFor(x) { return x.for === "B" ? PERS() : x.for === "G" ? ["G"] : [x.for]; }
 export function days() { const t = trip(), a = []; for (let d = t.d0; d <= t.d1; d = addDays(d, 1)) a.push(d); return a; }
 export function nights() { const t = trip(), a = []; for (let d = t.d0; d <= t.lastNight; d = addDays(d, 1)) a.push(d); return a; }
 export function phase() { const t = trip(), d = todayISO(); return d < t.d0 ? "vor" : d > t.d1 ? "nach" : "reise"; }
@@ -56,9 +75,10 @@ export function sortTasks(a) {
 
 /* ---------- Fortschritt ---------- */
 export function chk(x, p) { const r = main().round || 1; return x["c" + p] === r; }
+/** [gepackt, gesamt]: für eine Person (ihre eigenen und „jede Person“), für G (gemeinsam) oder ohne p für alle */
 export function packStats(p) {
   let tot = 0, ok = 0;
-  packs().forEach(x => { const ps = x.for === "B" ? ["N", "A"] : [x.for]; ps.forEach(q => { if (p && q !== p) return; tot++; if (chk(x, q)) ok++; }); });
+  packs().forEach(x => packFor(x).forEach(q => { if (p && q !== p) return; tot++; if (chk(x, q)) ok++; }));
   return [ok, tot];
 }
 export function taskStats() { const t = tasks(); return [t.filter(x => x.done).length, t.length]; }
@@ -85,29 +105,56 @@ export function money() {
   let nd = days().length; if (d >= t.d0 && d <= t.d1) nd = dd(d, t.d1) + 1;
   return { plan, paid, byCat, budget, rest, daily: budget ? Math.max(rest, 0) / nd : 0, days: nd };
 }
-/** Posten, die den Ausgleich bewegen. eff > 0: Person A schuldet Person N, eff < 0: umgekehrt. */
-export function balanceItems() {
+/** Bezahlte Posten, die zwischen Personen aufgeteilt werden: v in Euro, who zahlte, parts teilen sich den Betrag */
+export function costItems() {
   const out = [];
-  const add = (o, v, who, split) => {
-    if (!who || !v) return;
-    const sign = who === "N" ? 1 : -1;
-    let eff = 0;
-    if (split === "G") eff = sign * v / 2; else if (split && split !== who) eff = sign * v;
-    if (eff) out.push(Object.assign(o, { v, who, split, eff }));
-  };
-  books().forEach(b => { if (b.ph || b.pay !== "bezahlt" || !b.price) return; add({ id: b.id, kind: "book", t: b.t, amt: +b.price, cur: b.cur, date: (b.start || "").slice(0, 10) }, bookE(b), b.who, b.shared === false ? b.who : "G"); });
-  exps().forEach(x => add({ id: x.id, kind: "exp", t: x.note || x.cat, amt: +x.amt, cur: x.cur, date: x.date || "" }, expE(x), x.who, x.split || "G"));
+  books().forEach(b => { if (b.ph || b.pay !== "bezahlt" || !b.price || !b.who) return; out.push({ id: b.id, kind: "book", t: b.t, amt: +b.price, cur: b.cur, date: (b.start || "").slice(0, 10), v: bookE(b), who: b.who, parts: bookParts(b) }); });
+  exps().forEach(x => { if (!x.who || !(+x.amt)) return; out.push({ id: x.id, kind: "exp", t: x.note || x.cat, amt: +x.amt, cur: x.cur, date: x.date || "", v: expE(x), who: x.who, parts: splitOf(x) }); });
   return out;
 }
-/** > 0: Person A schuldet Person N, < 0: Person N schuldet Person A (nur geteilte Posten) */
-export function balance() {
-  const st = main().settled;
-  return balanceItems().reduce((s, o) => s + o.eff, 0) - (st ? +st.amt || 0 : 0);
+/** Ausgleichszahlungen zwischen zwei Personen (eigene Einträge): from zahlt to den Betrag amt in Euro */
+export const pays = () => all("pay").slice().sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.id || "").localeCompare(b.id || ""));
+/** Ausgleich aus Version 1 und 2.0 (cfg_main.settled), solange er noch nicht als Eintrag übernommen ist */
+export function legacyPay() {
+  const st = main().settled, a = st ? +st.amt || 0 : 0;
+  return a ? { id: "pay_v1", from: a > 0 ? "A" : "N", to: a > 0 ? "N" : "A", amt: Math.round(Math.abs(a) * 100) / 100, date: st.at || "", by: st.by || "", note: "Ausgleich" } : null;
 }
+/** Wirkung eines Postens auf eine Person in Euro: > 0 bekommt sie Geld zurück, < 0 schuldet sie */
+export function effOn(o, p) { let e = o.who === p ? o.v : 0; if (o.parts.includes(p)) e -= o.v / o.parts.length; return e; }
+/** Saldo je Person in Euro: > 0 bekommt Geld zurück, < 0 muss noch zahlen */
+export function nets() {
+  const n = {}; PERS().forEach(p => n[p] = 0);
+  const add = (p, v) => { if (p) n[p] = (n[p] || 0) + v; };
+  costItems().forEach(o => { add(o.who, o.v); o.parts.forEach(p => add(p, -o.v / o.parts.length)); });
+  const lp = legacyPay();
+  pays().forEach(y => { if (lp && y.id === "pay_v1") return; add(y.from, +y.amt || 0); add(y.to, -(+y.amt || 0)); });
+  if (lp) { add(lp.from, lp.amt); add(lp.to, -lp.amt); }
+  return n;
+}
+/** Vorschlag mit möglichst wenigen Überweisungen: zuerst genau passende Paare, dann größter Schuldner an größten Gläubiger */
+export function transfers(n = nets(), min = 0.5) {
+  const cents = v => Math.round(v * 100);
+  let cr = [], de = [];
+  Object.entries(n).forEach(([p, v]) => { const c = cents(v); if (c > 0) cr.push({ p, c }); else if (c < 0) de.push({ p, c: -c }); });
+  const out = [];
+  for (const d of de) { const i = cr.findIndex(c => c.c === d.c); if (i >= 0) { out.push({ from: d.p, to: cr[i].p, c: d.c }); cr.splice(i, 1); d.c = 0; } }
+  de = de.filter(d => d.c > 0);
+  while (cr.length && de.length) {
+    cr.sort((a, b) => b.c - a.c || a.p.localeCompare(b.p)); de.sort((a, b) => b.c - a.c || a.p.localeCompare(b.p));
+    const c = cr[0], d = de[0], v = Math.min(c.c, d.c);
+    out.push({ from: d.p, to: c.p, c: v });
+    c.c -= v; d.c -= v;
+    if (!c.c) cr.shift(); if (!d.c) de.shift();
+  }
+  return out.map(t => ({ from: t.from, to: t.to, amt: t.c / 100 })).filter(t => t.amt >= min);
+}
+/** Für zwei Personen wie bisher: > 0 heißt, die zweite Person schuldet der ersten */
+export function balance() { const n = nets(), a = PERS(); return a.length ? n[a[0]] || 0 : 0; }
+/** Wer wie viel bezahlt hat (Euro), je Person */
 export function paidBy() {
-  const r = { N: 0, A: 0 };
-  books().forEach(b => { if (!b.ph && b.pay === "bezahlt" && b.who) r[b.who] += bookE(b); });
-  exps().forEach(x => { if (x.who) r[x.who] += expE(x); });
+  const r = {}; PERS().forEach(p => r[p] = 0);
+  books().forEach(b => { if (!b.ph && b.pay === "bezahlt" && b.who) r[b.who] = (r[b.who] || 0) + bookE(b); });
+  exps().forEach(x => { if (x.who) r[x.who] = (r[x.who] || 0) + expE(x); });
   return r;
 }
 

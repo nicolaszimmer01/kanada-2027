@@ -1,12 +1,13 @@
 /* Packliste und Einkaufsliste */
 import { esc, ic, haptic } from "../core.js";
 import { get, patch, add, remove, restore, setCfg } from "../store.js";
-import { trip, ME, NAME, packs, chk, packStats, shops, main } from "../model.js";
+import { trip, ME, NAME, PERS, persWith, packs, chk, packStats, shops, main } from "../model.js";
 import { A, UI, head, seg, ck, swRow, groupHead, isClosed, saveUI } from "./common.js";
 import { sheet, fv, toast, contextMenu, actionSheet } from "../ui.js";
 
-const who = () => UI.pv || ME() || "N";
-const order = me => me === "A" ? ["A", "N"] : ["N", "A"];
+const who = () => UI.pv || ME() || PERS()[0];
+/** Reiter je Person: ich zuerst, dazu ehemalige Mitreisende, für die noch etwas eingetragen ist */
+const order = list => persWith(list.map(x => x.for));
 
 function packRow(x, p) {
   const on = chk(x, p), q = x.q || 1;
@@ -18,7 +19,7 @@ export function vPack() {
   const all = packs(), mine = all.filter(x => x.for === p || x.for === "B");
   const [pd, pt] = packStats(p);
   let h = head("Packliste", `${pt ? Math.round(pd / pt * 100) : 0} % gepackt · ${pd} von ${pt}`);
-  h += seg("pv", order(me).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p);
+  h += seg("pv", order(all).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p);
   const buy = all.filter(x => x.buy && (x.for === p || x.for === "B"));
   if (buy.length) h += `<a class="card row" href="#einkauf" style="color:inherit">${ic("cart", "warn")}<span class="sp">${buy.length} Teil${buy.length > 1 ? "e" : ""} noch kaufen</span>${ic("right", "s faint")}</a>`;
   const cats = trip().lists.packcats.slice();
@@ -57,7 +58,7 @@ export function packSheet(id) {
     title: id ? "Packstück" : "Neues Packstück",
     body: `<label class="f" style="margin-top:0"><span>Was</span><input class="i" name="t" value="${esc(x.t)}" maxlength="80" ${id ? "" : "autofocus"} placeholder="z. B. Wanderschuhe"></label>
     <label class="f"><span>Kategorie</span><select class="i" name="cat">${cats.map(c => `<option${c === x.cat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
-    <span class="f"><span>Für</span></span><input type="hidden" name="for" value="${x.for}"><div class="seg">${[["B", "Beide, je eigenes"], ["N", NAME("N")], ["A", NAME("A")]].map(([v, l]) => `<button type="button" class="${x.for === v ? "on" : ""}" data-a="pick" data-n="for" data-v="${v}">${esc(l)}</button>`).join("")}</div>
+    <span class="f"><span>Für</span></span><input type="hidden" name="for" value="${x.for}"><div class="seg">${[["B", PERS().length === 2 ? "Beide, je eigenes" : "Alle, je eigenes"]].concat(persWith([x.for]).map(k => [k, NAME(k)])).map(([v, l]) => `<button type="button" class="${x.for === v ? "on" : ""}" data-a="pick" data-n="for" data-v="${v}">${esc(l)}</button>`).join("")}</div>
     <span class="f"><span>Wo</span></span><input type="hidden" name="hb" value="${x.hb ? 1 : 0}"><div class="seg">${[["0", "Koffer"], ["1", "Handgepäck"]].map(([v, l]) => `<button type="button" class="${String(x.hb ? 1 : 0) === v ? "on" : ""}" data-a="pick" data-n="hb" data-v="${v}">${l}</button>`).join("")}</div>
     <div class="row" style="margin-top:6px"><span class="sp">Menge</span><div class="stepper"><button type="button" data-a="sq" data-d="-1" aria-label="Weniger">${ic("minus", "s")}</button><b id="sqv">${x.q || 1}</b><button type="button" data-a="sq" data-d="1" aria-label="Mehr">${ic("plus", "s")}</button></div><input type="hidden" name="q" value="${x.q || 1}"></div>
     <label class="row" style="margin-top:16px"><span class="sp">Noch kaufen</span><input type="checkbox" name="buy" ${x.buy ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--acc)"></label>
@@ -84,10 +85,10 @@ export function packMenu(row) {
 
 /* ---------- Einkaufsliste ---------- */
 export function vShop() {
-  const me = ME(), p = UI.sv || me || "N";
+  const me = ME(), p = UI.sv || me || PERS()[0];
   const own = shops().filter(x => x.for === p), fromP = packs().filter(x => x.buy && (x.for === p || x.for === "B"));
   const open = own.filter(x => !x.done), dn = own.filter(x => x.done);
-  let h = head("Einkaufsliste", `${open.length + fromP.length} offen`) + seg("sv", order(me).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p);
+  let h = head("Einkaufsliste", `${open.length + fromP.length} offen`) + seg("sv", order(shops()).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p);
   h += `<form class="srch" data-form="shop" style="padding-right:4px">${ic("plus", "s muted")}<input class="i" name="shopt" placeholder="Was muss ${p === me ? "ich" : esc(NAME(p))} kaufen?" maxlength="80" autocomplete="off" enterkeyhint="done"><button class="gbtn ic acc" type="submit" aria-label="Hinzufügen" style="height:36px;min-width:36px;width:36px">${ic("check", "s")}</button></form>`;
   if (!open.length && !fromP.length && !dn.length) h += `<div class="empty">${ic("cart")}Noch nichts auf der Liste. Oben eintippen oder in der Packliste ein Teil als „noch kaufen“ markieren.</div>`;
   if (open.length || fromP.length) h += `<div class="list">${open.map(x => swRow(`<div class="it" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="shopdone" data-lp="shop">${ck(false, "shopdone", x.id)}<div class="tx"><div class="t">${esc(x.t)}</div></div></div>`)).join("")}${fromP.map(x => swRow(`<div class="it" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="bought">${ck(false, "bought", x.id)}<div class="tx"><div class="t">${esc(x.t)}</div><div class="s">aus der Packliste · ${esc(x.cat)}</div></div></div>`)).join("")}</div>`;
@@ -96,7 +97,7 @@ export function vShop() {
 }
 export function shopAdd(form) {
   const i = form.querySelector('[name="shopt"]'), t = i.value.trim(); if (!t) return;
-  add("shop", { t, for: UI.sv || ME() || "N", done: false }); i.value = ""; haptic();
+  add("shop", { t, for: UI.sv || ME() || PERS()[0], done: false }); i.value = ""; haptic();
   setTimeout(() => document.querySelector('[name="shopt"]')?.focus(), 50);
 }
 A.shopdone = (el, id) => { const x = get(id); const c = el.classList.contains("ck") ? el : el.querySelector(".ck"); if (c) { c.classList.toggle("on", !x.done); c.classList.add("pop"); } haptic(); setTimeout(() => patch(id, { done: !x.done }), 320); };

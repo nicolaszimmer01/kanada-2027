@@ -1,7 +1,7 @@
 /* Mehr: Abflugtag, Einreise, Dokumente, Notfall, Merkzettel, Kurs, Einstellungen, Suche, Import */
 import { esc, ic, fD, fDs, nf, parseAmt, todayISO, THEMES, applyTheme, dev, haptic, VERSION, wd, FX, CUR, isFx } from "../core.js";
 import { S, get, patch, add, remove, restore, cfg, setCfg, FIRST, tripScope } from "../store.js";
-import { trip, ME, NAME, abl, docs, docWarn, docStats, soss, memos, shops, packs, openNights, rate, tasks, books, exps, main, offsetH } from "../model.js";
+import { trip, ME, NAME, PERS, persWith, abl, docs, docWarn, docStats, soss, memos, shops, packs, openNights, rate, tasks, books, exps, main, offsetH } from "../model.js";
 import { A, UI, head, seg, ck, swRow, filesBlock, groupHead, isClosed, saveUI } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, actionSheet, closeSheet } from "../ui.js";
 import { exportPdf, exportBackup, parseImport, describeImport, applyImport } from "../export.js";
@@ -60,7 +60,7 @@ export function vInfo() {
 const stPill = st => `<span class="pill ${st === "vorhanden" ? "ok" : st === "beantragt" ? "w" : "r"}">${esc(st)}</span>`;
 export function vDocs() {
   let h = head("Dokumente", "Status antippen zum Ändern. Gewarnt wird 3 Monate vor Ablauf oder wenn ein Dokument nicht bis Reiseende gilt.");
-  ["N", "A"].forEach(p => {
+  persWith(docs().map(x => x.p)).forEach(p => {
     const a = docs().filter(x => x.p === p);
     h += groupHead("d" + p, NAME(p), `${a.filter(x => x.st === "vorhanden").length}/${a.length}`);
     if (isClosed("d" + p)) return;
@@ -72,10 +72,10 @@ export function vDocs() {
 A.docst = (el, id) => { const x = get(id), o = ["fehlt", "beantragt", "vorhanden"]; patch(id, { st: o[(o.indexOf(x.st || "fehlt") + 1) % 3] }); haptic(); };
 A.docedit = (el, id) => docSheet(id);
 function docSheet(id) {
-  const x = id ? get(id) : { t: "", p: ME() || "N", st: "fehlt", exp: "" };
+  const x = id ? get(id) : { t: "", p: ME() || PERS()[0], st: "fehlt", exp: "" };
   sheet({
     title: id ? `${x.t} · ${NAME(x.p)}` : "Neues Dokument",
-    body: `${id ? "" : `<label class="f" style="margin-top:0"><span>Dokument</span><input class="i" name="t" autofocus></label><span class="f"><span>Für</span></span><input type="hidden" name="p" value="${x.p}"><div class="seg">${["N", "A"].map(k => `<button type="button" class="${x.p === k ? "on" : ""}" data-a="pick" data-n="p" data-v="${k}">${esc(NAME(k))}</button>`).join("")}</div>`}
+    body: `${id ? "" : `<label class="f" style="margin-top:0"><span>Dokument</span><input class="i" name="t" autofocus></label><span class="f"><span>Für</span></span><input type="hidden" name="p" value="${x.p}"><div class="seg">${persWith([x.p]).map(k => `<button type="button" class="${x.p === k ? "on" : ""}" data-a="pick" data-n="p" data-v="${esc(k)}">${esc(NAME(k))}</button>`).join("")}</div>`}
     <span class="f"${id ? ' style="margin-top:0"' : ""}><span>Status</span></span><input type="hidden" name="st" value="${x.st || "fehlt"}"><div class="seg">${["fehlt", "beantragt", "vorhanden"].map(s => `<button type="button" class="${(x.st || "fehlt") === s ? "on" : ""}" data-a="pick" data-n="st" data-v="${s}">${s}</button>`).join("")}</div>
     <label class="f"><span>Gültig bis</span><input class="i" type="date" name="exp" value="${esc(x.exp || "")}"></label>
     ${id ? `<div class="card" style="margin-top:16px;background:var(--fill)"><h3>Dateien</h3>${filesBlock(x)}</div><button type="button" class="btn d" style="margin-top:12px" data-a="docdel" data-id="${esc(id)}">${ic("trash")}Dokument löschen</button>` : ""}`,
@@ -106,14 +106,14 @@ export function sosMenu(row) { const id = row.dataset.id; contextMenu(row, [{ la
 
 /* ---------- Merkzettel ---------- */
 export function vMemo() {
-  const me = ME(), p = UI.mv || me || "N";
+  const me = ME(), p = UI.mv || me || PERS()[0];
   const a = memos().filter(x => x.for === p).sort((x, y) => (y.at || "").localeCompare(x.at || ""));
-  const h = `${head("Merkzettel", "Für eure eigenen Ideen und Notizen")}${seg("mv", (me === "A" ? ["A", "N"] : ["N", "A"]).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p)}
+  const h = `${head("Merkzettel", "Für eure eigenen Ideen und Notizen")}${seg("mv", persWith(memos().map(x => x.for)).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p)}
   <form data-form="memo" class="card" style="padding:10px"><textarea class="i" name="memot" placeholder="Neue Notiz" maxlength="1000" style="min-height:70px;background:none"></textarea><button class="btn" type="submit" style="margin-top:8px;min-height:44px">${ic("plus")}Notiz sichern</button></form>
   ${a.length ? `<div class="list">${a.map(x => `<div class="it" data-lp="memo" data-id="${esc(x.id)}" data-a="memoedit"><div class="tx"><div class="t" style="white-space:pre-wrap">${esc(x.t)}</div><div class="s">${x.at ? fD(x.at) : ""}</div></div></div>`).join("")}</div>` : `<div class="empty">${ic("doc")}Noch keine Notizen.</div>`}`;
   return { title: "Merkzettel", html: h, fab: () => document.querySelector('[name="memot"]')?.focus() };
 }
-export function memoAdd(form) { const i = form.querySelector('[name="memot"]'), t = i.value.trim(); if (!t) return; add("memo", { t, for: UI.mv || ME() || "N", at: todayISO() }); i.value = ""; haptic(); toast("Notiz gesichert"); }
+export function memoAdd(form) { const i = form.querySelector('[name="memot"]'), t = i.value.trim(); if (!t) return; add("memo", { t, for: UI.mv || ME() || PERS()[0], at: todayISO() }); i.value = ""; haptic(); toast("Notiz gesichert"); }
 A.memoedit = (el, id) => { const x = get(id); sheet({ title: "Notiz", body: `<textarea class="i" name="t" style="min-height:180px">${esc(x.t)}</textarea><button type="button" class="btn d" style="margin-top:14px" data-a="memodel" data-id="${esc(id)}">${ic("trash")}Notiz löschen</button>`, save: r => { const t = fv(r, "t"); if (t) patch(id, { t }); } }); };
 A.memodel = (el, id) => { closeSheet(true); remove(id); toast("Notiz gelöscht", { undo: () => restore(id) }); };
 export function memoMenu(row) { const id = row.dataset.id; contextMenu(row, [{ label: "Bearbeiten", icon: "pencil", act: () => A.memoedit(row, id) }, { label: "Löschen", icon: "trash", danger: true, act: () => { remove(id); toast("Notiz gelöscht", { undo: () => restore(id) }); } }]); }

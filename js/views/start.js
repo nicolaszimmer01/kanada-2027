@@ -1,7 +1,7 @@
 /* Start: Begrüßung, Klappzahl-Countdown, Ringe, Kacheln, Heute, Rückblick */
 import { esc, ic, fD, fDs, nf, eur, cad, todayISO, dd, wd, tzTime, pdt, wmo, haptic, FX } from "../core.js";
 import { cfg, setCfg, S } from "../store.js";
-import { trip, ME, NAME, phase, taskStats, packStats, docStats, money, rate, lucken, stats, dayEvents, exps, expE, paidBy, days, jetlagStep, main, offsetH } from "../model.js";
+import { trip, ME, NAME, PERS, persWith, phase, taskStats, packStats, docStats, money, rate, lucken, stats, dayEvents, exps, expE, paidBy, days, jetlagStep, main, offsetH } from "../model.js";
 import { A, UI, head } from "./common.js";
 import { BT } from "../core.js";
 
@@ -89,7 +89,7 @@ function review() {
   const mx = Math.max(1, ...Object.values(per));
   const cats = Object.keys(mo.byCat).filter(c => mo.byCat[c].b).sort((a, b) => mo.byCat[b].b - mo.byCat[a].b);
   return `<div class="card"><h3>Rückblick</h3><div class="sum2"><span class="big">${eur(mo.paid)}</span><small>${cad(mo.paid * rate())}</small></div>
-  <div class="minis"><div><b>${eur(pb.N)}</b><span>${esc(NAME("N"))}</span></div><div><b>${eur(pb.A)}</b><span>${esc(NAME("A"))}</span></div><div><b>${eur(mo.paid / days().length)}</b><span>pro Tag</span></div></div>
+  <div class="minis">${persWith(Object.keys(pb)).filter(p => PERS().includes(p) || pb[p]).map(p => `<div><b>${eur(pb[p] || 0)}</b><span>${esc(NAME(p))}</span></div>`).join("")}<div><b>${eur(mo.paid / days().length)}</b><span>pro Tag</span></div></div>
   <h3 style="margin-top:16px">Ausgaben pro Tag</h3><div style="display:flex;align-items:flex-end;gap:3px;height:74px">${days().map(d => `<div title="${fDs(d)} ${eur(per[d])}" style="flex:1;background:var(--acc);border-radius:4px 4px 2px 2px;height:${Math.max(3, per[d] / mx * 100)}%;opacity:${per[d] ? 1 : .25}"></div>`).join("")}</div>
   <div class="row xs muted" style="justify-content:space-between;margin-top:4px"><span>${fDs(trip().d0)}</span><span>${fDs(trip().d1)}</span></div>
   <div class="bars">${cats.map(c => `<div class="br"><div class="bl"><span>${esc(c)}</span><b>${eur(mo.byCat[c].b)}</b></div><div class="track"><i class="b" style="width:${mo.byCat[c].b / mo.paid * 100}%"></i></div></div>`).join("")}</div></div>`;

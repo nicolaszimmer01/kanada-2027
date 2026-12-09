@@ -1,7 +1,7 @@
 /* Reise: Zeitstrahl, Liste, Karte; Buchungen als Wallet-Tickets */
 import { esc, ic, fD, fDs, fT, wd, dd, nf, eur2, cad2, money as fmt, parseAmt, todayISO, tzTime, wmo, BT, BTO, CARPH, haptic, FX, isFx, curSym, tzOffsetH } from "../core.js";
 import { get, patch, add, remove, restore, cfg, S, FIRST, tripScope } from "../store.js";
-import { trip, NAME, ME, books, days, nights, openNights, rangeText, dayEvents, exps, expE, bookE, rate, places } from "../model.js";
+import { trip, NAME, ME, PERS, persWith, gp, books, days, nights, openNights, rangeText, dayEvents, exps, expE, bookE, rate, places } from "../model.js";
 import { A, UI, head, seg, filesBlock, saveUI } from "./common.js";
 import { sheet, fv, toast, confirmDel, contextMenu, closeSheet } from "../ui.js";
 import { bookEvents, toCalendar } from "../export.js";
@@ -188,8 +188,8 @@ export function vBook(id) {
   if (b.ty === "Flug" && b.legs) h += `<div class="list">${b.legs.map(l => `<div class="it"><span class="badge" style="background:${BT.Flug.c}">${ic("plane")}</span><div class="tx"><div class="t">${esc(l.nr)} · ${esc(l.f)} → ${esc(l.to)}</div><div class="s">${wd(l.dep)} ${fDs(l.dep)} ${fT(l.dep)} – ${fT(l.arr)}${l.arr.slice(0, 10) !== l.dep.slice(0, 10) ? " (+1)" : ""} Ortszeit · ab ${tzTime(l.dep, t.homeTz)} ${t.homeTz === "Europe/Vienna" ? "Wiener Zeit" : esc(t.homeLabel) + "-Zeit"}</div></div><a class="gbtn" href="https://www.flightradar24.com/data/flights/${esc(l.nr.toLowerCase())}" target="_blank" rel="noopener" style="height:34px;font-size:13px">Live</a></div>`).join("")}</div>`;
   if (b.price) h += `<div class="card"><span class="sm muted">Kosten</span><div class="sum2"><span class="big">${eur2(e)}</span><small>${isFx(b.cur) ? fmt(b.price, b.cur) : cad2(e * r)}</small></div><p class="xs muted" style="margin-top:4px">Gebucht in ${isFx(b.cur) ? esc(curSym(b.cur)) : "Euro"}${b.ccEur ? " · echter Kartenbetrag eingetragen" : isFx(b.cur) ? b.pay === "bezahlt" && b.payRate ? " · Kurs vom Zahltag " + nf(b.payRate, 4) : " · aktueller Kurs " + nf(r, 4) : ""}</p></div>`;
   const chips = (k, arr, lab) => `<div class="chips">${arr.map(v => `<button class="chip${b[k] === v ? " on" : ""}" data-a="bset" data-k="${k}" data-v="${esc(v)}" data-id="${esc(id)}">${esc(lab ? lab(v) : v)}</button>`).join("")}</div>`;
-  h += `<div class="card"><h3>Bezahlung</h3>${chips("pay", ["offen", "Anzahlung", "bezahlt"])}<span class="sm muted">Bezahlt von</span>${chips("who", ["N", "A"], NAME)}<span class="sm muted">Zahlungsmittel</span>${chips("pm", t.lists.pms)}
-  <div class="row" style="margin:4px 0 6px"><span class="sp">Für beide (wird geteilt)</span><button class="switch${b.shared !== false ? " on" : ""}" data-a="bshare" data-id="${esc(id)}" role="switch" aria-checked="${b.shared !== false}" aria-label="Geteilt"></button></div>
+  h += `<div class="card"><h3>Bezahlung</h3>${chips("pay", ["offen", "Anzahlung", "bezahlt"])}<span class="sm muted">Bezahlt von</span>${chips("who", persWith([b.who]), NAME)}<span class="sm muted">Zahlungsmittel</span>${chips("pm", t.lists.pms)}
+  <div class="row" style="margin:4px 0 6px"><span class="sp">${PERS().length === 2 ? "Für beide (wird geteilt)" : "Für alle (wird geteilt)"}</span><button class="switch${b.shared !== false ? " on" : ""}" data-a="bshare" data-id="${esc(id)}" role="switch" aria-checked="${b.shared !== false}" aria-label="Geteilt"></button></div>
   ${b.price && isFx(b.cur) ? `<label class="f"><span>Echter Betrag laut Kreditkarte in €</span><input class="i" inputmode="decimal" data-f="ccEur" data-num="1" data-id="${esc(id)}" value="${b.ccEur ? nf(b.ccEur) : ""}" placeholder="optional"></label>` : ""}</div>`;
   h += `<div class="card"><h3>Details</h3><dl class="kv">${b.addr ? `<dt>Adresse</dt><dd>${esc(b.addr)}</dd>` : ""}${b.nr ? `<dt>Nummer</dt><dd>${esc(b.nr)}</dd>` : ""}${b.storno ? `<dt>Storno</dt><dd>kostenlos bis ${fD(b.storno)}</dd>` : ""}${b.phone ? `<dt>Telefon</dt><dd><a href="tel:${esc(b.phone.replace(/[^\d+]/g, ""))}">${esc(b.phone)}</a></dd>` : ""}${b.vorOrt ? `<dt>Zahlung</dt><dd>vor Ort</dd>` : ""}</dl>
   <label class="f"><span>Notizen</span><textarea class="i" data-f="notes" data-id="${esc(id)}" placeholder="Notizen">${esc(b.notes || "")}</textarea></label></div>`;
@@ -215,10 +215,12 @@ A.copy = async el => { const v = el.dataset.v; if (!v) return; try { await navig
 A.icsB = (el, id) => { const b = get(id); toCalendar(b.t, bookEvents(b)); };
 A.bset = (el, id) => {
   const k = el.dataset.k, v = el.dataset.v, b = get(id), p = { [k]: v };
-  if (k === "pay" && v === "bezahlt" && b.pay !== "bezahlt") { p.payRate = rate(); p.payDate = todayISO(); if (!b.who) p.who = ME() || "N"; }
+  if (k === "pay" && v === "bezahlt" && b.pay !== "bezahlt") { p.payRate = rate(); p.payDate = todayISO(); if (!b.who) p.who = ME() || PERS()[0]; }
   patch(id, p); haptic();
 };
-A.bshare = (el, id) => { const b = get(id); patch(id, { shared: b.shared === false }); haptic(); };
+/* Geteilt heißt: alle, die jetzt mitreisen. Weicht das von „alle von damals“ ab (gp), wird die Liste gespeichert. */
+const allNow = () => { const g = gp(), a = PERS(); return g.length === a.length && a.every(q => g.includes(q)) ? null : a; };
+A.bshare = (el, id) => { const b = get(id), on = b.shared === false; patch(id, { shared: on, split: on ? allNow() : null }); haptic(); };
 A.carph = (el, id) => { const b = get(id), k = el.dataset.k, a = (b[k] || []).slice(); a[+el.dataset.i] = !a[+el.dataset.i]; patch(id, { [k]: a }); haptic(); };
 A.tank = (el, id) => expSheet(null, { cat: "Sprit", bid: id, note: "Tankstopp", cur: isFx(FX.code) ? FX.code : "EUR" });
 A.bedit = (el, id) => bookSheet(id);
@@ -263,7 +265,7 @@ export function bookSheet(id, pre) {
         p.legs = L; p.start = L[0] ? L[0].dep : ""; p.end = L.length ? L[L.length - 1].arr : "";
       } else { p.start = dt(fv(r, "start")); p.end = dt(fv(r, "end")); }
       if (id) patch(id, p);
-      else { const nid = add("book", Object.assign({ pay: "offen", shared: true }, p)); setTimeout(() => go("#buchung/" + nid), 60); }
+      else { const nid = add("book", Object.assign({ pay: "offen", shared: true, split: allNow() }, p)); setTimeout(() => go("#buchung/" + nid), 60); }
       toast("Gespeichert");
     }
   });
