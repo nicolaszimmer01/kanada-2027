@@ -1,9 +1,9 @@
 /* Geld: Summen, Budget, Ausgleich, Trinkgeld, Kategorien, Ausgaben */
 import { esc, ic, fD, fDs, nf, eur, eur2, cad, cad2, money as fmt, parseAmt, todayISO, wd, dd, CAT_ICON, BT, haptic, FX, isFx, curSym, btc } from "../core.js";
 import { get, patch, add, remove, restore, cfg, setCfg } from "../store.js";
-import { trip, ME, NAME, PERS, persMe, gp, splitOf, money, nets, transfers, costItems, effOn, pays, legacyPay, rate, books, exps, expE, bookE, phase, main, depAmt, restAmt, forecast, dayRef, moneyPath, cashs, cashBal } from "../model.js";
+import { trip, ME, NAME, PERS, persMe, gp, splitOf, money, nets, transfers, costItems, effOn, pays, legacyPay, rate, books, exps, expE, bookE, phase, main, depAmt, restAmt, forecast, dayRef, moneyPath, cashs, cashBal, catBudgets } from "../model.js";
 import { A, UI, head, seg, sq, filesBlock, onUpload, saveUI } from "./common.js";
-import { sheet, fv, toast, contextMenu, confirmDel, closeSheet, actionSheet } from "../ui.js";
+import { sheet, fv, toast, contextMenu, confirmDel, closeSheet, actionSheet, celebrate } from "../ui.js";
 import { exportExcel } from "../export.js";
 import { addFile } from "../store.js";
 
@@ -22,8 +22,11 @@ export function vMoney() {
   const n = nets(), tr = transfers(n);
   h += `<div class="card"><h3>Ausgleich</h3>${!tr.length ? `<p class="bal">Ihr seid ausgeglichen.</p>` : tr.map(x => `<div class="trf"><div class="row" style="gap:12px;align-items:flex-start"><span class="avs avt"><i>${ini(x.from)}</i><i>${ini(x.to)}</i></span><p class="sp bal">${esc(NAME(x.from))} überweist ${esc(NAME(x.to))} <b>${eur2(x.amt)}</b>${isFx(FX.code) ? `<span class="sm muted" style="display:block;margin-top:2px;font-weight:500">${cad2(x.amt * r)}</span>` : ""}</p></div><button class="btn t" style="margin-top:10px" data-a="payadd" data-from="${esc(x.from)}" data-to="${esc(x.to)}" data-amt="${x.amt}">${ic("check")}Als bezahlt eintragen</button></div>`).join("")}
   ${tr.length > 1 ? `<p class="xs muted" style="margin-top:8px">So braucht es die wenigsten Überweisungen.</p>` : ""}${balDetail(n)}</div>`;
-  if (TIP_CUR.has(FX.code)) h += `<div class="card"><h3>Trinkgeld-Rechner</h3><div class="inl"><input class="i" id="tipA" inputmode="decimal" placeholder="Rechnung in ${FX.sym} vor Steuer" style="font-size:20px;font-weight:650" data-live="tip"></div><div class="minis" id="tipR">${tipCells(0)}</div>
-  <p class="xs muted" style="margin-top:10px">${tipTax() ? "In Alberta kommt nur die GST von 5 % dazu, keine Provinzsteuer. " : "Gesamt ohne Steuern. "}Trinkgeld rechnet man vom Betrag vor Steuer, üblich sind 15 bis 20 %.</p></div>`;
+  if (phase() === "reise") h += catDayCard(true);
+  if (TIP_CUR.has(FX.code)) h += `<div class="card pcalc"><h3>Preis- und Trinkgeld-Rechner</h3><div class="inl"><input class="i" id="tipA" inputmode="decimal" placeholder="Preis in ${FX.sym} ohne Steuer" style="font-size:20px;font-weight:650" data-live="tip"></div>
+  <label class="f"><span>Steuer</span><select class="i" id="tipX" data-live="tip">${taxOpts().map(([v, l], i) => `<option value="${v}"${i === 0 ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+  <div id="tipS">${taxLine(0, taxOpts()[0][0])}</div><div class="minis" id="tipR">${tipCells(0, taxOpts()[0][0])}</div>
+  <p class="xs muted" style="margin-top:10px">${tipTax() ? "In Alberta kommt nur die GST von 5 % dazu, keine Provinzsteuer. " : FX.code === "CAD" ? "" : "Gesamt ohne Steuern, wenn du keine Steuer wählst. "}Trinkgeld rechnet man vom Betrag vor Steuer, üblich sind 15 bis 20 %. Im Laden ohne Trinkgeld: Zeile „Preis mit Steuer“.</p></div>`;
   const cats = Object.keys(mo.byCat).filter(c => mo.byCat[c].p).sort((a, b) => mo.byCat[b].p - mo.byCat[a].p);
   if (cats.length) h += `<div class="sec">Nach Kategorie</div>${ringCard(cats.map(c => [c, mo.byCat[c].p]), mo.plan)}<div class="list">${cats.map(c => { const x = mo.byCat[c]; return `<div class="cell catr" style="--c:${catC(c)}">${sq(CAT_ICON[c] || "tag", catC(c))}<span class="sp">${esc(c)}<span class="bar"><i style="width:${x.p ? Math.min(100, x.b / x.p * 100) : 0}%"></i></span></span><span class="v"><b>${eur(x.p)}</b><span class="xs muted">${eur(x.b)} bezahlt</span></span></div>`; }).join("")}</div>`;
   } else if (gv === "bud") {
@@ -32,7 +35,7 @@ export function vMoney() {
   <div class="minis"><div><b>${eur(mo.paid)}</b><span>bezahlt</span></div><div><b>${eur(mo.plan - mo.paid)}</b><span>noch offen</span></div><button data-a="budget" style="text-align:left;background:var(--fill);border-radius:14px;padding:10px 12px"><b>${mo.budget ? eur(mo.budget) : "–"}</b><span style="font-size:12px;color:var(--mut);font-weight:600">Budget ${ic("pencil", "s")}</span></button></div>
   ${mo.budget ? `<div class="track" style="margin-top:14px"><i class="p" style="width:${Math.min(100, mo.plan / mo.budget * 100)}%"></i><i class="b" style="width:${Math.min(100, mo.paid / mo.budget * 100)}%"></i></div>
   <p class="sm" style="margin-top:10px">${mo.rest >= 0 ? `Tagesbudget <b>${eur(mo.daily)}</b> <span class="muted">${isFx(FX.code) ? `(${cad(mo.daily * r)}) ` : ""}für ${mo.days} Tage</span>` : `<span class="red">${eur(-mo.rest)} über dem Budget</span>`}</p>` : ""}</div>`;
-  h += fcCard(forecast()) + pathCard();
+  h += catDayCard(false) + fcCard(forecast()) + pathCard();
   const bs = books().filter(b => !b.ph && b.price);
   if (bs.length) h += `<div class="sec">Buchungen</div><div class="list">${bs.map(b => `<a class="it" href="#buchung/${esc(b.id)}" style="color:inherit"><span class="badge" style="background:${btc(b.ty)}">${ic(BT[b.ty].icon)}</span><div class="tx"><div class="t">${esc(b.t)}</div><div class="s">${esc(b.pay || "offen")}${b.pay === "Anzahlung" && depAmt(b) ? " · Rest " + fmt(restAmt(b), b.cur) + (b.restDue ? " bis " + fDs(b.restDue) : "") : ""}${b.vorOrt && b.pay !== "bezahlt" ? " · vor Ort" : ""}${b.who && (b.pay === "bezahlt" || depAmt(b)) ? " · " + esc(NAME(b.who)) : ""}</div></div><div style="text-align:right"><div class="num">${fmt(b.price, b.cur)}</div>${isFx(b.cur) ? `<div class="s num">${eur2(bookE(b))}</div>` : ""}</div></a>`).join("")}</div>`;
   } else {
@@ -164,8 +167,49 @@ A.baltog = () => { UI.balOpen = !UI.balOpen; haptic(); };
 /* Trinkgeld-Rechner nur, wo Trinkgeld vom Betrag vor Steuer üblich ist; Steuer nur für Alberta bekannt (5 % GST) */
 const TIP_CUR = new Set(["CAD", "USD"]);
 const tipTax = () => FX.code === "CAD" && trip().awayTz === "America/Edmonton" ? 0.05 : 0;
-function tipCells(v) { const tx = tipTax(); return [15, 18, 20].map(p => `<div><b>${nf(v * p / 100)}</b><span>${p} % · gesamt ${nf(v * (1 + p / 100) + v * tx)}</span></div>`).join(""); }
-export function liveTip(inp) { const v = parseAmt(inp.value) || 0; const r = document.getElementById("tipR"); if (r) r.innerHTML = tipCells(v); }
+/* F19: Steuersätze zur Auswahl (Kanada nach Provinz, USA je nach Ort), Standard aus der Zeitzone des Reiseziels */
+function taxOpts() {
+  if (FX.code === "CAD") {
+    return [["5", "5 % GST (Alberta)"], ["5", "5 % GST (BC im Restaurant)"], ["12", "12 % GST + PST (BC im Laden)"], ["13", "13 % HST (Ontario)"], ["15", "15 % HST (Atlantik)"], ["14.975", "14,975 % (Québec)"], ["0", "Keine Steuer"]];
+  }
+  return [["0", "Keine Steuer"], ["6", "6 %"], ["7", "7 %"], ["8", "8 %"], ["9", "9 %"], ["10", "10 %"]];
+}
+const eurOf = v => isFx(FX.code) ? v / rate() : v;
+function taxLine(v, tx) { const t = v * (+tx || 0) / 100; return `<p class="sm pcl"><span>Preis mit Steuer</span><b class="num">${nf(v + t)} ${esc(FX.sym)}</b><span class="muted">≈ ${eur2(eurOf(v + t))}</span></p>`; }
+function tipCells(v, tx = tipTax() * 100) { const t = v * (+tx || 0) / 100; return [15, 18, 20].map(p => `<div><b>${nf(v * (1 + p / 100) + t)}</b><span>≈ ${eur(eurOf(v * (1 + p / 100) + t))}</span><span class="tipd">${p} % = ${nf(v * p / 100)}</span></div>`).join(""); }
+export function liveTip(inp) {
+  const box = inp.closest(".card") || document, a = box.querySelector("#tipA"), x = box.querySelector("#tipX");
+  const v = parseAmt(a ? a.value : "") || 0, tx = x ? x.value : tipTax() * 100;
+  const r = box.querySelector("#tipR"), s0 = box.querySelector("#tipS");
+  if (r) r.innerHTML = tipCells(v, tx); if (s0) s0.innerHTML = taxLine(v, tx);
+}
+
+/* ---------- F7: Tagesbudget je Kategorie ---------- */
+function catDayCard(compact) {
+  const L = catBudgets();
+  if (!L.length) return compact ? "" : `<div class="card cbc"><h3>Tagesbudget nach Kategorie</h3><p class="sm muted" style="margin:0">Lege für Kategorien wie Essen oder Sprit ein Budget fest. Unterwegs zeigt die App dann, wie viel pro Tag noch übrig ist.</p><button class="btn t" style="margin-top:12px" data-a="catbud">${ic("pencil")}Kategorie-Budgets festlegen</button></div>`;
+  const row = x => {
+    const pct = x.bud ? Math.min(100, Math.max(0, x.used / x.bud * 100)) : 0, over = x.rest < -0.005, tl = x.todayLeft;
+    const main = x.on ? `<b class="num${tl < -0.005 ? " red" : ""}">${tl < -0.005 ? "−" + eur(-tl) : eur(tl)}</b><span class="xs muted">heute noch · von ${eur(x.perDay)}</span>` : x.left ? `<b class="num">${eur(x.perDay)}</b><span class="xs muted">pro Tag</span>` : `<b class="num${over ? " red" : ""}">${eur(Math.abs(x.rest))}</b><span class="xs muted">${over ? "drüber" : "übrig"}</span>`;
+    return `<div class="cell catr cbr" style="--c:${catC(x.c)}">${sq(CAT_ICON[x.c] || "tag", catC(x.c))}<span class="sp">${esc(x.c)}<span class="bar"><i style="width:${pct}%${over ? ";background:var(--red)" : ""}"></i></span><span class="xs muted">${eur(x.used)} von ${eur(x.bud)}${over ? " · " + eur(-x.rest) + " drüber" : ""}</span></span><span class="v">${main}</span></div>`;
+  };
+  return `<div class="sec">${compact ? "Heute nach Kategorie" : "Tagesbudget nach Kategorie"}${compact ? "" : `<button class="lnk" data-a="catbud" style="margin-left:auto">Bearbeiten</button>`}</div><div class="list cbl">${L.map(row).join("")}</div>
+  ${compact ? "" : `<p class="foot">Pro Tag = Rest des Kategorie-Budgets durch die verbleibenden Reisetage${L[0].on ? " (mit heute)" : ""}. Buchungen zählen mit.</p>`}`;
+}
+A.catbud = () => {
+  const cats = trip().lists.cats, cb = main().catBud || {}, n = dd(trip().d0, trip().d1) + 1;
+  sheet({
+    title: "Budget je Kategorie",
+    body: `<p class="sm muted" style="margin:0 4px 12px">Betrag in Euro für die ganze Reise (${n} Tage). Leer lassen heißt: kein eigenes Budget.</p>
+    <div class="list" style="background:var(--fill)">${cats.map(c => `<label class="cell" style="background:none">${sq(CAT_ICON[c] || "tag", catC(c))}<span class="sp">${esc(c)}</span><input class="i" style="width:110px;text-align:right" inputmode="decimal" name="cb_${esc(c)}" value="${+cb[c] ? nf(cb[c], 0) : ""}" placeholder="€"></label>`).join("")}</div>`,
+    save: r => {
+      const o = {};
+      cats.forEach(c => { const v = parseAmt(fv(r, "cb_" + c)); if (v > 0) o[c] = Math.round(v * 100) / 100; });
+      setCfg("main", { catBud: o });
+      toast(Object.keys(o).length ? "Kategorie-Budgets gespeichert" : "Kategorie-Budgets entfernt");
+    }
+  });
+};
 
 /* ---------- Ausgabe erfassen (wie Apple Cash) ---------- */
 const picks = (n, arr, val, lab) => `<input type="hidden" name="${n}" value="${esc(val)}"><div class="chips" data-pick="${n}">${arr.map(v => `<button type="button" class="chip${v === val ? " on" : ""}" data-a="pick" data-n="${n}" data-v="${esc(v)}">${esc(lab ? lab(v) : v)}</button>`).join("")}</div>`;
@@ -246,6 +290,7 @@ A.payadd = el => {
   if (!from || !to || !(amt > 0)) return;
   const id = add("pay", { from, to, amt, date: todayISO(), by: ME(), note: "Ausgleich" });
   haptic(); toast("Als bezahlt eingetragen", { undo: () => remove(id) });
+  if (!transfers().length) setTimeout(() => celebrate(), 450);
 };
 A.paydel = async (el, id) => {
   const y = get(id); if (!y) return;

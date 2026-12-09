@@ -13,4 +13,17 @@
     document.documentElement.style.background = c;
     document.querySelector('meta[name="theme-color"]').content = c;
   } catch (e) { }
+  /* 3. D18: Startbild (#splash) in der Hintergrundfarbe, weich ausblenden, sobald die App zum ersten Mal zeichnet. */
+  document.addEventListener("DOMContentLoaded", function () {
+    var sp = document.getElementById("splash"), app = document.getElementById("app");
+    if (!sp) return;
+    sp.style.background = document.documentElement.style.background || "";
+    var t0 = Date.now(), gone = false;
+    function hide() {
+      if (gone) return; gone = true;
+      setTimeout(function () { sp.classList.add("out"); setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 400); }, Math.max(0, 280 - (Date.now() - t0)));
+    }
+    if (app && window.MutationObserver) { var mo = new MutationObserver(function () { mo.disconnect(); hide(); }); mo.observe(app, { childList: true }); }
+    setTimeout(hide, 4000);
+  });
 })();

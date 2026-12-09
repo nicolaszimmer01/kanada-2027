@@ -1,10 +1,10 @@
 /* Reise: Zeitstrahl, Liste, Karte; Buchungen als Wallet-Tickets */
 import { esc, ic, fD, fDs, fT, wd, dd, nf, eur2, cad2, money as fmt, parseAmt, todayISO, tzTime, wmo, BT, BTO, CARPH, haptic, FX, isFx, curSym, tzOffsetH, btc } from "../core.js";
-import { get, patch, add, remove, restore, cfg, S, FIRST, tripScope } from "../store.js";
-import { trip, NAME, ME, PERS, persWith, gp, books, days, nights, openNights, rangeText, dayEvents, exps, expE, bookE, rate, places, isStay, STAY_F, stornoLight, depAmt, restAmt } from "../model.js";
+import { get, patch, add, remove, restore, cfg, S, FIRST, tripScope, addFile, fileBlob, tempLink } from "../store.js";
+import { trip, NAME, ME, PERS, persWith, gp, books, days, nights, openNights, rangeText, ranges, dayEvents, exps, expE, bookE, rate, places, isStay, STAY_F, stornoLight, depAmt, restAmt } from "../model.js";
 import { A, UI, head, seg, filesBlock, saveUI } from "./common.js";
-import { sheet, fv, toast, confirmDel, contextMenu, closeSheet } from "../ui.js";
-import { bookEvents, toCalendar } from "../export.js";
+import { sheet, fv, toast, confirmDel, contextMenu, closeSheet, viewImage } from "../ui.js";
+import { bookEvents, toCalendar, shareFile, parseBooking, fileText } from "../export.js";
 import { geocode, loadLeaflet } from "../live.js";
 import { expSheet } from "./money.js";
 import { go } from "../nav.js";
@@ -43,8 +43,101 @@ export function ticket(b, link = true) {
     inner = `<div class="tk-t">${esc(b.t)}</div>${b.place ? `<p class="sm muted" style="padding:2px 16px 0">${esc(b.place)}${n ? " · " + n + (n === 1 ? " Nacht" : " Nächte") : ""}</p>` : ""}<div class="perf" style="margin-top:10px"><i></i></div>
     <div class="tk-g">${b.start ? `<div><span>${l1}</span><b>${wd(b.start)} ${fDs(b.start)}</b><br><span style="text-transform:none;font-size:14px;letter-spacing:0">${fT(b.start)} Uhr</span></div>` : ""}${b.end ? `<div><span>${l2}</span><b>${wd(b.end)} ${fDs(b.end)}</b><br><span style="text-transform:none;font-size:14px;letter-spacing:0">${fT(b.end)} Uhr</span></div>` : ""}<div><span>Nummer</span><b>${esc(b.nr || "–")}</b></div><div><span>Status</span><b>${payPill(b)}</b></div></div>`;
   }
-  const st = stornoLight(b);
-  return `<${tag} class="ticket" style="--c:${c};color:inherit"><div class="tk-h"><span class="row" style="gap:6px">${ic(BT[b.ty].icon, "s")}${esc(b.ty)}</span><span>${b.price ? fmt(b.price, b.cur, 0) : ""}</span></div>${inner}${st ? `<div class="tk-st ${st.c}"><i></i>${esc(st.t)}</div>` : ""}</${close}>`;
+  const st = stornoLight(b), hero = tkHero(b);
+  return `<${tag} class="ticket${hero ? " hh" : ""}" style="--c:${c};color:inherit">${hero}<div class="tk-h"><span class="row" style="gap:6px">${ic(BT[b.ty].icon, "s")}${esc(b.ty)}</span><span>${b.price ? fmt(b.price, b.cur, 0) : ""}</span></div>${inner}${st ? `<div class="tk-st ${st.c}"><i></i>${esc(st.t)}</div>` : ""}</${close}>`;
+}
+
+/* ---------- D8: Foto oder Kartenausschnitt oben im Ticket (Unterkunft, Mietwagen) ----------
+   Foto = erstes Bild in den Dateien der Buchung (lädt hydrateThumbs, auch offline aus dem Speicher).
+   Sonst Kartenausschnitt aus OpenStreetMap-Kacheln (wie die Karte), ohne Netz bleibt der Verlauf mit Nadel. */
+const HERO_TY = { Hotel: 1, Mietwagen: 1 };
+export const heroImg = b => (b.files || []).find(f => /^image\//.test(f.type || "") && !f.bp);
+export function tileStrip(lat, lng, z = 14, H = 120, HW = 230) {
+  const n = 2 ** z, px = (lng + 180) / 360 * n * 256, r = lat * Math.PI / 180;
+  const py = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n * 256;
+  let im = "";
+  for (let tx = Math.floor((px - HW) / 256); tx <= Math.floor((px + HW) / 256); tx++)
+    for (let ty = Math.floor((py - H / 2) / 256); ty <= Math.floor((py + H / 2) / 256); ty++)
+      if (ty >= 0 && ty < n) im += `<img alt="" loading="lazy" decoding="async" referrerpolicy="strict-origin-when-cross-origin" src="https://tile.openstreetmap.org/${z}/${((tx % n) + n) % n}/${ty}.png" style="left:${Math.round(tx * 256 - px)}px;top:${Math.round(ty * 256 - py)}px">`;
+  return im;
+}
+/* Kachel ohne Netz: ausblenden, dann bleibt der Verlauf mit Nadel (CSP erlaubt kein onerror im HTML) */
+document.addEventListener("error", e => { const t = e.target; if (t && t.tagName === "IMG" && t.parentNode && t.parentNode.classList && t.parentNode.classList.contains("tk-tiles")) t.style.visibility = "hidden"; }, true);
+function tkHero(b) {
+  if (b.ph || !HERO_TY[b.ty]) return "";
+  const f = heroImg(b), ll = b.lat != null && b.lat !== "" && isFinite(+b.lat) && isFinite(+b.lng);
+  if (!f && !ll) return "";
+  const map = ll ? `<div class="tk-map" aria-hidden="true"><div class="tk-tiles">${tileStrip(+b.lat, +b.lng)}</div><span class="tk-pin">${ic(BT[b.ty].icon, "s")}</span></div>` : "";
+  return `<div class="tk-hero${f ? " ph" : ""}">${map}${f ? `<span class="fi tk-ph" data-fp="${esc(f.path)}" data-ft="${esc(f.type)}"></span>` : ""}</div>`;
+}
+
+/* ---------- F8: Bordkarten griffbereit ----------
+   Bordkarte = Datei an einer Flugbuchung, die als Bordkarte hochgeladen wurde (bp), eine Wallet-Datei (.pkpass)
+   oder deren Name nach Bordkarte klingt. Am Abflugtag zeigt der Zeitstrahl sie direkt; bpToday() ist für den Start. */
+const isPk = f => /pkpass/i.test((f.type || "") + " " + (f.name || ""));
+export const isBP = f => !!f && (f.bp || isPk(f) || /bord|boarding/i.test(f.name || ""));
+/** Bordkarten einer Flugbuchung für einen Tag: [{ b, f, leg }] */
+export function bpOfDay(d, list = books()) {
+  const out = [];
+  list.forEach(b => {
+    if (b.ty !== "Flug" || b.ph) return;
+    const legs = (b.legs || []).filter(l => (l.dep || "").slice(0, 10) === d);
+    if (!legs.length) return;
+    (b.files || []).filter(isBP).forEach((f, i) => out.push({ b, f, leg: legs[Math.min(i, legs.length - 1)] }));
+  });
+  return out;
+}
+/** Wallet-Karte einer Bordkarte (Bild groß zum Scannen, Knopf „In Wallet“ bei .pkpass) */
+export function bpCard(b, f, leg) {
+  const l = leg || (b.legs || [])[0] || {}, img = /^image\//.test(f.type || "");
+  return `<div class="bpc" style="--pc:${btc("Flug")}"><div class="bpc-h"><span class="row" style="gap:6px">${ic("plane", "s")}Bordkarte</span><span>${esc(l.nr || b.nr || "")}</span></div>
+  <div class="bpc-r"><div><b>${esc(l.f || "")}</b><small>${l.dep ? fT(l.dep) + " · " + fDs(l.dep) : ""}</small></div><div class="mid"><i></i>${ic("plane")}<i></i></div><div style="text-align:right"><b>${esc(l.to || "")}</b><small>${l.arr ? fT(l.arr) + " · " + fDs(l.arr) : ""}</small></div></div>
+  ${img ? `<div class="files bpc-img"><span class="fi" data-fp="${esc(f.path)}" data-ft="${esc(f.type)}"></span></div>` : ""}
+  <div class="bpc-a">${isPk(f) ? `<button class="wbtn" data-a="wallet" data-id="${esc(b.id)}" data-fid="${esc(f.id)}">${ic("wallet")}In Wallet</button>` : ""}<button class="gbtn" data-a="bpopen" data-id="${esc(b.id)}" data-fid="${esc(f.id)}">${ic(img ? "eye" : "doc", "s")}${img ? "Groß zeigen" : "Öffnen"}</button></div></div>`;
+}
+/** Für den Start-Bildschirm: Bordkarten von heute als fertige Karten ("" wenn keine) */
+export function bpToday(d = todayISO()) { return bpOfDay(d).map(x => bpCard(x.b, x.f, x.leg)).join(""); }
+const fileOf = (id, fid) => { const x = get(id); return x && (x.files || []).find(q => q.id === fid); };
+A.bpopen = async el => {
+  const f = fileOf(el.dataset.id, el.dataset.fid); if (!f) return;
+  const b = await fileBlob(f);
+  if (!b) return toast("Datei ist offline nicht verfügbar");
+  if (/^image\//.test(f.type)) return viewImage(URL.createObjectURL(b), f.name, () => shareFile(f.name, b, f.type));
+  if (isPk(f)) return A.wallet(el);
+  const u = URL.createObjectURL(b); if (!window.open(u, "_blank")) shareFile(f.name, b, f.type || b.type);
+};
+/* Wallet: iOS fügt eine .pkpass-Datei hinzu, wenn sie mit dem richtigen Typ geöffnet wird. Online über einen kurzen
+   Link aus dem Speicher (zuverlässig auch in der App vom Home-Bildschirm), sonst direkt aus dem Gerät. */
+A.wallet = async el => {
+  const f = fileOf(el.dataset.id, el.dataset.fid); if (!f) return;
+  const b0 = await fileBlob(f);
+  if (!b0) return toast("Datei ist offline nicht verfügbar");
+  const PK = "application/vnd.apple.pkpass", b = b0.type === PK ? b0 : new Blob([b0], { type: PK });
+  haptic();
+  const url = await tempLink(f.name || "bordkarte.pkpass", b, PK);
+  location.href = url || URL.createObjectURL(b);
+};
+/* Bordkarte hochladen: eigenes Feld (data-bpupl), damit die Datei als Bordkarte markiert ist und .pkpass erlaubt */
+document.addEventListener("change", async e => {
+  const el = e.target; if (!el || el.type !== "file" || !el.dataset.bpupl) return;
+  const id = el.dataset.bpupl, files = [...el.files]; el.value = "";
+  if (!files.length) return;
+  toast("Bordkarte wird gesichert …");
+  const metas = [];
+  for (let f of files) {
+    if (f.size > 45e6) { toast("Datei zu groß (max. 45 MB)"); continue; }
+    if (/\.pkpass$/i.test(f.name) && !/pkpass/.test(f.type)) f = new File([f], f.name, { type: "application/vnd.apple.pkpass" });
+    metas.push(Object.assign(await addFile(f), { bp: true }));
+  }
+  const x = get(id); if (!x || !metas.length) return;
+  patch(id, { files: (x.files || []).concat(metas) });
+  toast("Bordkarte gesichert");
+});
+function bpSection(b) {
+  const L = (b.files || []).filter(isBP);
+  return `<div class="sec">Bordkarten</div>${L.map((f, i) => bpCard(b, f, (b.legs || [])[Math.min(i, (b.legs || []).length - 1)])).join("")}
+  <label class="btn t" style="margin-bottom:12px">${ic("ticket")}Bordkarte hinzufügen<input type="file" hidden accept=".pkpass,application/vnd.apple.pkpass,image/*,application/pdf" data-bpupl="${esc(b.id)}"></label>
+  ${L.length ? "" : `<p class="xs muted" style="margin:-4px 4px 14px">Am Abflugtag zeigt die App sie direkt im Zeitstrahl. Liefert die Airline eine Wallet-Datei (.pkpass), gibt es den Knopf „In Wallet“.</p>`}`;
 }
 
 /* ---------- Reise-Übersicht ---------- */
@@ -65,15 +158,21 @@ export function vTrip() {
     return { title: tt, html: h, fab: () => bookSheet() };
   }
   const today = todayISO(), W = (cfg("weather").days) || {};
+  // D4: offene Nächte als ein Hinweis oben statt in jedem Tag
+  if (on.length) h += `<div class="card ohint">${ic("bed", "s")}<div class="sp"><b>${on.length} ${on.length === 1 ? "Nacht" : "Nächte"} noch ohne Unterkunft</b><div class="chips" style="margin:8px 0 0">${ranges(on).map(([a, z]) => `<button class="chip" data-a="newhotel" data-d="${a}">${ic("plus", "s")}${fDs(a)}${a === z ? "" : "–" + fDs(z)}</button>`).join("")}</div></div></div>`;
   days().forEach(d => {
-    const { ev, night, isNight } = dayEvents(d);
+    const { ev: ev0, night, isNight, car } = dayEvents(d), ev = ev0.filter(e => e.k !== "car");
+    const cr = car[0], bp = bpOfDay(d);
     const ex = exps().filter(x => x.date === d), s = ex.reduce((a, x) => a + expE(x), 0), w = W[d];
-    h += `<div class="day${d === today ? " now" : ""}" id="d${d}"><div class="dl"><b>${d.slice(8)}</b><span>${wd(d)}</span></div><div class="dc">
-      ${ev.map(e => `<a class="ev" style="--c:${btc(e.b.ty)};color:inherit" href="#buchung/${esc(e.b.id)}"><span class="tm">${e.tm || ic(e.k === "car" ? "car" : "clock", "s faint")}</span><span class="tx">${esc(e.t)}${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</span></a>`).join("")}
-      ${isNight ? (night ? `<a class="night" href="#buchung/${esc(night.id)}">${ic("bed", "s")}${esc(night.t)}</a>` : `<button class="night open" data-a="newhotel" data-d="${d}">${ic("bed", "s")}Übernachtung noch offen ${ic("plus", "s")}</button>`) : ""}
+    const crCls = cr ? ` cr cr-${cr.pos}` : "", crSt = cr ? ` style="--cc:${btc("Mietwagen")}"` : "";
+    const crLbl = cr && cr.pos === "m" ? `<em class="cday" title="Mietwagen-Tag ${cr.i} von ${cr.n}">${ic("car", "s")}${cr.i}/${cr.n}</em>` : "";
+    h += `<div class="day${d === today ? " now" : ""}${crCls}${isNight && !night ? " nopen" : ""}" id="d${d}"${crSt}><div class="dl"><b>${d.slice(8)}</b><span>${wd(d)}</span>${crLbl}</div><div class="dc">
+      ${ev.map(e => `<a class="ev" style="--c:${btc(e.b.ty)};color:inherit" href="#buchung/${esc(e.b.id)}"><span class="tm">${e.tm || ic("clock", "s faint")}</span><span class="tx">${esc(e.t)}${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</span></a>`).join("")}
+      ${bp.map(x => `<button class="night bpl" data-a="bpopen" data-id="${esc(x.b.id)}" data-fid="${esc(x.f.id)}">${ic("ticket", "s")}Bordkarte ${esc(x.leg ? x.leg.nr : "")} öffnen</button>`).join("")}
+      ${isNight && night ? `<a class="night" href="#buchung/${esc(night.id)}">${ic("bed", "s")}${esc(night.t)}</a>` : ""}
       ${ex.length ? `<a class="night" href="#geld">${ic("wallet", "s")}${ex.length} Ausgabe${ex.length > 1 ? "n" : ""} · ${eur2(s)}</a>` : ""}
       ${w ? `<div class="night">${ic(wmo(w.code)[0], "s")}${Math.round(w.max)}° / ${Math.round(w.min)}° · ${esc(wmo(w.code)[1])}${w.place ? " · " + esc(w.place) : ""}</div>` : ""}
-      ${!ev.length && !isNight && !ex.length ? `<div class="night">Reisetag ${dd(trip().d0, d) + 1}</div>` : ""}
+      ${!ev.length && !(isNight && night) && !ex.length && !w ? `<div class="night">${cr ? `${ic("car", "s")}Mietwagen-Tag ${cr.i} von ${cr.n}` : "Reisetag " + (dd(trip().d0, d) + 1)}</div>` : ""}
     </div></div>`;
   });
   return { title: tt, html: h, fab: () => bookSheet(), after: () => { if (today >= trip().d0 && today <= trip().d1 && !vTrip.scrolled) { vTrip.scrolled = true; document.getElementById("d" + today)?.scrollIntoView({ block: "center" }); } } };
@@ -185,8 +284,9 @@ export function vBook(id) {
   if (!b) return { title: "Buchung", html: `<div class="empty">Diese Buchung gibt es nicht mehr.</div>` };
   if (b.ph) return { title: b.t, html: `${ticket(b, false)}<p class="sub">Noch nicht gebucht. Sobald es eine Buchung gibt, hier eintragen oder Claude die Bestätigung schicken.</p><button class="btn" data-a="bedit" data-id="${esc(id)}">${ic("pencil")}Buchung eintragen</button><button class="btn d" style="margin-top:12px" data-a="bdel" data-id="${esc(id)}">${ic("trash")}Platzhalter löschen</button>` };
   const r = rate(), t = trip(), e = bookE(b), maps = mapsUrl(b), f0 = (b.files || [])[0];
-  let h = ticket(b, false).replace('class="ticket"', `class="ticket bp" data-ty="${esc(b.ty)}"`);
+  let h = ticket(b, false).replace(/class="ticket( hh)?"/, (m, hh) => `class="ticket bp${hh || ""}" data-ty="${esc(b.ty)}"`);
   h += `<div class="acts">${maps ? `<a href="${esc(maps)}" target="_blank" rel="noopener">${ic("map")}Karten</a>` : `<button disabled>${ic("map")}Karten</button>`}<button data-a="copy" data-v="${esc(b.nr || "")}"${b.nr ? "" : " disabled"}>${ic("copy")}Nummer</button><button data-a="fopen" data-id="${esc(id)}" data-fid="${f0 ? esc(f0.id) : ""}"${f0 ? "" : " disabled"}>${ic("doc")}Bestätigung</button><button data-a="icsB" data-id="${esc(id)}">${ic("calplus")}Kalender</button></div>`;
+  if (b.ty === "Flug") h += bpSection(b);
   if (b.ty === "Flug" && b.legs) h += `<div class="sec">Flugabschnitte</div><div class="list">${b.legs.map(l => `<div class="it"><span class="badge" style="background:${btc("Flug")}">${ic("plane")}</span><div class="tx"><div class="t">${esc(l.nr)} · ${esc(l.f)} → ${esc(l.to)}</div><div class="s">${wd(l.dep)} ${fDs(l.dep)} ${fT(l.dep)} – ${fT(l.arr)}${l.arr.slice(0, 10) !== l.dep.slice(0, 10) ? " (+1)" : ""} Ortszeit · ab ${tzTime(l.dep, t.homeTz)} ${t.homeTz === "Europe/Vienna" ? "Wiener Zeit" : esc(t.homeLabel) + "-Zeit"}</div></div><a class="pill live" href="https://www.flightradar24.com/data/flights/${esc(l.nr.toLowerCase())}" target="_blank" rel="noopener"><i></i>Live</a></div>`).join("")}</div>`;
   if (b.price) h += `<div class="card"><span class="sm muted">Kosten</span><div class="sum2"><span class="big">${eur2(e)}</span><small>${isFx(b.cur) ? fmt(b.price, b.cur) : cad2(e * r)}</small></div><p class="xs muted" style="margin-top:4px">Gebucht in ${isFx(b.cur) ? esc(curSym(b.cur)) : "Euro"}${b.ccEur ? " · echter Kartenbetrag eingetragen" : isFx(b.cur) ? b.pay === "bezahlt" && b.payRate ? " · Kurs vom Zahltag " + nf(b.payRate, 4) : " · aktueller Kurs " + nf(r, 4) : ""}</p></div>`;
   const chips = (k, arr, lab) => `<div class="chips">${arr.map(v => `<button class="chip${b[k] === v ? " on" : ""}" data-a="bset" data-k="${k}" data-v="${esc(v)}" data-id="${esc(id)}">${esc(lab ? lab(v) : v)}</button>`).join("")}</div>`;
@@ -257,7 +357,8 @@ export function bookSheet(id, pre, focus) {
   const x = id ? get(id) : Object.assign({ ty: "Hotel", cur: isFx(FX.code) ? FX.code : "EUR", pay: "offen", shared: true }, pre || {});
   if (!x) return;
   const legs = x.legs && x.legs.length ? x.legs : [{}];
-  const body = `<label class="f" style="margin-top:0"><span>Art</span><select class="i" name="ty" data-live="bty">${BTO.map(t => `<option${t === x.ty ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+  const rd = !id ? `<button type="button" class="btn t rdbtn" data-a="bkread">${ic("paste")}Aus Mail oder PDF lesen</button>${x.found ? `<p class="xs okc rdok">${ic("check", "s")}Erkannt: ${esc(x.found.join(", "))}. Bitte prüfen.</p>` : ""}` : "";
+  const body = `${rd}<label class="f"${rd ? "" : ` style="margin-top:0"`}><span>Art</span><select class="i" name="ty" data-live="bty">${BTO.map(t => `<option${t === x.ty ? " selected" : ""}>${t}</option>`).join("")}</select></label>
   <label class="f"><span>Name</span><input class="i" name="t" value="${esc(x.ph ? x.t : x.t || "")}" placeholder="z. B. Lodge am See"></label>
   <div id="bkL"${x.ty === "Flug" ? "" : " hidden"}><span class="f"><span>Teilstrecken</span></span><div id="legs">${legs.map(legRow).join("")}</div><button type="button" class="btn t" style="margin-top:10px" data-a="addleg">${ic("plus")}Teilstrecke hinzufügen</button></div>
   <div id="bkT"${x.ty === "Flug" ? " hidden" : ""}><div class="two"><label class="f"><span>Beginn / Check-in</span><input class="i" type="datetime-local" name="start" value="${esc((x.start || "").slice(0, 16))}"></label><label class="f"><span>Ende / Check-out</span><input class="i" type="datetime-local" name="end" value="${esc((x.end || "").slice(0, 16))}"></label></div>
@@ -289,8 +390,36 @@ export function bookSheet(id, pre, focus) {
       } else { p.start = dt(fv(r, "start")); p.end = dt(fv(r, "end")); }
       if (isStay({ ty })) STAY_F.forEach(([k]) => { const v = fv(r, "s_" + k); if (v || (x[k] != null && x[k] !== "")) p[k] = v; });
       if (id) patch(id, p);
-      else { const nid = add("book", Object.assign({ pay: "offen", shared: true, split: allNow() }, p)); setTimeout(() => go("#buchung/" + nid), 60); }
+      else { if (x.files && x.files.length) p.files = x.files; const nid = add("book", Object.assign({ pay: "offen", shared: true, split: allNow() }, p)); setTimeout(() => go("#buchung/" + nid), 60); }
       toast("Gespeichert");
+    }
+  });
+}
+/* ---------- F2: Buchung aus Bestätigungsmail oder PDF einlesen ----------
+   Text einfügen oder Datei wählen (PDF, .eml, .txt). Erkannt werden Art, Name, Nummer, Daten, Preis, Storno, Telefon,
+   bei Flügen die Teilstrecken. Danach öffnet sich das normale Fenster zum Prüfen; das PDF hängt an der Buchung. */
+A.bkread = () => { closeSheet(true); setTimeout(readSheet, 240); };
+function readSheet() {
+  let file = null;
+  sheet({
+    title: "Bestätigung einlesen",
+    body: `<p class="sm muted" style="margin:0 4px 10px">Kopiere den Text der Bestätigungsmail hierher oder wähle das PDF. Die App liest Datum, Nummer und Preis heraus, du prüfst danach alles.</p>
+    <label class="f" style="margin-top:0"><span>Text der Mail</span><textarea class="i" name="txt" rows="7" placeholder="Hier einfügen …" style="min-height:150px"></textarea></label>
+    <label class="btn t" style="margin-top:10px">${ic("doc")}<span id="rdF">PDF oder Mail-Datei wählen</span><input type="file" hidden accept="application/pdf,.pdf,.eml,message/rfc822,text/plain,.txt" data-rdf="1"></label>
+    <p class="xs muted" style="margin:10px 4px 0">Alles bleibt auf deinem Gerät. Nichts wird an fremde Dienste geschickt.</p>`,
+    onOpen: r => r.querySelector("[data-rdf]").addEventListener("change", async e => {
+      file = e.target.files[0] || null; if (!file) return;
+      r.querySelector("#rdF").textContent = file.name;
+      try { const t = await fileText(file); if (t && !fv(r, "txt")) r.querySelector('[name="txt"]').value = t.slice(0, 20000); if (!t) toast("Aus dieser Datei ließ sich kein Text lesen. Bitte den Text einfügen."); }
+      catch (err) { toast("Datei konnte nicht gelesen werden"); }
+    }),
+    save: async r => {
+      const txt = fv(r, "txt");
+      if (!txt) { toast("Bitte Text einfügen oder eine Datei wählen"); return false; }
+      const t = trip(), pre = parseBooking(txt, { year: +t.d0.slice(0, 4), cur: isFx(FX.code) ? FX.code : "EUR" });
+      if (!pre.found.length) { toast("Nichts erkannt. Bitte von Hand eintragen."); }
+      if (file && /pdf/i.test(file.type || file.name)) { try { pre.files = [await addFile(file)]; } catch (e) { } }
+      setTimeout(() => bookSheet(null, pre), 260);
     }
   });
 }

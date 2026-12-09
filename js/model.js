@@ -168,6 +168,21 @@ export function moneyPath(today = todayISO()) {
   return { start, pts, days: ds };
 }
 
+/* ---------- F7: Tagesbudget je Kategorie ----------
+   main().catBud = { Kategorie: Euro für die ganze Reise }. Verbraucht = Buchungen + Ausgaben der Kategorie.
+   Pro Tag = (Budget − Verbrauch bis gestern) / verbleibende Tage inkl. heute; heute = was davon heute noch übrig ist. */
+export function catBudgets(today = todayISO()) {
+  const cb = main().catBud || {}, t = trip(), mo = money(), cats = t.lists.cats;
+  const tripN = dd(t.d0, t.d1) + 1, on = today >= t.d0 && today <= t.d1, left = today < t.d0 ? tripN : on ? dd(today, t.d1) + 1 : 0;
+  const catOf = x => cats.includes(x.cat) ? x.cat : "Sonstiges";
+  return Object.keys(cb).filter(c => +cb[c] > 0).sort((a, b) => cats.indexOf(a) - cats.indexOf(b)).map(c => {
+    const bud = +cb[c], used = (mo.byCat[c] || { p: 0 }).p;
+    const td = on ? exps().filter(x => x.date === today && catOf(x) === c).reduce((v, x) => v + expE(x), 0) : 0;
+    const perDay = left ? Math.max(0, bud - (used - td)) / left : 0;
+    return { c, bud, used, rest: bud - used, perDay, today: td, todayLeft: perDay - td, left, on, pre: today < t.d0, tripN };
+  });
+}
+
 /* ---------- Bargeld-Kasse (R11) ---------- */
 export const cashs = () => all("cash").slice().sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.id || "").localeCompare(a.id || ""));
 /** Betrag in die Reisewährung umrechnen (Euro über den Kurs) */
@@ -291,7 +306,18 @@ export function dayEvents(d) {
   ev.sort((a, b) => (a.tm || "99").localeCompare(b.tm || "99"));
   const night = books().find(b => b.ty === "Hotel" && !b.ph && b.start && b.end && d >= b.start.slice(0, 10) && d < b.end.slice(0, 10));
   const isNight = nights().includes(d);
-  return { ev, night, isNight };
+  return { ev, night, isNight, car: carDays(d) };
+}
+/** D4: Mietwagen an einem Tag für den durchgehenden Balken. pos s = Abholung, m = dazwischen, e = Rückgabe; i von n wie „Mietwagen-Tag i von n“ */
+export function carDays(d) {
+  const out = [];
+  books().forEach(b => {
+    if (b.ph || b.ty !== "Mietwagen" || !b.start) return;
+    const s = b.start.slice(0, 10), e = b.end ? b.end.slice(0, 10) : s;
+    if (d < s || d > e) return;
+    out.push({ b, pos: d === s ? "s" : d === e ? "e" : "m", i: dd(s, d) + 1, n: Math.max(1, dd(s, e)) });
+  });
+  return out;
 }
 export function nightPlace(d) {
   const b = books().find(b => b.ty === "Hotel" && !b.ph && b.start && b.end && d >= b.start.slice(0, 10) && d < b.end.slice(0, 10));

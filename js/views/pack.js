@@ -2,9 +2,9 @@
 import { esc, ic, haptic } from "../core.js";
 import { get, patch, add, remove, restore, setCfg, cfg } from "../store.js";
 import { PACK_TPLS, packTpl, packTplCats } from "../packtpl.js";
-import { trip, ME, NAME, PERS, persWith, packs, chk, packStats, shops, main, packHas } from "../model.js";
+import { trip, ME, NAME, PERS, persWith, packs, chk, packStats, shops, main, packHas, packFor } from "../model.js";
 import { A, UI, chips, prog, ck, swRow, groupHead, isClosed, saveUI } from "./common.js";
-import { sheet, fv, toast, contextMenu, actionSheet } from "../ui.js";
+import { sheet, fv, toast, contextMenu, actionSheet, celebrate } from "../ui.js";
 
 const who = () => UI.pv || ME() || PERS()[0];
 /** Reiter je Person: ich zuerst, dazu ehemalige Mitreisende, für die noch etwas eingetragen ist */
@@ -44,7 +44,8 @@ export function togglePack(id, el) {
   const v = !chk(x, p), r = main().round || 1;
   if (el) { el.classList.toggle("on", v); el.classList.add("pop"); }
   haptic();
-  setTimeout(() => patch(id, { ["c" + p]: v ? r : 0 }), v ? 360 : 0);
+  const [ok0, tot0] = packStats(p), done = v && tot0 > 0 && ok0 + 1 === tot0 && packFor(x).includes(p);
+  setTimeout(() => { patch(id, { ["c" + p]: v ? r : 0 }); if (done) celebrate(p === "G" ? "Gemeinsames ist komplett gepackt" : "Alles gepackt!"); }, v ? 360 : 0);
 }
 A.pchk = (el, id) => togglePack(id, el.classList.contains("ck") ? el : el.querySelector(".ck"));
 A.pq = (el, id) => { const x = get(id); const q = Math.max(1, (x.q || 1) + (+el.dataset.d)); if (q !== (x.q || 1)) { patch(id, { q }); haptic(); } };
