@@ -1,0 +1,5 @@
+# Private Startinhalte nie ins Repository
+demo-seed.json
+*.sql.private
+node_modules/
+.DS_Store

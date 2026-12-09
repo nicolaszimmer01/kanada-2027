@@ -1,0 +1,259 @@
+/* Reise: Zeitstrahl, Liste, Karte; Buchungen als Wallet-Tickets */
+import { esc, ic, fD, fDs, fT, wd, dd, nf, eur2, cad2, money as fmt, parseAmt, todayISO, tzTime, wmo, BT, BTO, CARPH, haptic } from "../core.js";
+import { get, patch, add, remove, restore, cfg, S } from "../store.js";
+import { trip, NAME, ME, books, days, nights, openNights, rangeText, dayEvents, exps, expE, bookE, rate, places } from "../model.js";
+import { A, UI, head, seg, filesBlock, saveUI } from "./common.js";
+import { sheet, fv, toast, confirmDel, contextMenu, closeSheet } from "../ui.js";
+import { bookEvents, toCalendar } from "../export.js";
+import { geocode, loadLeaflet } from "../live.js";
+import { expSheet } from "./money.js";
+import { go } from "../nav.js";
+
+const AIRPORTS = { YYC: [51.1315, -114.0106, "Flughafen Calgary (YYC)"], YEG: [53.3097, -113.58, "Flughafen Edmonton (YEG)"], YVR: [49.1947, -123.1792, "Flughafen Vancouver (YVR)"] };
+const TZ = [["+02:00", "Mitteleuropa (Sommerzeit)"], ["-06:00", "Calgary (Alberta)"], ["-07:00", "Vancouver (BC)"]];
+const offOf = s => { const m = String(s || "").match(/([+-]\d\d:\d\d)$/); return m ? m[1] : "-06:00"; };
+const mapsUrl = b => b.addr ? "https://maps.apple.com/?q=" + encodeURIComponent(b.addr) : b.lat != null ? `https://maps.apple.com/?ll=${b.lat},${b.lng}&q=${encodeURIComponent(b.t)}` : "";
+const nightsOf = b => b.ty === "Hotel" && b.start && b.end ? dd(b.start, b.end) : 0;
+const payPill = b => { const st = b.pay === "bezahlt" ? "ok" : b.pay === "Anzahlung" ? "w" : "r"; return `<span class="pill ${st}">${esc(b.pay || "offen")}${b.vorOrt && b.pay !== "bezahlt" ? " · vor Ort" : ""}</span>`; };
+
+/* ---------- Wallet-Ticket ---------- */
+export function ticket(b, link = true) {
+  const c = BT[b.ty] ? BT[b.ty].c : "#ccc";
+  const tag = link ? `a href="#buchung/${esc(b.id)}"` : "div";
+  const close = link ? "a" : "div";
+  if (b.ph) return `<${tag} class="ticket ph" style="--c:${c};color:inherit"><div class="tk-mini"><span class="badge" style="background:color-mix(in srgb,var(--warn) 25%,transparent);color:var(--warn)">${ic(BT[b.ty].icon)}</span><div class="sp"><div class="warn sm" style="font-weight:700">${esc(b.ty)} · noch nicht gebucht</div><div style="font-weight:650">${esc(b.t)}</div>${b.start ? `<div class="sm muted">${fD(b.start)}${b.end ? " – " + fD(b.end) : ""}</div>` : ""}</div>${ic("right", "s faint")}</div></${close}>`;
+  let inner = "";
+  if (b.ty === "Flug" && b.legs && b.legs.length) {
+    const a = b.legs[0], z = b.legs[b.legs.length - 1];
+    inner = `<div class="tk-r"><div><b>${esc(a.f)}</b><small>${fT(a.dep)} · ${fDs(a.dep)}</small></div><div class="mid"><i></i>${ic("plane")}<i></i></div><div style="text-align:right"><b>${esc(z.to)}</b><small>${fT(z.arr)} · ${fDs(z.arr)}</small></div></div>
+    <div class="perf"><i></i></div><div class="tk-g"><div><span>Flüge</span><b>${b.legs.map(l => esc(l.nr)).join(" · ")}</b></div><div><span>Buchung</span><b>${esc(b.nr || "–")}</b></div>${b.legs.length > 1 ? `<div><span>Umstieg</span><b>${esc(b.legs.slice(0, -1).map(l => l.to).join(", "))}</b></div>` : ""}<div><span>Status</span><b>${payPill(b)}</b></div></div>`;
+  } else {
+    const n = nightsOf(b);
+    const l1 = b.ty === "Mietwagen" ? "Abholung" : b.ty === "Hotel" ? "Check-in" : "Beginn", l2 = b.ty === "Mietwagen" ? "Rückgabe" : b.ty === "Hotel" ? "Check-out" : "Ende";
+    inner = `<div class="tk-t">${esc(b.t)}</div>${b.place ? `<p class="sm muted" style="padding:2px 16px 0">${esc(b.place)}${n ? " · " + n + (n === 1 ? " Nacht" : " Nächte") : ""}</p>` : ""}<div class="perf" style="margin-top:10px"><i></i></div>
+    <div class="tk-g">${b.start ? `<div><span>${l1}</span><b>${wd(b.start)} ${fDs(b.start)}</b><br><span style="text-transform:none;font-size:14px;letter-spacing:0">${fT(b.start)} Uhr</span></div>` : ""}${b.end ? `<div><span>${l2}</span><b>${wd(b.end)} ${fDs(b.end)}</b><br><span style="text-transform:none;font-size:14px;letter-spacing:0">${fT(b.end)} Uhr</span></div>` : ""}<div><span>Nummer</span><b>${esc(b.nr || "–")}</b></div><div><span>Status</span><b>${payPill(b)}</b></div></div>`;
+  }
+  return `<${tag} class="ticket" style="--c:${c};color:inherit"><div class="tk-h"><span class="row" style="gap:6px">${ic(BT[b.ty].icon, "s")}${esc(b.ty)}</span><span>${b.price ? fmt(b.price, b.cur, 0) : ""}</span></div>${inner}</${close}>`;
+}
+
+/* ---------- Reise-Übersicht ---------- */
+export function vTrip() {
+  const t = trip(), on = openNights(), ns = nights();
+  let h = head("Reise", `${fD(t.d0)} – ${fD(t.d1)} · ${ns.length - on.length} von ${ns.length} Nächten gebucht`);
+  h += seg("rv", [["zeit", "Zeitstrahl"], ["liste", "Liste"], ["karte", "Karte"]], UI.rv);
+  if (UI.rv === "karte") return { title: "Reise", html: h + mapView(), fab: () => placeSheet(), after: initMap };
+  if (UI.rv === "liste") {
+    const bs = books().slice().sort((a, b) => BTO.indexOf(a.ty) - BTO.indexOf(b.ty) || (a.start || "z").localeCompare(b.start || "z"));
+    BTO.forEach(ty => {
+      const a = bs.filter(b => b.ty === ty);
+      if (ty === "Hotel" && on.length) a.push(null);
+      if (!a.length) return;
+      h += `<div class="gh"><b>${ty === "Hotel" ? "Unterkünfte" : ty === "Flug" ? "Flüge" : ty}</b><span>${a.filter(Boolean).length}</span></div>` + a.map(b => b ? ticket(b) : `<button class="ticket ph" data-a="newhotel" data-d="${on[0]}" style="width:100%;text-align:left;color:inherit"><div class="tk-mini"><span class="badge" style="background:color-mix(in srgb,var(--warn) 25%,transparent);color:var(--warn)">${ic("bed")}</span><div class="sp"><div class="warn sm" style="font-weight:700">${on.length} ${on.length === 1 ? "Nacht" : "Nächte"} noch offen</div><div class="sm muted">${esc(rangeText(on))}</div></div>${ic("plus", "s")}</div></button>`).join("");
+    });
+    return { title: "Reise", html: h, fab: () => bookSheet() };
+  }
+  const today = todayISO(), W = (cfg("weather").days) || {};
+  days().forEach(d => {
+    const { ev, night, isNight } = dayEvents(d);
+    const ex = exps().filter(x => x.date === d), s = ex.reduce((a, x) => a + expE(x), 0), w = W[d];
+    h += `<div class="day${d === today ? " now" : ""}" id="d${d}"><div class="dl"><b>${d.slice(8)}</b><span>${wd(d)}</span></div><div class="dc">
+      ${ev.map(e => `<a class="ev" style="--c:${BT[e.b.ty].c};color:inherit" href="#buchung/${esc(e.b.id)}"><span class="tm">${e.tm || ic(e.k === "car" ? "car" : "clock", "s faint")}</span><span class="tx">${esc(e.t)}${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</span></a>`).join("")}
+      ${isNight ? (night ? `<a class="night" href="#buchung/${esc(night.id)}">${ic("bed", "s")}${esc(night.t)}</a>` : `<button class="night open" data-a="newhotel" data-d="${d}">${ic("bed", "s")}Übernachtung noch offen ${ic("plus", "s")}</button>`) : ""}
+      ${ex.length ? `<a class="night" href="#geld">${ic("wallet", "s")}${ex.length} Ausgabe${ex.length > 1 ? "n" : ""} · ${eur2(s)}</a>` : ""}
+      ${w ? `<div class="night">${ic(wmo(w.code)[0], "s")}${Math.round(w.max)}° / ${Math.round(w.min)}° · ${esc(wmo(w.code)[1])}${w.place ? " · " + esc(w.place) : ""}</div>` : ""}
+      ${!ev.length && !isNight && !ex.length ? `<div class="night">Reisetag ${dd(trip().d0, d) + 1}</div>` : ""}
+    </div></div>`;
+  });
+  return { title: "Reise", html: h, fab: () => bookSheet(), after: () => { if (today >= trip().d0 && today <= trip().d1 && !vTrip.scrolled) { vTrip.scrolled = true; document.getElementById("d" + today)?.scrollIntoView({ block: "center" }); } } };
+}
+
+/* ---------- Karte ---------- */
+function mapPts() {
+  const t = trip(), P = [], day = s => s ? dd(t.d0, s.slice(0, 10)) + 1 : 0, seen = new Set();
+  books().forEach(b => (b.legs || []).forEach(l => [[l.to, l.arr], [l.f, l.dep]].forEach(([code, time]) => { const a = AIRPORTS[code]; if (a && !seen.has(code)) { seen.add(code); P.push({ t: a[2], lat: a[0], lng: a[1], day: day(time), h: "#buchung/" + b.id }); } })));
+  books().forEach(b => { if (!b.ph && b.lat != null && b.lng != null && b.lat !== "") P.push({ t: b.t, lat: +b.lat, lng: +b.lng, day: day(b.start), h: "#buchung/" + b.id, q: b.addr || b.t }); });
+  places().forEach(x => P.push({ t: x.t, lat: +x.lat, lng: +x.lng, day: x.date ? day(x.date) : 0, id: x.id, q: x.t }));
+  return P.filter(x => isFinite(x.lat) && isFinite(x.lng));
+}
+function mapView() {
+  const P = mapPts().sort((a, b) => (a.day || 99) - (b.day || 99));
+  const online = navigator.onLine;
+  const list = P.map(p => `<div class="it"${p.id ? ` data-lp="place" data-id="${esc(p.id)}"` : ""}><span class="pill ok" style="min-width:54px;justify-content:center">${p.day ? "Tag " + p.day : "–"}</span><div class="tx"${p.h ? ` data-go="${p.h}"` : ""}><div class="t">${esc(p.t)}</div></div><a class="gbtn ic" href="https://maps.apple.com/?ll=${p.lat},${p.lng}&q=${encodeURIComponent(p.q || p.t)}" target="_blank" rel="noopener" aria-label="In Apple Karten öffnen">${ic("map", "s")}</a></div>`).join("");
+  return `${online ? `<div id="lmap" role="application" aria-label="Karte mit euren Orten"></div>` : drawnMap(P)}
+  <p class="foot" style="margin-bottom:12px">Zahl im Punkt = Reisetag.${online ? "" : " Ohne Netz siehst du die gezeichnete Karte."}</p>
+  ${P.length ? `<div class="list">${list}</div>` : `<div class="empty">${ic("pin")}Noch keine Orte mit Koordinaten.</div>`}
+  <button class="btn g" data-a="addplace">${ic("pin")}Eigenen Ort hinzufügen</button>`;
+}
+const BORDER = [[49, -114.06], [49.6, -114.4], [50.2, -114.9], [50.8, -115.5], [51.4, -116.3], [52, -117], [52.5, -117.7], [52.9, -118.4], [53.4, -119.2], [53.8, -119.9], [54, -120], [55, -120]];
+function drawnMap(P) {
+  let la0 = 48.6, la1 = 54.2, lo0 = -121.5, lo1 = -111;
+  P.forEach(x => { la0 = Math.min(la0, x.lat - .3); la1 = Math.max(la1, x.lat + .3); lo0 = Math.min(lo0, x.lng - .4); lo1 = Math.max(lo1, x.lng + .4); });
+  const kx = Math.cos((la0 + la1) / 2 * Math.PI / 180), W = 600, sc = W / ((lo1 - lo0) * kx), H = Math.round((la1 - la0) * sc);
+  const X = lo => (lo - lo0) * kx * sc, Y = la => (la1 - la) * sc;
+  let g = "";
+  for (let la = Math.ceil(la0); la <= la1; la++) g += `<line x1="0" x2="${W}" y1="${Y(la)}" y2="${Y(la)}" stroke="var(--ink)" stroke-opacity=".06"/>`;
+  for (let lo = Math.ceil(lo0); lo <= lo1; lo++) g += `<line y1="0" y2="${H}" x1="${X(lo)}" x2="${X(lo)}" stroke="var(--ink)" stroke-opacity=".06"/>`;
+  const bp = BORDER.map(([a, b]) => X(b).toFixed(1) + "," + Y(a).toFixed(1)).join(" ");
+  const mtn = BORDER.map(([a, b]) => X(b - .55).toFixed(1) + "," + Y(a + .1).toFixed(1)).join(" ");
+  const lab = (t, la, lo) => `<text x="${X(lo)}" y="${Y(la)}" fill="var(--ink)" fill-opacity=".3" font-size="18" font-weight="700" text-anchor="middle" letter-spacing="3">${t}</text>`;
+  const C = [];
+  P.forEach(p => { const x = X(p.lng), y = Y(p.lat); const c = C.find(c => Math.hypot(c.x - x, c.y - y) < 26); if (c) c.p.push(p); else C.push({ x, y, p: [p] }); });
+  const pins = C.map(c => `<g><circle cx="${c.x}" cy="${c.y}" r="15" fill="var(--acc)" stroke="var(--card)" stroke-width="3"/><text x="${c.x}" y="${c.y + 5}" text-anchor="middle" font-size="14" font-weight="800" fill="var(--onacc)">${c.p.length > 1 ? c.p.length : (c.p[0].day || "•")}</text></g>`).join("");
+  return `<div class="map"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gezeichnete Karte">${g}<polyline points="${mtn}" fill="none" stroke="var(--sand)" stroke-opacity=".18" stroke-width="34" stroke-linejoin="round" stroke-linecap="round"/><polyline points="${bp}" fill="none" stroke="var(--ink)" stroke-opacity=".25" stroke-width="1.5" stroke-dasharray="5 5"/>${lab("BRITISH COLUMBIA", 52.6, -119.6)}${lab("ALBERTA", 52.6, -113.6)}${pins}</svg></div>`;
+}
+let lmap = null;
+async function initMap(root) {
+  const el = root.querySelector("#lmap");
+  if (lmap) { try { lmap.remove(); } catch (e) { } lmap = null; }
+  if (!el) return;
+  let L;
+  try { L = await loadLeaflet(); } catch (e) { el.outerHTML = drawnMap(mapPts()); return; }
+  if (!document.body.contains(el)) return;
+  const light = document.documentElement.classList.contains("light");
+  lmap = L.map(el, { zoomControl: false, attributionControl: true }).setView([51.2, -115.6], 7);
+  lmap.attributionControl.setPrefix(false);
+  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${light ? "rastertiles/voyager" : "dark_all"}/{z}/{x}/{y}{r}.png`, { maxZoom: 18, subdomains: "abcd", attribution: "© OpenStreetMap-Mitwirkende © CARTO" }).addTo(lmap);
+  const P = mapPts(), b = [];
+  P.forEach(p => {
+    const m = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: "", html: `<div class="lpin">${p.day || "•"}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(lmap);
+    m.bindPopup(`<b>${esc(p.t)}</b><br><a href="https://maps.apple.com/?ll=${p.lat},${p.lng}&q=${encodeURIComponent(p.q || p.t)}" target="_blank" rel="noopener">In Apple Karten öffnen</a>`);
+    b.push([p.lat, p.lng]);
+  });
+  if (b.length > 1) lmap.fitBounds(b, { padding: [40, 40], maxZoom: 11 }); else if (b.length) lmap.setView(b[0], 10);
+  const loc = L.control({ position: "topright" });
+  loc.onAdd = () => { const d = L.DomUtil.create("button", "gbtn ic"); d.innerHTML = ic("locate"); d.setAttribute("aria-label", "Mein Standort"); d.onclick = e => { e.stopPropagation(); locate(L); }; return d; };
+  loc.addTo(lmap);
+}
+function locate(L) {
+  if (!navigator.geolocation) return toast("Standort nicht verfügbar");
+  navigator.geolocation.getCurrentPosition(pos => {
+    const ll = [pos.coords.latitude, pos.coords.longitude];
+    if (!lmap) return;
+    if (locate.m) locate.m.remove();
+    locate.m = L.marker(ll, { icon: L.divIcon({ className: "", html: '<div class="lme"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }) }).addTo(lmap);
+    lmap.setView(ll, 12);
+  }, () => toast("Standort nicht freigegeben"), { enableHighAccuracy: true, timeout: 10000 });
+}
+function placeSheet() {
+  const t = trip();
+  sheet({
+    title: "Ort hinzufügen",
+    body: `<label class="f" style="margin-top:0"><span>Name</span><input class="i" name="t" maxlength="80" autofocus placeholder="z. B. Moraine Lake"></label>
+    <button type="button" class="btn t" style="margin-top:10px" data-a="geo">${ic("search")}Ort suchen</button><div id="geoR"></div>
+    <label class="f"><span>Koordinaten</span><input class="i" name="ll" placeholder="51.32, -116.18" inputmode="decimal"></label>
+    <label class="f"><span>Reisetag (optional)</span><input class="i" type="date" name="date" min="${t.d0}" max="${t.d1}"></label>`,
+    save: r => {
+      const n = fv(r, "t"), m = fv(r, "ll").match(/(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)/);
+      if (!n) { toast("Bitte einen Namen eingeben"); return false; }
+      if (!m) { toast("Bitte Ort suchen oder Koordinaten eingeben"); return false; }
+      add("place", { t: n, lat: +m[1].replace(",", "."), lng: +m[2].replace(",", "."), date: fv(r, "date") });
+      toast("Ort hinzugefügt");
+    }
+  });
+}
+A.addplace = () => placeSheet();
+A.geo = async el => {
+  const r = el.closest(".sh-b"), q = fv(r, "place") || fv(r, "t");
+  if (!q) return toast("Bitte zuerst einen Namen eingeben");
+  const box = r.querySelector("#geoR"); box.innerHTML = `<p class="sm muted" style="margin:10px 4px">Suche …</p>`;
+  try {
+    const res = await geocode(q);
+    box.innerHTML = res.length ? `<div class="list" style="margin-top:10px;background:var(--fill)">${res.map((x, i) => `<button type="button" class="cell plain" style="width:100%;text-align:left;background:none" data-a="geopick" data-ll="${x.lat}, ${x.lng}"><span class="sp"><b>${esc(x.t)}</b><br><span class="sm muted">${esc(x.sub)}</span></span>${ic("plus", "s")}</button>`).join("")}</div>` : `<p class="sm muted" style="margin:10px 4px">Nichts gefunden.</p>`;
+  } catch (e) { box.innerHTML = `<p class="sm red" style="margin:10px 4px">Suche gerade nicht möglich.</p>`; }
+};
+A.geopick = el => { const r = el.closest(".sh-b"); r.querySelector('[name="ll"]').value = el.dataset.ll; r.querySelector("#geoR").innerHTML = `<p class="sm okc" style="margin:10px 4px">Koordinaten übernommen.</p>`; haptic(); };
+export function placeMenu(row) { const id = row.dataset.id; contextMenu(row, [{ label: "Ort löschen", icon: "trash", danger: true, act: () => { remove(id); toast("Ort gelöscht", { undo: () => restore(id) }); } }]); }
+
+/* ---------- Buchung im Detail ---------- */
+export function vBook(id) {
+  const b = get(id);
+  if (!b) return { title: "Buchung", html: `<div class="empty">Diese Buchung gibt es nicht mehr.</div>` };
+  if (b.ph) return { title: b.t, html: `${ticket(b, false)}<p class="sub">Noch nicht gebucht. Sobald es eine Buchung gibt, hier eintragen oder Claude die Bestätigung schicken.</p><button class="btn" data-a="bedit" data-id="${esc(id)}">${ic("pencil")}Buchung eintragen</button><button class="btn d" style="margin-top:12px" data-a="bdel" data-id="${esc(id)}">${ic("trash")}Platzhalter löschen</button>` };
+  const r = rate(), t = trip(), e = bookE(b), maps = mapsUrl(b), f0 = (b.files || [])[0];
+  let h = ticket(b, false);
+  h += `<div class="acts">${maps ? `<a href="${esc(maps)}" target="_blank" rel="noopener">${ic("map")}Karten</a>` : `<button disabled>${ic("map")}Karten</button>`}<button data-a="copy" data-v="${esc(b.nr || "")}"${b.nr ? "" : " disabled"}>${ic("copy")}Nummer</button><button data-a="fopen" data-id="${esc(id)}" data-fid="${f0 ? esc(f0.id) : ""}"${f0 ? "" : " disabled"}>${ic("doc")}Bestätigung</button><button data-a="icsB" data-id="${esc(id)}">${ic("calplus")}Kalender</button></div>`;
+  if (b.ty === "Flug" && b.legs) h += `<div class="list">${b.legs.map(l => `<div class="it"><span class="badge" style="background:${BT.Flug.c}">${ic("plane")}</span><div class="tx"><div class="t">${esc(l.nr)} · ${esc(l.f)} → ${esc(l.to)}</div><div class="s">${wd(l.dep)} ${fDs(l.dep)} ${fT(l.dep)} – ${fT(l.arr)}${l.arr.slice(0, 10) !== l.dep.slice(0, 10) ? " (+1)" : ""} Ortszeit · ab ${tzTime(l.dep, t.homeTz)} Wiener Zeit</div></div><a class="gbtn" href="https://www.flightradar24.com/data/flights/${esc(l.nr.toLowerCase())}" target="_blank" rel="noopener" style="height:34px;font-size:13px">Live</a></div>`).join("")}</div>`;
+  if (b.price) h += `<div class="card"><span class="sm muted">Kosten</span><div class="sum2"><span class="big">${eur2(e)}</span><small>${cad2(b.cur === "CAD" ? b.price : e * r)}</small></div><p class="xs muted" style="margin-top:4px">Gebucht in ${b.cur === "CAD" ? "CA$" : "Euro"}${b.ccEur ? " · echter Kartenbetrag eingetragen" : b.cur === "CAD" ? b.pay === "bezahlt" && b.payRate ? " · Kurs vom Zahltag " + nf(b.payRate, 4) : " · aktueller Kurs " + nf(r, 4) : ""}</p></div>`;
+  const chips = (k, arr, lab) => `<div class="chips">${arr.map(v => `<button class="chip${b[k] === v ? " on" : ""}" data-a="bset" data-k="${k}" data-v="${esc(v)}" data-id="${esc(id)}">${esc(lab ? lab(v) : v)}</button>`).join("")}</div>`;
+  h += `<div class="card"><h3>Bezahlung</h3>${chips("pay", ["offen", "Anzahlung", "bezahlt"])}<span class="sm muted">Bezahlt von</span>${chips("who", ["N", "A"], NAME)}<span class="sm muted">Zahlungsmittel</span>${chips("pm", t.lists.pms)}
+  <div class="row" style="margin:4px 0 6px"><span class="sp">Für beide (wird geteilt)</span><button class="switch${b.shared !== false ? " on" : ""}" data-a="bshare" data-id="${esc(id)}" role="switch" aria-checked="${b.shared !== false}" aria-label="Geteilt"></button></div>
+  ${b.price && b.cur === "CAD" ? `<label class="f"><span>Echter Betrag laut Kreditkarte in €</span><input class="i" inputmode="decimal" data-f="ccEur" data-num="1" data-id="${esc(id)}" value="${b.ccEur ? nf(b.ccEur) : ""}" placeholder="optional"></label>` : ""}</div>`;
+  h += `<div class="card"><h3>Details</h3><dl class="kv">${b.addr ? `<dt>Adresse</dt><dd>${esc(b.addr)}</dd>` : ""}${b.nr ? `<dt>Nummer</dt><dd>${esc(b.nr)}</dd>` : ""}${b.storno ? `<dt>Storno</dt><dd>kostenlos bis ${fD(b.storno)}</dd>` : ""}${b.phone ? `<dt>Telefon</dt><dd><a href="tel:${esc(b.phone.replace(/[^\d+]/g, ""))}">${esc(b.phone)}</a></dd>` : ""}${b.vorOrt ? `<dt>Zahlung</dt><dd>vor Ort</dd>` : ""}</dl>
+  <label class="f"><span>Notizen</span><textarea class="i" data-f="notes" data-id="${esc(id)}" placeholder="Notizen">${esc(b.notes || "")}</textarea></label></div>`;
+  if (b.ty === "Hotel") h += `<div class="card"><h3>Vor Ort</h3><div class="two"><label class="f" style="margin-top:0"><span>Zimmer</span><input class="i" data-f="room" data-id="${esc(id)}" value="${esc(b.room || "")}" placeholder="Nr."></label><label class="f" style="margin-top:0"><span>Frühstück</span><input class="i" data-f="breakfast" data-id="${esc(id)}" value="${esc(b.breakfast || "")}" placeholder="z. B. 6:30–10:00"></label></div><div class="two"><label class="f"><span>WLAN-Name</span><input class="i" data-f="wifi" data-id="${esc(id)}" value="${esc(b.wifi || "")}"></label><label class="f"><span>WLAN-Passwort</span><input class="i" data-f="wifipw" data-id="${esc(id)}" value="${esc(b.wifipw || "")}"></label></div></div>`;
+  if (b.ty === "Mietwagen") h += carCard(b, id);
+  h += `<div class="card"><h3>Dateien und Fotos</h3>${filesBlock(b)}</div>
+  <button class="btn g" data-a="bedit" data-id="${esc(id)}">${ic("pencil")}Angaben bearbeiten</button>
+  <button class="btn d" style="margin-top:12px" data-a="bdel" data-id="${esc(id)}">${ic("trash")}Buchung löschen</button>`;
+  return { title: b.t, html: h };
+}
+function carCard(b, id) {
+  const km = (+b.kmR && +b.kmA) ? (+b.kmR) - (+b.kmA) : 0;
+  const tanks = exps().filter(x => x.bid === id).sort((a, c) => (a.date || "").localeCompare(c.date || ""));
+  const sum = tanks.reduce((a, x) => a + expE(x), 0);
+  const ph = (k, l) => `<span class="sm muted">${l} · ${(b[k] || []).filter(Boolean).length}/${CARPH.length}</span><div class="chips">${CARPH.map((c, i) => `<button class="chip${(b[k] || [])[i] ? " on" : ""}" data-a="carph" data-k="${k}" data-i="${i}" data-id="${esc(id)}">${esc(c)}</button>`).join("")}</div>`;
+  return `<div class="card"><h3>Mietwagen</h3>${ph("phA", "Fotos bei Abholung")}${ph("phR", "Fotos bei Rückgabe")}<p class="xs muted" style="margin:-4px 0 12px">Fotos macht ihr mit der Kamera, hier wird nur abgehakt. Wer will, legt sie unten bei Dateien ab.</p>
+  <div class="two"><label class="f" style="margin-top:0"><span>km bei Abholung</span><input class="i" inputmode="numeric" data-f="kmA" data-num="1" data-id="${esc(id)}" value="${esc(b.kmA || "")}"></label><label class="f" style="margin-top:0"><span>km bei Rückgabe</span><input class="i" inputmode="numeric" data-f="kmR" data-num="1" data-id="${esc(id)}" value="${esc(b.kmR || "")}"></label></div>
+  ${km > 0 ? `<p class="sm" style="margin:10px 4px 0">Gefahren: <b>${nf(km, 0)} km</b></p>` : ""}
+  <h3 style="margin-top:16px">Tankstopps${tanks.length ? `<span class="sm">${eur2(sum)}</span>` : ""}</h3>${tanks.length ? `<div class="list" style="background:var(--fill)">${tanks.map(x => `<div class="it" style="background:none" data-a="exp" data-id="${esc(x.id)}" role="button"><span class="badge">${ic("fuel")}</span><div class="tx"><div class="t">${fD(x.date)}${x.note && x.note !== "Tankstopp" ? " · " + esc(x.note) : ""}</div><div class="s">${esc(NAME(x.who))}</div></div><b class="num">${fmt(x.amt, x.cur)}</b></div>`).join("")}</div>` : ""}
+  <button class="btn t" style="margin-top:8px" data-a="tank" data-id="${esc(id)}">${ic("fuel")}Tankstopp erfassen</button></div>`;
+}
+A.copy = async el => { const v = el.dataset.v; if (!v) return; try { await navigator.clipboard.writeText(v); haptic(); toast("Nummer kopiert"); } catch (e) { toast(v); } };
+A.icsB = (el, id) => { const b = get(id); toCalendar(b.t, bookEvents(b)); };
+A.bset = (el, id) => {
+  const k = el.dataset.k, v = el.dataset.v, b = get(id), p = { [k]: v };
+  if (k === "pay" && v === "bezahlt" && b.pay !== "bezahlt") { p.payRate = rate(); p.payDate = todayISO(); if (!b.who) p.who = ME() || "N"; }
+  patch(id, p); haptic();
+};
+A.bshare = (el, id) => { const b = get(id); patch(id, { shared: b.shared === false }); haptic(); };
+A.carph = (el, id) => { const b = get(id), k = el.dataset.k, a = (b[k] || []).slice(); a[+el.dataset.i] = !a[+el.dataset.i]; patch(id, { [k]: a }); haptic(); };
+A.tank = (el, id) => expSheet(null, { cat: "Sprit", bid: id, note: "Tankstopp", cur: "CAD" });
+A.bedit = (el, id) => bookSheet(id);
+A.bdel = async (el, id) => { if (!(await confirmDel("Diese Buchung löschen?"))) return; remove(id); go("#reise"); toast("Buchung gelöscht", { undo: () => restore(id) }); };
+A.newhotel = el => { const d = el.dataset.d; bookSheet(null, { ty: "Hotel", start: d + "T15:00-06:00", end: addDay(d) + "T11:00-06:00" }); };
+const addDay = d => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + 1); return todayISO(x); };
+
+/* ---------- Buchung eintragen / bearbeiten ---------- */
+function legRow(l, i) {
+  const tzs = v => `<select class="i" name="lt${i}_${v}">${TZ.map(([o, n]) => `<option value="${o}"${offOf(l[v]) === o ? " selected" : ""}>${n}</option>`).join("")}</select>`;
+  return `<div class="card" style="background:var(--fill);margin:10px 0 0" data-leg="${i}"><div class="two"><label class="f" style="margin-top:0"><span>Flugnummer</span><input class="i" name="ln${i}" value="${esc(l.nr || "")}" placeholder="DE2440"></label><div class="two"><label class="f" style="margin-top:0"><span>Von</span><input class="i" name="lf${i}" value="${esc(l.f || "")}" maxlength="3" style="text-transform:uppercase"></label><label class="f" style="margin-top:0"><span>Nach</span><input class="i" name="lo${i}" value="${esc(l.to || "")}" maxlength="3" style="text-transform:uppercase"></label></div></div>
+  <label class="f"><span>Abflug (Ortszeit)</span><input class="i" type="datetime-local" name="ld${i}" value="${esc((l.dep || "").slice(0, 16))}"></label>${tzs("dep")}
+  <label class="f"><span>Ankunft (Ortszeit)</span><input class="i" type="datetime-local" name="la${i}" value="${esc((l.arr || "").slice(0, 16))}"></label>${tzs("arr")}</div>`;
+}
+export function bookSheet(id, pre) {
+  const x = id ? get(id) : Object.assign({ ty: "Hotel", cur: "CAD", pay: "offen", shared: true }, pre || {});
+  if (!x) return;
+  const legs = x.legs && x.legs.length ? x.legs : [{}];
+  const body = `<label class="f" style="margin-top:0"><span>Art</span><select class="i" name="ty" data-live="bty">${BTO.map(t => `<option${t === x.ty ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+  <label class="f"><span>Name</span><input class="i" name="t" value="${esc(x.ph ? x.t : x.t || "")}" placeholder="z. B. Lodge am See"></label>
+  <div id="bkL"${x.ty === "Flug" ? "" : " hidden"}><span class="f"><span>Teilstrecken</span></span><div id="legs">${legs.map(legRow).join("")}</div><button type="button" class="btn t" style="margin-top:10px" data-a="addleg">${ic("plus")}Teilstrecke hinzufügen</button></div>
+  <div id="bkT"${x.ty === "Flug" ? " hidden" : ""}><div class="two"><label class="f"><span>Beginn / Check-in</span><input class="i" type="datetime-local" name="start" value="${esc((x.start || "").slice(0, 16))}"></label><label class="f"><span>Ende / Check-out</span><input class="i" type="datetime-local" name="end" value="${esc((x.end || "").slice(0, 16))}"></label></div>
+  <label class="f"><span>Zeitzone</span><select class="i" name="tz">${TZ.map(([o, n]) => `<option value="${o}"${offOf(x.start) === o ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
+  <div class="two"><label class="f"><span>Ort</span><input class="i" name="place" value="${esc(x.place || "")}" placeholder="z. B. Jasper"></label><label class="f"><span>Buchungsnummer</span><input class="i" name="nr" value="${esc(x.nr || "")}"></label></div>
+  <label class="f"><span>Adresse</span><input class="i" name="addr" value="${esc(x.addr || "")}"></label>
+  <label class="f"><span>Koordinaten (für Karte und Wetter)</span><div class="inl"><input class="i" name="ll" value="${x.lat != null && x.lat !== "" ? esc(x.lat + ", " + x.lng) : ""}" placeholder="über „Suchen“ oder 52.87, -118.08"><button type="button" class="gbtn" data-a="geo">${ic("search", "s")}Suchen</button></div></label><div id="geoR"></div>
+  <div class="two"><label class="f"><span>Preis</span><input class="i" name="price" inputmode="decimal" value="${x.price ? nf(x.price) : ""}"></label><label class="f"><span>Währung</span><select class="i" name="cur"><option value="CAD"${x.cur === "CAD" ? " selected" : ""}>CA$</option><option value="EUR"${x.cur !== "CAD" ? " selected" : ""}>€</option></select></label></div>
+  <div class="two"><label class="f"><span>Kostenlos stornierbar bis</span><input class="i" type="date" name="storno" value="${esc(x.storno || "")}"></label><label class="f"><span>Telefon</span><input class="i" type="tel" name="phone" value="${esc(x.phone || "")}"></label></div>
+  <label class="row" style="margin-top:16px"><span class="sp">Zahlung vor Ort</span><input type="checkbox" name="vorOrt" ${x.vorOrt ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--acc)"></label>`;
+  sheet({
+    title: id && !x.ph ? "Buchung bearbeiten" : "Buchung eintragen", body,
+    onOpen: r => { r.querySelector('[name="ty"]').addEventListener("change", e => { const f = e.target.value === "Flug"; r.querySelector("#bkL").hidden = !f; r.querySelector("#bkT").hidden = f; }); },
+    save: r => {
+      const t = fv(r, "t"); if (!t) { toast("Bitte einen Namen eingeben"); return false; }
+      const ty = fv(r, "ty"), off = fv(r, "tz"), dt = v => v ? v.slice(0, 16) + off : "";
+      const p = { t, ty, place: fv(r, "place"), nr: fv(r, "nr"), addr: fv(r, "addr"), price: parseAmt(fv(r, "price")) || 0, cur: fv(r, "cur"), storno: fv(r, "storno"), phone: fv(r, "phone"), vorOrt: fv(r, "vorOrt"), ph: false };
+      const m = fv(r, "ll").match(/(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)/);
+      p.lat = m ? +m[1].replace(",", ".") : null; p.lng = m ? +m[2].replace(",", ".") : null;
+      if (ty === "Flug") {
+        const L = [];
+        r.querySelectorAll("[data-leg]").forEach(el => { const i = el.dataset.leg, g = n => fv(r, n + i); const d = g("ld"), a = g("la"); if (!g("ln") && !d) return; L.push({ nr: g("ln").toUpperCase().replace(/\s/g, ""), f: g("lf").toUpperCase(), to: g("lo").toUpperCase(), dep: d ? d.slice(0, 16) + fv(r, `lt${i}_dep`) : "", arr: a ? a.slice(0, 16) + fv(r, `lt${i}_arr`) : "" }); });
+        p.legs = L; p.start = L[0] ? L[0].dep : ""; p.end = L.length ? L[L.length - 1].arr : "";
+      } else { p.start = dt(fv(r, "start")); p.end = dt(fv(r, "end")); }
+      if (id) patch(id, p);
+      else { const nid = add("book", Object.assign({ pay: "offen", shared: true }, p)); setTimeout(() => go("#buchung/" + nid), 60); }
+      toast("Gespeichert");
+    }
+  });
+}
+A.addleg = el => { const box = el.closest(".sh-b").querySelector("#legs"); const i = box.querySelectorAll("[data-leg]").length; box.insertAdjacentHTML("beforeend", legRow({}, i)); };
+export { saveUI, S, closeSheet };

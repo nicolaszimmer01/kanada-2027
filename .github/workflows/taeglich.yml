@@ -1,0 +1,47 @@
+# Kanada 2027 · täglicher Job
+# Hält die kostenlose Supabase-Datenbank wach und schickt Push-Erinnerungen an Fristen.
+# Mehrere Zeiten, weil GitHub in UTC rechnet: Der Job prüft selbst, ob es 8 Uhr Wiener Zeit
+# (während der Reise 8 Uhr Ortszeit) vorbei ist, und erinnert nur einmal pro Tag.
+name: Täglich
+on:
+  schedule:
+    - cron: "5 6 * * *"
+    - cron: "5 7 * * *"
+    - cron: "5 14 * * *"
+    - cron: "5 15 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: taeglich
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Datenbank wach halten und Erinnerungen schicken
+        working-directory: .github/push
+        env:
+          K27_PUSH_TOKEN: ${{ secrets.K27_PUSH_TOKEN }}
+        run: |
+          npm install --no-audit --no-fund --loglevel=error
+          node push.mjs
+      # GitHub schaltet Zeitpläne in öffentlichen Repositorys nach 60 Tagen ohne Änderung ab.
+      # Deshalb einmal im Monat ein kleines Lebenszeichen.
+      - name: Monatliches Lebenszeichen
+        if: github.event_name == 'schedule' && github.event.schedule == '5 6 * * *'
+        run: |
+          m=$(date -u +%Y-%m)
+          if [ "$(cat .github/lebenszeichen 2>/dev/null)" != "$m" ]; then
+            echo "$m" > .github/lebenszeichen
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/lebenszeichen
+            git commit -m "Lebenszeichen $m"
+            git push
+          fi

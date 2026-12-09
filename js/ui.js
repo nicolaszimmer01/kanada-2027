@@ -1,0 +1,179 @@
+/* Kanada 2027 · Bedienelemente: Bögen, Kontextmenü, Wischen, Hinweise, Betrachter */
+import { esc, ic, haptic } from "./core.js";
+
+/* ---------- Hinweis unten ---------- */
+let toastT = null;
+export function toast(text, opt = {}) {
+  document.querySelectorAll(".toast").forEach(t => t.remove());
+  const d = document.createElement("div");
+  d.className = "toast"; d.setAttribute("role", "status");
+  d.innerHTML = `<span>${esc(text)}</span>${opt.undo ? `<button type="button">Rückgängig</button>` : ""}`;
+  document.body.appendChild(d);
+  if (opt.undo) d.querySelector("button").onclick = () => { opt.undo(); d.remove(); };
+  requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add("in")));
+  clearTimeout(toastT);
+  toastT = setTimeout(() => { d.classList.remove("in"); setTimeout(() => d.remove(), 450); }, opt.undo ? 4200 : 2300);
+  return false;
+}
+
+/* ---------- Bogen (Sheet) mit Wisch-zum-Schließen ---------- */
+let current = null;
+export function sheetOpen() { return !!current; }
+export function closeSheet(force) {
+  const c = current; if (!c) return;
+  if (!force && c.onClose && c.onClose() === false) return;
+  current = null;
+  c.el.classList.remove("in"); c.scrim.classList.remove("in");
+  window.visualViewport && window.visualViewport.removeEventListener("resize", c.vv);
+  setTimeout(() => { c.el.remove(); c.scrim.remove(); }, 420);
+  document.dispatchEvent(new CustomEvent("k27:sheetclosed"));
+}
+/**
+ * opt: {title, body (html), save: fn(root) → false bleibt offen, saveIcon, onOpen(root), onClose, wide}
+ */
+export function sheet(opt) {
+  if (current) closeSheet(true);
+  const scrim = document.createElement("div"); scrim.className = "scrim";
+  const el = document.createElement("section"); el.className = "sheet"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
+  el.innerHTML = `<div class="grab"></div><header class="sh-h"><button class="gbtn ic" data-sh="x" aria-label="Schließen">${ic("x")}</button><h2>${esc(opt.title || "")}</h2>${opt.save ? `<button class="gbtn ic acc" data-sh="ok" aria-label="Sichern">${ic(opt.saveIcon || "check")}</button>` : `<span style="width:44px"></span>`}</header><div class="sh-b">${opt.body || ""}</div>`;
+  document.body.append(scrim, el);
+  const c = { el, scrim, onClose: opt.onClose };
+  current = c;
+  requestAnimationFrame(() => requestAnimationFrame(() => { el.classList.add("in"); scrim.classList.add("in"); }));
+  scrim.onclick = () => closeSheet();
+  el.querySelector('[data-sh="x"]').onclick = () => closeSheet();
+  const ok = el.querySelector('[data-sh="ok"]');
+  if (ok) ok.onclick = async () => { const r = await opt.save(el.querySelector(".sh-b")); if (r !== false) { haptic(); closeSheet(true); } };
+  // Tastatur: Bogen über der Tastatur halten
+  c.vv = () => { const vv = window.visualViewport; if (!vv) return; const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); el.style.bottom = kb + "px"; el.style.maxHeight = `calc(${vv.height}px - 12px)`; };
+  window.visualViewport && window.visualViewport.addEventListener("resize", c.vv);
+  // Wischen nach unten am Kopf schließt
+  dragClose(el, el.querySelector(".sh-h"), el.querySelector(".grab"));
+  if (opt.onOpen) opt.onOpen(el.querySelector(".sh-b"), el);
+  const af = el.querySelector("[autofocus]");
+  if (af && opt.focus !== false) setTimeout(() => af.focus(), 380);
+  return el;
+}
+function dragClose(el, ...handles) {
+  let y0 = null, dy = 0;
+  const start = e => { y0 = e.touches[0].clientY; dy = 0; el.style.transition = "none"; };
+  const move = e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); el.style.transform = `translateY(${dy}px)`; e.preventDefault(); };
+  const end = () => { if (y0 == null) return; y0 = null; el.style.transition = ""; el.style.transform = ""; if (dy > 110) closeSheet(); };
+  handles.forEach(h => { if (!h) return; h.addEventListener("touchstart", start, { passive: true }); h.addEventListener("touchmove", move, { passive: false }); h.addEventListener("touchend", end); });
+}
+/** Werte aus einem Bogen lesen */
+export const fv = (root, n) => { const e = root.querySelector(`[name="${n}"]`); return e ? (e.type === "checkbox" ? e.checked : e.value.trim()) : ""; };
+
+/* ---------- Auswahlliste von unten (Bestätigen) ---------- */
+export function actionSheet(title, items) {
+  return new Promise(res => {
+    const body = `${title ? `<p class="muted sm" style="text-align:center;margin:0 0 12px">${esc(title)}</p>` : ""}<div class="list">${items.map((it, i) => `<button class="cell plain" data-i="${i}" style="justify-content:center;width:100%;${it.danger ? "color:var(--red);" : ""}font-weight:600">${esc(it.label)}</button>`).join("")}</div>`;
+    const el = sheet({ title: "", body, onClose: () => { res(null); } });
+    el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { const it = items[+b.dataset.i]; closeSheet(true); res(it.value ?? true); });
+  });
+}
+export function confirmDel(what) { return actionSheet(what, [{ label: "Löschen", danger: true, value: true }]); }
+
+/* ---------- Kontextmenü (langes Drücken) ---------- */
+export function contextMenu(row, items) {
+  haptic();
+  const r = row.getBoundingClientRect();
+  const scrim = document.createElement("div"); scrim.className = "cm-scrim";
+  const lift = row.cloneNode(true); lift.classList.add("cm-lift");
+  Object.assign(lift.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px", margin: 0 });
+  const m = document.createElement("div"); m.className = "cm"; m.setAttribute("role", "menu");
+  m.innerHTML = items.map((it, i) => `<button data-i="${i}" class="${it.danger ? "d" : ""}" role="menuitem"><span>${esc(it.label)}</span>${ic(it.icon || "right")}</button>`).join("");
+  document.body.append(scrim, lift, m);
+  const mh = items.length * 50 + 4, vh = window.innerHeight;
+  let top = r.bottom + 10, origin = "top";
+  if (top + mh > vh - 100) { top = Math.max(60, r.top - mh - 10); origin = "bottom"; }
+  const left = Math.min(Math.max(12, r.left + 8), window.innerWidth - 252);
+  Object.assign(m.style, { top: top + "px", left: left + "px", transformOrigin: origin + " left" });
+  requestAnimationFrame(() => { scrim.classList.add("in"); m.classList.add("in"); lift.style.transform = "scale(1.03)"; });
+  const close = () => { scrim.classList.remove("in"); m.classList.remove("in"); lift.style.transform = ""; setTimeout(() => { scrim.remove(); m.remove(); lift.remove(); }, 260); };
+  scrim.onclick = close;
+  m.querySelectorAll("button").forEach(b => b.onclick = () => { close(); setTimeout(() => items[+b.dataset.i].act(), 120); });
+}
+
+/* ---------- Gesten: Wischen zum Abhaken, langes Drücken, Rand-Wischen zurück ---------- */
+export function gestures(opts) {
+  let st = null;
+  const TH = () => Math.min(120, window.innerWidth * 0.32);
+  document.addEventListener("touchstart", e => {
+    if (e.touches.length !== 1) { st = null; return; }
+    const t = e.touches[0];
+    const row = e.target.closest("[data-sw],[data-lp]");
+    st = { x: t.clientX, y: t.clientY, row, mode: null, lp: null, dx: 0 };
+    if (t.clientX < 22 && opts.canBack()) st.edge = true;
+    if (row && row.dataset.lp && !e.target.closest("input,textarea,select,button.ck")) {
+      st.lp = setTimeout(() => { if (!st || st.mode) return; st.mode = "lp"; st.fired = true; opts.longPress(row); }, 480);
+    }
+  }, { passive: true });
+  document.addEventListener("touchmove", e => {
+    if (!st) return;
+    const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
+    if (!st.mode) {
+      if (Math.abs(dx) < 9 && Math.abs(dy) < 9) return;
+      clearTimeout(st.lp);
+      if (st.edge && dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.3) st.mode = "back";
+      else if (st.row && st.row.dataset.sw && dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.4) { st.mode = "sw"; st.wrap = st.row.parentElement.classList.contains("swr") ? st.row.parentElement : null; }
+      else { st.mode = "scroll"; return; }
+    }
+    if (st.mode === "sw") {
+      e.preventDefault();
+      st.dx = Math.max(0, dx);
+      const d = st.dx > TH() ? TH() + (st.dx - TH()) * 0.35 : st.dx;
+      st.row.style.transition = "none"; st.row.style.transform = `translateX(${d}px)`;
+      if (st.wrap) { const bg = st.wrap.querySelector(".swbg"); if (bg) bg.style.opacity = Math.min(1, st.dx / 50); const arm = st.dx > TH(); if (arm !== st.armed) { st.armed = arm; st.wrap.classList.toggle("arm", arm); if (arm) haptic(); } }
+    } else if (st.mode === "back") {
+      e.preventDefault();
+      st.dx = Math.max(0, dx);
+      const v = opts.view(); v.style.transition = "none"; v.style.transform = `translateX(${st.dx}px)`; v.style.opacity = String(1 - st.dx / window.innerWidth * 0.4);
+    }
+  }, { passive: false });
+  document.addEventListener("touchend", e => {
+    if (!st) return;
+    clearTimeout(st.lp);
+    const s = st; st = null;
+    if (s.fired) { e.preventDefault(); return; }
+    if (s.mode === "sw") {
+      const row = s.row;
+      row.style.transition = "transform .3s cubic-bezier(.32,.72,0,1)";
+      if (s.armed) { row.style.transform = "translateX(0)"; setTimeout(() => opts.swipe(row), 120); }
+      else row.style.transform = "";
+      if (s.wrap) { s.wrap.classList.remove("arm"); const bg = s.wrap.querySelector(".swbg"); if (bg) { bg.style.transition = "opacity .3s"; bg.style.opacity = 0; } }
+      setTimeout(() => { row.style.transition = ""; row.style.transform = ""; }, 320);
+    } else if (s.mode === "back") {
+      const v = opts.view();
+      v.style.transition = "transform .3s cubic-bezier(.32,.72,0,1),opacity .3s";
+      if (s.dx > window.innerWidth * 0.3) { v.style.transform = `translateX(${window.innerWidth}px)`; setTimeout(() => { v.style.transition = ""; v.style.transform = ""; v.style.opacity = ""; opts.back(true); }, 260); }
+      else { v.style.transform = ""; v.style.opacity = ""; setTimeout(() => { v.style.transition = ""; }, 320); }
+    }
+  });
+  document.addEventListener("touchcancel", () => { if (st) clearTimeout(st.lp); st = null; });
+  document.addEventListener("contextmenu", e => { const row = e.target.closest("[data-lp]"); if (row) { e.preventDefault(); opts.longPress(row); } });
+}
+
+/* ---------- FLIP: abgehakte Zeilen gleiten ans Ende ---------- */
+export function flip(root, update) {
+  const before = new Map();
+  root.querySelectorAll("[data-k]").forEach(el => before.set(el.dataset.k, el.getBoundingClientRect().top));
+  update();
+  root.querySelectorAll("[data-k]").forEach(el => {
+    const t0 = before.get(el.dataset.k); if (t0 == null) return;
+    const d = t0 - el.getBoundingClientRect().top;
+    if (Math.abs(d) > 2 && el.animate) el.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.32,.72,0,1)" });
+  });
+}
+
+/* ---------- Betrachter für Bilder ---------- */
+export function viewImage(url, name, onShare) {
+  const v = document.createElement("div"); v.className = "viewer";
+  v.innerHTML = `<div class="vh"><button class="gbtn ic" aria-label="Schließen">${ic("x")}</button><span class="sm" style="align-self:center;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff">${esc(name || "")}</span><button class="gbtn ic" aria-label="Teilen">${ic("share")}</button></div><div class="vb"><img alt=""></div>`;
+  v.querySelector("img").src = url;
+  document.body.appendChild(v);
+  requestAnimationFrame(() => v.classList.add("in"));
+  const [x, sh] = v.querySelectorAll(".vh .gbtn");
+  x.onclick = () => { v.classList.remove("in"); setTimeout(() => v.remove(), 260); };
+  sh.onclick = () => onShare && onShare();
+}

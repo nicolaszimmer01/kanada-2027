@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F3B2D">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kanada 2027">
+<meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex, nofollow">
+<title>Kanada 2027</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<script>
+/* Farbe des gewählten Themes sofort setzen, damit beim Start nichts aufblitzt */
+(function () {
+  var bg = { wald: "#1F3B2D", moos: "#2D3A2B", erde: "#3B2F2A", beere: "#3A2433", ahorn: "#2E1F1B", lavendel: "#2C2840", ozean: "#1E3240", nacht: "#1C2128", sand: "#F8F0E1", salbei: "#FFF7EA", rose: "#FBF1F1", gletscher: "#EEF4F7" };
+  try {
+    var me = JSON.parse(localStorage.getItem("k27d.me") || '""'), t = JSON.parse(localStorage.getItem("k27d.theme") || "null");
+    if (!bg[t]) t = me === "A" ? "beere" : "wald";
+    document.documentElement.style.background = bg[t];
+    document.querySelector('meta[name="theme-color"]').content = bg[t];
+  } catch (e) { }
+})();
+</script>
+<script src="config.js"></script>
+<script src="js/vendor/supabase.js" defer></script>
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<div id="app"><div class="gate"><p>Kanada 2027 wird geladen …</p></div></div>
+<noscript><p style="padding:40px;text-align:center">Diese App braucht JavaScript.</p></noscript>
+</body>
+</html>
