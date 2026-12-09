@@ -49,16 +49,18 @@ function nextUp() {
   return `<div class="sec">Als Nächstes</div><div class="list">${open.map(x => { const [s, c] = rel(x.due); return `<a class="cell" href="#aufgabe/${esc(x.id)}" style="color:inherit"><span class="sq" style="--c:#FF9500">${ic("checklist")}</span><span class="sp">${esc(x.t)}${s ? `<br><span class="xs ${c === "r" ? "red" : c === "w" ? "warn" : "muted"}">${esc(s)}</span>` : ""}</span>${ic("right", "s chev")}</a>`; }).join("")}</div>`;
 }
 
-/* ---------- Ringe ---------- */
-function rings(vals) {
-  const R = [54, 40.5, 27], cols = ["var(--r1)", "var(--r2)", "var(--r3)"];
-  let s = `<svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true" style="transform:rotate(-90deg)">`;
-  vals.forEach((v, i) => {
-    const r = R[i], c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, v));
-    s += `<circle cx="66" cy="66" r="${r}" fill="none" stroke="${cols[i]}" stroke-opacity=".18" stroke-width="11.5"/>`;
-    s += `<circle class="rg" cx="66" cy="66" r="${r}" fill="none" stroke="${cols[i]}" stroke-width="11.5" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-off="${c * (1 - p) + (p >= 1 ? 0 : 0)}"/>`;
-  });
-  return s + "</svg>";
+/* ---------- Fortschritt (D3): drei kleine Ringe, jeder mit seiner Zahl ---------- */
+function ring1(v, col) {
+  const r = 29, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, v));
+  return `<svg width="72" height="72" viewBox="0 0 72 72" aria-hidden="true" style="transform:rotate(-90deg)"><circle cx="36" cy="36" r="${r}" fill="none" stroke="${col}" stroke-opacity=".2" stroke-width="7.5"/><circle class="rg" cx="36" cy="36" r="${r}" fill="none" stroke="${col}" stroke-width="7.5" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-off="${c * (1 - p)}"/></svg>`;
+}
+function progCard(td, tt, pd, pt, dd2, dt) {
+  const one = (href, lab, a, b, col, pct) => {
+    const v = b ? a / b : 0, n = !b ? "–" : pct ? `${Math.round(v * 100)}<small>%</small>` : `${a}<small>/${b}</small>`;
+    const sub = !b ? "noch leer" : a >= b ? "fertig" : pct ? `${b - a} fehlen` : `${b - a} offen`;
+    return `<a class="pr3" href="${href}" aria-label="${lab}: ${!b ? "noch keine Einträge" : `${a} von ${b} erledigt`}"><span class="pr3r">${ring1(v, col)}<b>${n}</b></span><span class="pr3l">${lab}</span><span class="pr3s${b && a >= b ? " ok" : ""}">${sub}</span></a>`;
+  };
+  return `<div class="card prog3">${one("#aufgaben", "Aufgaben", td, tt, "var(--r1)")}${one("#packliste", "Packliste", pd, pt, "var(--r2)", true)}${one("#dokumente", "Dokumente", dd2, dt, "var(--r3)")}</div>`;
 }
 
 /* ---------- Kacheln ---------- */
@@ -152,10 +154,7 @@ export function vStart() {
   h += newsCard();
   const js = jetlagStep();
   if (js) h += `<a class="card row" href="#abflug" style="color:inherit">${ic("moon", "l")}<span class="sp"><b>Jetlag-Plan heute</b><br><span class="sm muted">${js} Std. später schlafen gehen und aufstehen</span></span>${ic("right", "s faint")}</a>`;
-  h += `<div class="card rings">${rings([tt ? td / tt : 0, pt ? pd / pt : 0, dt ? dd2 / dt : 0])}<div class="leg">
-   <a href="#aufgaben" style="color:inherit"><div><i style="background:var(--r1)"></i><span class="sp">Aufgaben</span><b>${td}/${tt}</b></div></a>
-   <a href="#packliste" style="color:inherit"><div><i style="background:var(--r2)"></i><span class="sp">Packliste</span><b>${pt ? Math.round(pd / pt * 100) : 0} %</b></div></a>
-   <a href="#dokumente" style="color:inherit"><div><i style="background:var(--r3)"></i><span class="sp">Dokumente</span><b>${dd2}/${dt}</b></div></a></div></div>`;
+  h += progCard(td, tt, pd, pt, dd2, dt);
   if (ph !== "nach") h += nextUp();
   const hid = new Set(main().hidden || []), ord = tileOrder();
   h += `<div class="sec">Überblick <button data-a="tedit">${UI.edit ? "Fertig" : "Anpassen"}</button></div>`;

@@ -705,3 +705,15 @@ body:has(.scrim.in) .toast:not(.in){opacity:0;pointer-events:none}
 /* Chips in Karten und Listen: im Schlicht-Look sonst gleiche Farbe wie die Karte */
 .schlicht .card .chip:not(.on),.schlicht .list .chip:not(.on){background:var(--fill)}
 @media (max-width:360px){.ringc{flex-direction:column;align-items:stretch}.ring{margin:0 auto}}
+/* Fortschritt (D3): drei kleine Ringe mit Zahl statt eines Rings mit Legende */
+.prog3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:16px 6px 14px}
+.pr3{display:flex;flex-direction:column;align-items:center;gap:5px;color:inherit;text-align:center;min-width:0;-webkit-tap-highlight-color:transparent}
+.pr3:active{opacity:.6}
+.pr3r{position:relative;width:72px;height:72px}
+.pr3r svg{display:block}
+.pr3r svg circle{transition:stroke-dashoffset 1.2s var(--ease)}
+.pr3r b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.pr3r b small{font-size:12px;font-weight:600;color:var(--mut);margin-left:1px}
+.pr3l{font-size:15px;font-weight:600;margin-top:2px}
+.pr3s{font-size:12px;color:var(--mut);margin-top:-3px}
+.pr3s.ok{color:var(--ok);font-weight:600}
