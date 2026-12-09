@@ -261,7 +261,7 @@ function wireGestures() {
 const logo = `<img class="logo" src="icons/icon-192.png" alt="">`;
 const APP = "Reisen";
 function gate(html) { shellOn = false; closeSheet(true); const ae = document.activeElement; if (ae && ae !== document.body && ae.blur) ae.blur(); document.body.classList.remove("home", "kb"); app.innerHTML = `<div class="gate">${html}</div>`; window.scrollTo(0, 0); }
-/** Erscheinungsbild dieses Geräts. Vorgabe je Person, solange nichts gewählt ist: Anna Beere, sonst Wald */
+/** Erscheinungsbild dieses Geräts. Vorgabe je Person, solange nichts gewählt ist: Person A Beere, sonst Wald */
 function themeForMe() { const d = (S.person || dev.get("me", "")) === "A" ? "beere" : "wald"; applyLook(d, d); }
 H.look = () => { themeForMe(); schedule(); };
 try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => themeForMe()); } catch (e) { }
