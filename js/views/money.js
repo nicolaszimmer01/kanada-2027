@@ -3,7 +3,7 @@ import { esc, ic, fD, nf, eur, eur2, cad, cad2, money as fmt, parseAmt, todayISO
 import { get, patch, add, remove, restore, cfg, setCfg } from "../store.js";
 import { trip, ME, NAME, other, money, balance, rate, books, exps, expE, bookE, phase, main } from "../model.js";
 import { A, head, filesBlock, onUpload } from "./common.js";
-import { sheet, fv, toast, contextMenu, confirmDel, closeSheet } from "../ui.js";
+import { sheet, fv, toast, contextMenu, confirmDel, closeSheet, actionSheet } from "../ui.js";
 import { exportExcel } from "../export.js";
 import { addFile } from "../store.js";
 
@@ -15,7 +15,8 @@ export function vMoney() {
   ${mo.budget ? `<div class="track" style="margin-top:14px"><i class="p" style="width:${Math.min(100, mo.plan / mo.budget * 100)}%"></i><i class="b" style="width:${Math.min(100, mo.paid / mo.budget * 100)}%"></i></div>
   <p class="sm" style="margin-top:10px">${mo.rest >= 0 ? `Tagesbudget <b>${eur(mo.daily)}</b> <span class="muted">(${cad(mo.daily * r)}) für ${mo.days} Tage</span>` : `<span class="red">${eur(-mo.rest)} über dem Budget</span>`}</p>` : ""}</div>`;
   h += `<div class="card"><h3>Ausgleich (nur geteilte Posten)</h3><p class="bal">${Math.abs(bal) < 0.5 ? "Ihr seid ausgeglichen." : bal > 0 ? `${esc(NAME("A"))} schuldet ${esc(NAME("N"))} <b>${eur2(bal)}</b>` : `${esc(NAME("N"))} schuldet ${esc(NAME("A"))} <b>${eur2(-bal)}</b>`}</p>
-  ${Math.abs(bal) >= 0.5 ? `<p class="sm muted" style="margin-top:2px">${cad2(Math.abs(bal) * r)}</p><button class="btn t" style="margin-top:12px" data-a="settle">${ic("check")}Als ausgeglichen markieren</button>` : main().settled ? `<p class="xs muted" style="margin-top:6px">Zuletzt ausgeglichen am ${fD(main().settled.at)}</p>` : ""}</div>`;
+  ${Math.abs(bal) >= 0.5 ? `<p class="sm muted" style="margin-top:2px">${cad2(Math.abs(bal) * r)}</p><button class="btn t" style="margin-top:12px" data-a="settle">${ic("check")}Als ausgeglichen markieren</button>` : ""}
+  ${main().settled ? `<p class="xs muted" style="margin-top:8px">Zuletzt ausgeglichen am ${fD(main().settled.at)} · <button type="button" class="lnk" data-a="unsettle">Rückgängig</button></p>` : ""}</div>`;
   h += `<div class="card"><h3>Trinkgeld-Rechner</h3><div class="inl"><input class="i" id="tipA" inputmode="decimal" placeholder="Rechnung in CA$ vor Steuer" style="font-size:20px;font-weight:650" data-live="tip"></div><div class="minis" id="tipR">${tipCells(0)}</div>
   <p class="xs muted" style="margin-top:10px">In Alberta kommt nur die GST von 5 % dazu, keine Provinzsteuer. Trinkgeld rechnet man vom Betrag vor Steuer, üblich sind 15 bis 20 %.</p></div>`;
   const cats = Object.keys(mo.byCat).filter(c => mo.byCat[c].p);
@@ -89,7 +90,19 @@ A.pick = el => {
 };
 A.exp = (el, id) => expSheet(id);
 A.expdel = async (el, id) => { closeSheet(true); if (!(await confirmDel("Diese Ausgabe löschen?"))) return; remove(id); toast("Ausgabe gelöscht", { undo: () => restore(id) }); };
-A.settle = async () => { const raw = balance() + (+(main().settled || {}).amt || 0); setCfg("main", { settled: { amt: raw, at: todayISO(), by: ME() } }); haptic(); toast("Als ausgeglichen markiert"); };
+A.settle = async () => {
+  const prev = main().settled || null;
+  const raw = balance() + (+(prev || {}).amt || 0);
+  // Der vorige Ausgleich bleibt eine Stufe tief gespeichert, damit „Rückgängig“ ihn wiederherstellen kann
+  setCfg("main", { settled: { amt: raw, at: todayISO(), by: ME(), prev: prev ? { amt: prev.amt, at: prev.at, by: prev.by } : null } });
+  haptic(); toast("Als ausgeglichen markiert", { undo: () => setCfg("main", { settled: prev }) });
+};
+A.unsettle = async () => {
+  const st = main().settled; if (!st) return;
+  if (!(await actionSheet(`Ausgleich vom ${fD(st.at)} zurücknehmen? Danach zeigt die App wieder, wer wem wie viel schuldet.`, [{ label: "Zurücknehmen", danger: true, value: true }]))) return;
+  setCfg("main", { settled: st.prev || null });
+  haptic(); toast("Ausgleich zurückgenommen");
+};
 A.xlsx = () => exportExcel();
 A.budget = () => {
   sheet({

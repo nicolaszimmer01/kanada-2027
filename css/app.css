@@ -389,3 +389,5 @@ body.kb .tabs{opacity:0;pointer-events:none;transform:translateY(20px);transitio
 .gate .card.code{font-size:12.5px;padding:12px;margin:0 0 12px;line-height:1.45;word-break:normal;overflow-wrap:break-word}
 .leaflet-container .leaflet-control-attribution{background:color-mix(in srgb,var(--card) 82%,transparent);color:var(--mut);font-size:10px;border-radius:8px 0 0 0;padding:1px 6px}
 .leaflet-container .leaflet-control-attribution a{color:var(--mut)}
+
+.lnk{background:none;border:0;padding:0;font:inherit;font-weight:650;color:var(--acc);cursor:pointer}
