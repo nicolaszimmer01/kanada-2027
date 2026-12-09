@@ -2,7 +2,10 @@
 // 1. Hält die kostenlose Supabase-Datenbank wach.
 // 2. Schickt Push-Erinnerungen an Fristen der Aufgaben (7 Tage vorher, am Vortag, am Tag selbst),
 //    ab 8 Uhr Wiener Zeit, während einer Reise ab 8 Uhr Ortszeit dieser Reise. Nach 22 Uhr kommt nichts mehr.
-//    Jede Reise erinnert nur die Konten, die bei ihr dabei sind.
+//    Jede Reise erinnert nur die Konten, die bei ihr dabei sind. Ist eine Aufgabe Personen zugewiesen
+//    (Liste von Kürzeln in task.as), bekommen nur diese die Erinnerung; ohne Zuweisung alle Mitreisenden.
+// 3. Sonntagabend ab 18 Uhr (Ortszeit der Reise) ein Wochenüberblick: was nächste Woche (Mo bis So) fällig ist,
+//    ebenfalls nur an die Zugewiesenen.
 // Die Protokolle sind öffentlich sichtbar: Dieser Job gibt deshalb nur Zahlen aus, nie Inhalte oder Namen.
 import fs from "node:fs";
 
@@ -28,6 +31,25 @@ export const hourIn = (tz, d = new Date()) => +new Intl.DateTimeFormat("en-GB", 
 const dd = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 const label = n => (n === 0 ? "Heute" : n === 1 ? "Morgen" : "In 7 Tagen");
 const okTz = tz => { if (typeof tz !== "string" || !tz) return false; try { new Intl.DateTimeFormat("en", { timeZone: tz }); return true; } catch (e) { return false; } };
+
+/** Kürzel, denen eine Aufgabe zugewiesen ist (leer = alle Mitreisenden) */
+export const assignees = x => (Array.isArray(x.as) ? x.as : typeof x.as === "string" ? x.as.split(",") : [])
+  .map(v => String(v || "").trim()).filter(Boolean);
+/** Aufgaben, die eine Person betreffen: ihr zugewiesen oder niemandem zugewiesen */
+export const forPerson = (tasks, person) => tasks.filter(x => { const a = assignees(x); return !a.length || (!!person && a.includes(person)); });
+const wday = day => new Date(day + "T12:00:00Z").getUTCDay(); // 0 = Sonntag
+const shortDay = day => ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][wday(day)] + " " + day.slice(8, 10) + "." + day.slice(5, 7) + ".";
+
+/** Wochenüberblick am Sonntag: offene Aufgaben mit Frist Montag bis Sonntag der nächsten Woche */
+export function weekly(tasks, today) {
+  const next = tasks.filter(x => !x.done && /^\d{4}-\d{2}-\d{2}$/.test(x.due || ""))
+    .map(x => ({ x, n: dd(today, x.due) })).filter(o => o.n >= 1 && o.n <= 7)
+    .sort((a, b) => a.n - b.n || String(a.x.t).localeCompare(String(b.x.t)));
+  if (!next.length) return null;
+  const body = next.slice(0, 6).map(o => `${shortDay(o.x.due)} ${String(o.x.t || "Aufgabe")}`).join(" · ")
+    + (next.length > 6 ? ` · und ${next.length - 6} weitere` : "");
+  return { title: next.length === 1 ? "Nächste Woche: 1 Frist" : `Nächste Woche: ${next.length} Fristen`, body, url: "#aufgaben", tag: "k27-woche" };
+}
 
 /** Offene Aufgaben, die heute oder früher fällig sind (für die Zahl am App-Symbol) */
 export const overdue = (tasks, today) => tasks.filter(x => !x.done && /^\d{4}-\d{2}-\d{2}$/.test(x.due || "") && dd(today, x.due) <= 0).length;
@@ -59,40 +81,74 @@ export function tripClock(cfg, id, now = new Date()) {
 
 /**
  * Plant die Mitteilungen dieses Laufs. Reine Funktion (ohne Netz), damit sie sich testen lässt.
- * Gibt zurück: { sends: [{sub, msg}], done: [{key, day}], info: {...Zahlen} }
+ * Gibt zurück: { sends: [{sub, msg, key, day}], done: [{key, day}], info: {...Zahlen} }
+ * Schlüssel im Protokoll: 't:<Reise>' tägliche Fristen, 'w:<Reise>' Wochenüberblick, '*' Datenbank Version 1.
  */
 export function plan(job, now = new Date(), force = false) {
   const subs = job.subs || [];
-  const trips = (job.trips && job.trips.length) ? job.trips
+  const v2 = !!(job.trips && job.trips.length);
+  const trips = v2 ? job.trips
     : [{ id: FIRST, trip: job.trip || {}, tasks: job.tasks || [], members: null, sent: [] }]; // Datenbank noch Version 1
-  const info = { trips: trips.length, night: 0, already: 0, nosubs: 0, quiet: 0, due: 0 };
+  const info = { trips: trips.length, night: 0, already: 0, nosubs: 0, quiet: 0, due: 0, week: 0 };
   const sends = [], done = [];
-  // Zahl am App-Symbol: alle überfälligen Aufgaben aller Reisen des Kontos
-  const badgeOf = new Map();
   const ctx = trips.map(t => {
     const cfg = t.trip || {}, clk = tripClock(cfg, t.id, now);
-    const uids = t.members ? new Set(t.members.map(m => m.user_id)) : null;
-    const n = overdue(t.tasks || [], clk.today);
-    if (uids) for (const u of uids) badgeOf.set(u, (badgeOf.get(u) || 0) + n);
-    return { t, cfg, clk, uids };
+    // Kürzel je Konto in dieser Reise
+    const who = t.members ? new Map(t.members.map(m => [m.user_id, m.person || ""])) : null;
+    return { t, cfg, clk, who };
   });
-  for (const { t, cfg, clk, uids } of ctx) {
-    const sent = new Set([...(t.sent || []), ...(t.id === FIRST ? job.sent || [] : [])]);
+  // Wer bekommt was? Alte Anmeldungen ohne Konto gehören zur ersten Reise und behalten ihr Kürzel.
+  const mineOf = ({ t, who }) => subs.filter(s => who ? (s.user_id ? who.has(s.user_id) : t.id === FIRST) : true)
+    .map(s => ({ s, person: who && s.user_id ? who.get(s.user_id) : (s.person || "") }));
+  // Zahl am App-Symbol: überfällige Aufgaben aller Reisen des Kontos, nur die, die das Konto betreffen
+  const badgeOf = new Map();
+  for (const c of ctx) {
+    if (!c.who) continue;
+    for (const [u, p] of c.who) badgeOf.set(u, (badgeOf.get(u) || 0) + overdue(forPerson(c.t.tasks || [], p), c.clk.today));
+  }
+  const many = trips.length > 1;
+  const dress = (msg, c, s, tag) => {
+    const m = Object.assign({}, msg, { trip: c.t.id, tag: tag + "-" + c.t.id });
+    const title = String(c.cfg.title || "").slice(0, 40);
+    if (many && title) m.title = title + " · " + msg.title;
+    if (s.user_id && badgeOf.has(s.user_id)) m.badge = badgeOf.get(s.user_id);
+    return m;
+  };
+  for (const c of ctx) {
+    const { t, clk } = c;
     if ((clk.h < 8 || clk.h >= 22) && !force) { info.night++; continue; } // Nachtruhe
-    if (sent.has(clk.today) && !force) { info.already++; continue; }
-    // Wer ist bei dieser Reise dabei? Alte Anmeldungen ohne Konto gehören zur ersten Reise.
-    const mine = subs.filter(s => uids ? (s.user_id ? uids.has(s.user_id) : t.id === FIRST) : true);
-    if (!mine.length) { info.nosubs++; continue; }
-    const key = job.trips && job.trips.length ? "t:" + t.id : "*";
-    const msg = reminder(t.tasks || [], clk.today);
-    if (!msg) { info.quiet++; done.push({ key, day: clk.today }); continue; }
-    info.due++;
-    const many = trips.length > 1, title = String(cfg.title || "").slice(0, 40);
-    for (const s of mine) {
-      const m = Object.assign({}, msg, { trip: t.id, tag: "k27-frist-" + t.id });
-      if (many && title) m.title = title + " · " + msg.title;
-      if (s.user_id && badgeOf.has(s.user_id)) m.badge = badgeOf.get(s.user_id);
-      sends.push({ sub: s, msg: m, key, day: clk.today });
+    const mine = mineOf(c);
+    const tasks = t.tasks || [];
+    // 1. Tägliche Fristen
+    const sent = new Set([...(t.sent || []), ...(t.id === FIRST ? job.sent || [] : [])]);
+    const key = v2 ? "t:" + t.id : "*";
+    if (sent.has(clk.today) && !force) info.already++;
+    else if (!mine.length) info.nosubs++;
+    else {
+      let any = false;
+      for (const { s, person } of mine) {
+        const msg = reminder(forPerson(tasks, person), clk.today);
+        if (!msg) continue;
+        any = true;
+        const m = dress(msg, c, s, "k27-frist");
+        sends.push({ sub: s, msg: m, key, day: clk.today });
+      }
+      if (any) info.due++;
+      else { info.quiet++; done.push({ key, day: clk.today }); }
+    }
+    // 2. Wochenüberblick: Sonntag ab 18 Uhr Ortszeit, einmal pro Sonntag (erst wenn die Datenbank 'wsent' liefert)
+    if (v2 && Array.isArray(t.wsent) && wday(clk.today) === 0 && (clk.h >= 18 || force) && mine.length) {
+      const wkey = "w:" + t.id;
+      if ((t.wsent || []).includes(clk.today) && !force) continue;
+      let any = false;
+      for (const { s, person } of mine) {
+        const msg = weekly(forPerson(tasks, person), clk.today);
+        if (!msg) continue;
+        any = true;
+        sends.push({ sub: s, msg: dress(msg, c, s, "k27-woche"), key: wkey, day: clk.today });
+      }
+      if (any) info.week++;
+      else done.push({ key: wkey, day: clk.today });
     }
   }
   return { sends, done, info };
@@ -104,7 +160,7 @@ async function main() {
   if (!TOKEN) { console.log("Datenbank wach gehalten. Ohne Push-Schlüssel keine Erinnerungen."); return; }
   const job = await rpc("k27_push_job", { p_token: TOKEN });
   const { sends, done, info } = plan(job, new Date(), FORCE);
-  console.log(`Datenbank wach gehalten. Reisen: ${info.trips}, Nachtruhe: ${info.night}, schon erinnert: ${info.already}, ohne iPhone: ${info.nosubs}, ohne Fristen: ${info.quiet}, mit Fristen: ${info.due}.`);
+  console.log(`Datenbank wach gehalten. Reisen: ${info.trips}, Nachtruhe: ${info.night}, schon erinnert: ${info.already}, ohne iPhone: ${info.nosubs}, ohne Fristen: ${info.quiet}, mit Fristen: ${info.due}, Wochenüberblick: ${info.week}.`);
   let sent = 0, failed = 0; const gone = new Set(), okKeys = new Map();
   if (sends.length) {
     const { default: webpush } = await import("web-push");

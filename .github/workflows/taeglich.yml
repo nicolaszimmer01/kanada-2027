@@ -1,5 +1,6 @@
 # Reisen · täglicher Job
-# Hält die kostenlose Supabase-Datenbank wach und schickt Push-Erinnerungen an Fristen.
+# Hält die kostenlose Supabase-Datenbank wach, schickt Push-Erinnerungen an Fristen (nur an Zugewiesene)
+# und sonntags ab 18 Uhr einen Wochenüberblick über die Fristen der nächsten Woche.
 # Läuft stündlich, weil jede Reise ihre eigene Ortszeit hat: Der Job prüft pro Reise selbst,
 # ob es zwischen 8 und 22 Uhr Wiener Zeit (während der Reise Ortszeit) ist, und erinnert nur einmal pro Tag.
 name: Täglich

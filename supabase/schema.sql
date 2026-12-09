@@ -374,7 +374,8 @@ begin
         'trip', coalesce((select i.data from public.items i where i.scope = 't:' || t.id and i.id = 'cfg_trip' and not i.deleted), '{}'::jsonb),
         'tasks', coalesce((select jsonb_agg(jsonb_build_object('id', i.id) || i.data) from public.items i where i.scope = 't:' || t.id and i.kind = 'task' and not i.deleted), '[]'::jsonb),
         'members', coalesce((select jsonb_agg(jsonb_build_object('user_id', tm.user_id, 'person', tm.person)) from public.trip_members tm where tm.trip_id = t.id), '[]'::jsonb),
-        'sent', coalesce((select jsonb_agg(to_char(l.day, 'YYYY-MM-DD')) from public.push_log l where l.day >= current_date - 5 and l.person = 't:' || t.id), '[]'::jsonb)))
+        'sent', coalesce((select jsonb_agg(to_char(l.day, 'YYYY-MM-DD')) from public.push_log l where l.day >= current_date - 5 and l.person = 't:' || t.id), '[]'::jsonb),
+        'wsent', coalesce((select jsonb_agg(to_char(l.day, 'YYYY-MM-DD')) from public.push_log l where l.day >= current_date - 5 and l.person = 'w:' || t.id), '[]'::jsonb)))
       from public.trips t where not t.deleted), '[]'::jsonb)
   );
 end $$;
