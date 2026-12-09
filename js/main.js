@@ -1,9 +1,9 @@
-/* Kanada 2027 · Start der App: Anmeldung, Navigation, Ereignisse, Aktualisierung */
-import { ic, esc, dev, applyTheme, THEMES, todayISO, haptic, parseAmt } from "./core.js";
-import { S, loadLocal, seedIfEmpty, onChange, initCloud, login, logout, checkAccess, syncNow, startSync, setPerson, patch, get, cacheAllFiles, errText, useNamespace } from "./store.js";
-import { NAME, ME } from "./model.js";
+/* Reisen · Start der App: Anmeldung, Übersicht der Reisen, Navigation, Ereignisse, Aktualisierung */
+import { ic, esc, dev, applyTheme, THEMES, todayISO, haptic, parseAmt, setFx } from "./core.js";
+import { S, loadLocal, seedIfEmpty, onChange, initCloud, login, logout, checkAccess, syncNow, startSync, patch, get, cacheAllFiles, errText, useNamespace, setScope, tripScope, tripOf, cfgIn, claim, saveMeta, FIRST } from "./store.js";
+import { NAME, ME, trip } from "./model.js";
 import { toast, sheet, closeSheet, sheetOpen, gestures, contextMenu } from "./ui.js";
-import { initNav, go, goTab, back, canBack, cur, NAV } from "./nav.js";
+import { initNav, resetNav, go, goTab, back, canBack, cur, NAV } from "./nav.js";
 import { refreshRate, refreshWeather } from "./live.js";
 import { A, UI, saveUI, toggleClosed, hydrateThumbs, onUpload } from "./views/common.js";
 import { vStart, tickFlap, tickClocks } from "./views/start.js";
@@ -11,7 +11,8 @@ import { vTasks, vTask, newTask, taskMenu } from "./views/tasks.js";
 import { vMoney, expSheet, expMenu, liveTip } from "./views/money.js";
 import { vPack, vShop, packSheet, packMenu, shopMenu, shopAdd } from "./views/pack.js";
 import { vTrip, vBook, bookSheet, placeMenu } from "./views/trip.js";
-import { vMore, vAbl, vInfo, vDocs, vNotf, vMemo, vRate, vSet, vSearch, sosMenu, memoMenu, memoAdd, liveConv } from "./views/more.js";
+import { vMore, vAbl, vInfo, vDocs, vNotf, vMemo, vRate, vSearch, sosMenu, memoMenu, memoAdd, liveConv } from "./views/more.js";
+import { vTrips, vProfile, vTripSet, H } from "./views/home.js";
 import { pushCheck, pushRefresh } from "./push.js";
 
 const $ = s => document.querySelector(s);
@@ -24,8 +25,12 @@ const ROUTES = {
   aufgabe: { v: vTask, p: "#aufgaben" }, reise: { v: vTrip, p: "#mehr" }, buchung: { v: vBook, p: "#reise" },
   abflug: { v: vAbl, p: "#mehr" }, infos: { v: vInfo, p: "#mehr" }, dokumente: { v: vDocs, p: "#mehr" },
   notfall: { v: vNotf, p: "#mehr" }, einkauf: { v: vShop, p: "#mehr" }, merk: { v: vMemo, p: "#mehr" },
-  kurs: { v: vRate, p: "#mehr" }, einstellungen: { v: vSet, p: "#mehr" }, suche: { v: vSearch, p: "#mehr" }
+  kurs: { v: vRate, p: "#mehr" }, einstellungen: { v: vTripSet, p: "#mehr" }, suche: { v: vSearch, p: "#mehr" }
 };
+/* Außerhalb der Reisen: Übersicht und Profil (ohne Tab-Leiste) */
+const HOME = { reisen: vTrips, profil: vProfile };
+let MODE = "home", HV = "reisen";
+const homeKey = h => { const k = String(h || "").replace(/^#/, "").split("/")[0]; return HOME[k] ? k : ""; };
 const parse = h => { const [k, ...r] = String(h || "").replace(/^#/, "").split("/"); return [ROUTES[k] ? k : "start", decodeURIComponent(r.join("/"))]; };
 const parentOf = h => { const k = String(h || "").replace(/^#/, "").split("/")[0]; return ROUTES[k] ? ROUTES[k].p || "" : ""; };
 const TABDEF = [["#start", "house", "Start"], ["#aufgaben", "checklist", "Aufgaben"], ["#geld", "wallet", "Geld"], ["#packliste", "suitcase", "Packen"], ["#mehr", "more", "Mehr"]];
@@ -46,8 +51,13 @@ function offbar() { return S.mode === "cloud" && !navigator.onLine ? `<div class
 function navRight(k) {
   let h = "";
   if (S.mode === "cloud" && (S.status === "error" || S.status === "offline")) h += `<button class="gbtn ic" data-a="syncinfo" aria-label="Abgleich">${ic("cloudoff", "s")}</button>`;
-  if (k === "start") { const me = ME(); h += `<a class="gbtn ic" href="#einstellungen" aria-label="Einstellungen" style="font-weight:750">${me ? esc((NAME(me) || me).slice(0, 1)) : ic("gear", "s")}</a>`; }
+  if (MODE === "home" && k === "reisen") h += `<a class="gbtn ic" href="#profil" aria-label="Profil" style="font-weight:750">${S.name ? esc(S.name.slice(0, 1).toUpperCase()) : ic("person", "s")}</a>`;
   return h;
+}
+function navLeft() {
+  if (MODE === "home") return HV === "profil" ? `<button class="gbtn ic" data-a="gohome" aria-label="Zurück">${ic("left")}</button>` : "";
+  if (canBack()) return `<button class="gbtn ic" id="backBtn" aria-label="Zurück">${ic("left")}</button>`;
+  return `<button class="gbtn" data-a="gohome" aria-label="Alle Reisen">${ic("left", "s")}Reisen</button>`;
 }
 function setTab() {
   const bar = $("#tabbar"); if (!bar) return;
@@ -57,6 +67,9 @@ function setTab() {
 }
 function render(dir) {
   if (!shellOn) return;
+  document.body.classList.toggle("home", MODE === "home");
+  if (MODE === "home") return renderHome(dir);
+  setFx(trip().cur);
   const h = cur(), [k, id] = parse(h), R = ROUTES[k], el = $("#view");
   const ae = document.activeElement;
   if (!dir && h === lastKey && ae && el.contains(ae) && ae.matches("input:not([type=checkbox]):not([type=file]),textarea,select")) { deferred = true; return; }
@@ -70,7 +83,7 @@ function render(dir) {
   if (ob) html = /<\/h1>/.test(html) ? html.replace(/<\/h1>/, "</h1>" + ob) : ob + html;
   el.innerHTML = html;
   $("#navT").textContent = v.title || "";
-  $("#navL").innerHTML = canBack() ? `<button class="gbtn ic" id="backBtn" aria-label="Zurück">${ic("left")}</button>` : "";
+  $("#navL").innerHTML = navLeft();
   $("#navR").innerHTML = navRight(k);
   $("#nav").classList.toggle("always", !el.querySelector(".lt"));
   $("#fab").classList.toggle("hide", !v.fab);
@@ -84,7 +97,32 @@ function render(dir) {
   onScroll();
   if (v.after) { try { v.after(el); } catch (e) { console.error(e); } }
   hydrateThumbs(el);
-  document.title = (k === "start" ? "" : (v.title || "") + " · ") + "Kanada 2027";
+  document.title = (k === "start" ? "" : (v.title || "") + " · ") + (trip().title || "Reisen");
+}
+let homeLast = "";
+function renderHome(dir) {
+  const el = $("#view"), ae = document.activeElement;
+  if (!dir && homeLast === HV && ae && el.contains(ae) && ae.matches("input:not([type=checkbox]):not([type=file]),textarea,select")) { deferred = true; return; }
+  deferred = false; sig = dataSig();
+  let v;
+  try { v = HOME[HV](); } catch (e) { console.error(e); v = { title: "Hoppla", html: `<div class="empty">${ic("info")}Diese Seite konnte nicht angezeigt werden.<br><span class="xs">${esc(e.message)}</span></div>` }; }
+  curView = v;
+  const same = homeLast === HV && lastKey === "home", y = window.scrollY;
+  el.innerHTML = (offbar() ? offbar() : "") + (v.html || "");
+  $("#navT").textContent = v.title || "";
+  $("#navL").innerHTML = navLeft();
+  $("#navR").innerHTML = navRight(HV);
+  $("#nav").classList.toggle("always", !el.querySelector(".lt"));
+  $("#fab").classList.toggle("hide", !v.fab);
+  if (!same) {
+    homeLast = HV; lastKey = "home";
+    el.classList.remove("anim-push", "anim-pop", "anim-fade");
+    if (dir) { void el.offsetWidth; el.classList.add("anim-" + dir); }
+    window.scrollTo(0, 0);
+  } else window.scrollTo(0, y);
+  onScroll();
+  if (v.after) { try { v.after(el); } catch (e) { console.error(e); } }
+  document.title = HV === "profil" ? "Profil · Reisen" : "Reisen";
 }
 function onScroll() { const n = $("#nav"); if (n) n.classList.toggle("s", window.scrollY > 38); }
 let sT = false;
@@ -105,16 +143,11 @@ function newMenu() {
 function fabTap() { const f = curView && curView.fab; haptic(); if (typeof f === "function") f(); else if (f === "menu") newMenu(); }
 
 /* ---------- Ereignisse ---------- */
-function setMe(p) {
-  if (!p) return;
-  dev.set("me", p);
-  if (S.mode === "cloud") setPerson(p);
-  themeForMe(); haptic(); schedule();
-}
+A.gohome = () => { haptic(); openHome("reisen", "pop"); };
 A.syncinfo = () => toast(S.status === "offline" ? "Offline. Änderungen werden abgeglichen, sobald wieder Netz da ist." : "Abgleich gestört: " + (S.err || "unbekannt"));
 async function runAction(el, e) {
   const n = el.dataset.a;
-  if (n === "seg") { const k = el.dataset.k, v = el.dataset.v; if (k === "me") return setMe(v); UI[k] = v; saveUI(); haptic(); return schedule(); }
+  if (n === "seg") { const k = el.dataset.k, v = el.dataset.v; UI[k] = v; saveUI(); haptic(); return schedule(); }
   if (n === "gtog") { toggleClosed(el.dataset.g); return schedule(); }
   const f = A[n]; if (!f) return;
   try { await f(el, el.dataset.id, e); } catch (err) { console.error(err); toast("Das hat nicht geklappt"); }
@@ -130,10 +163,16 @@ document.addEventListener("click", e => {
   const a = t.closest("[data-a]");
   if (a && !a.disabled) { if (a.tagName !== "INPUT") e.preventDefault(); return runAction(a, e); }
   const g = t.closest("[data-go]");
-  if (g) { e.preventDefault(); return go(g.dataset.go); }
+  if (g) { e.preventDefault(); return nav(g.dataset.go); }
   const l = t.closest('a[href^="#"]');
-  if (l && !l.closest(".leaflet-container")) { e.preventDefault(); if (sheetOpen()) closeSheet(true); return go(l.getAttribute("href")); }
+  if (l && !l.closest(".leaflet-container")) { e.preventDefault(); if (sheetOpen()) closeSheet(true); return nav(l.getAttribute("href")); }
 });
+/** Link folgen: Übersicht und Profil außerhalb, alles andere in der geöffneten Reise */
+function nav(h) {
+  const hk = homeKey(h);
+  if (hk) return openHome(hk, hk === "profil" ? "push" : "pop");
+  if (MODE === "trip") return go(h);
+}
 /* Felder direkt in der Ansicht (data-f): beim Tippen verzögert, beim Verlassen sofort sichern */
 const fieldT = new Map();
 function saveField(el) {
@@ -184,9 +223,9 @@ let gestOn = false;
 function wireGestures() {
   if (gestOn) return; gestOn = true;
   gestures({
-    canBack: () => shellOn && canBack() && !sheetOpen(),
+    canBack: () => shellOn && !sheetOpen() && (MODE === "home" ? HV === "profil" : true),
     view: () => $("#view"),
-    back: () => back(true),
+    back: () => { if (MODE === "home") return openHome("reisen", ""); if (canBack()) back(true); else openHome("reisen", ""); },
     swipe: row => { const f = A[row.dataset.sw]; if (f) { f(row, row.dataset.id); schedule(); } },
     longPress: row => { const f = LP[row.dataset.lp]; if (f) f(row); }
   });
@@ -194,14 +233,15 @@ function wireGestures() {
 
 /* ---------- Anmeldung und Personenwahl ---------- */
 const logo = `<img class="logo" src="icons/icon-192.png" alt="">`;
-function gate(html) { shellOn = false; closeSheet(true); app.innerHTML = `<div class="gate">${html}</div>`; window.scrollTo(0, 0); }
-function themeForMe() { const me = ME(); let t = dev.get("theme", null); if (!THEMES[t]) t = me === "A" ? "beere" : "wald"; applyTheme(t); }
-function showBusy(t) { gate(`${logo}<h1>Kanada 2027</h1><p>${esc(t)}</p>`); }
+const APP = "Reisen";
+function gate(html) { shellOn = false; closeSheet(true); document.body.classList.remove("home"); app.innerHTML = `<div class="gate">${html}</div>`; window.scrollTo(0, 0); }
+function themeForMe() { let t = dev.get("theme", null); if (!THEMES[t]) t = (S.person || dev.get("me", "")) === "A" ? "beere" : "wald"; applyTheme(t); }
+function showBusy(t) { gate(`${logo}<h1>${APP}</h1><p>${esc(t)}</p>`); }
 function showNotConfigured() {
-  gate(`${logo}<h1>Kanada 2027</h1><p>Die App ist bereit. Die Datenbank wird gerade verbunden, danach meldet ihr euch hier an.</p>`);
+  gate(`${logo}<h1>${APP}</h1><p>Die App ist bereit. Die Datenbank wird gerade verbunden, danach meldet ihr euch hier an.</p>`);
 }
 function showLogin(msg) {
-  gate(`${logo}<h1>Kanada 2027</h1><p>Mit deinem Konto anmelden.</p>
+  gate(`${logo}<h1>${APP}</h1><p>Mit deinem Konto anmelden.</p>
   <form id="login" class="card" style="padding:18px" autocomplete="on"><label class="f" style="margin-top:0"><span>E-Mail</span><input class="i" type="email" name="em" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" required></label>
   <label class="f"><span>Passwort</span><input class="i" type="password" name="pw" autocomplete="current-password" required></label>
   <button class="btn" type="submit" style="margin-top:18px">Anmelden</button><p class="sm" id="lerr" style="margin:12px 0 0;color:var(--red)">${esc(msg || "")}</p></form>`);
@@ -213,13 +253,22 @@ function showLogin(msg) {
     catch (err) { b.disabled = false; b.textContent = "Anmelden"; $("#lerr").textContent = errText(err); }
   });
 }
-function whoGate(cont) {
-  const col = p => THEMES[p === "A" ? "beere" : "wald"][1][4], init = p => esc((NAME(p) || p).slice(0, 1));
-  gate(`<h1>Wer bist du?</h1><p>${S.mode === "cloud" ? "Einmal wählen, dein Konto merkt es sich." : "Einmal wählen, dieses iPhone merkt es sich."}</p>
-  <div class="who">${["N", "A"].map(p => `<button type="button" data-who="${p}"><span class="av" style="background:${col(p)}">${init(p)}</span>${esc(NAME(p))}</button>`).join("")}</div>`);
-  app.querySelectorAll("[data-who]").forEach(b => b.onclick = () => {
-    const p = b.dataset.who; haptic(); dev.set("me", p); UI.pv = p; UI.sv = p; UI.mv = p; saveUI();
-    if (S.mode === "cloud") setPerson(p);
+/** „Wer bist du?“ einmal pro Reise: nur Personen, die noch keinem Konto gehören */
+function whoGate(id, cont) {
+  const t = S.trips.find(x => x.id === id), c = cfgIn(tripScope(id), "trip"), persons = c.persons || {};
+  const taken = new Set(((t && t.people) || []).filter(p => p.uid && p.uid !== S.uid && p.person).map(p => p.person));
+  const free = Object.keys(persons).filter(k => !taken.has(k));
+  const col = p => THEMES[p === "A" ? "beere" : "wald"][1][4];
+  const backB = `<button class="btn t" type="button" id="gHome" style="margin-top:10px">${ic("left")}Zu allen Reisen</button>`;
+  if (!Object.keys(persons).length) gate(`${logo}<h1>${esc(c.title || "Reise")}</h1><p>Die Reise wird noch geladen. Bitte kurz warten und erneut öffnen.</p>${backB}`);
+  else if (!free.length) gate(`<h1>Wer bist du?</h1><p>In „${esc(c.title || "")}“ gehören alle Personen schon zu einem anderen Konto. Wer die Reisen verwaltet, kann das in Supabase korrigieren.</p>${backB}`);
+  else gate(`<h1>Wer bist du?</h1><p>${S.mode === "cloud" ? `Einmal wählen für „${esc(c.title || "")}“, dein Konto merkt es sich.` : "Einmal wählen, dieses iPhone merkt es sich."}</p>
+  <div class="who">${free.map(p => `<button type="button" data-who="${esc(p)}"><span class="av" style="background:${col(p)}">${esc(String(persons[p] || p).slice(0, 1))}</span>${esc(persons[p] || p)}</button>`).join("")}</div>${backB}`);
+  $("#gHome").onclick = () => openHome("reisen", "");
+  app.querySelectorAll("[data-who]").forEach(b => b.onclick = async () => {
+    const p = b.dataset.who; haptic();
+    try { await claim(id, p); } catch (e) { return toast("Geht gerade nicht: " + errText(e)); }
+    if (!dev.get("me", "")) dev.set("me", p);
     themeForMe(); cont();
   });
 }
@@ -228,28 +277,71 @@ function showAccess(a) {
   const out = `<button class="btn t" type="button" id="gOut" style="margin-top:10px">${ic("logout")}Abmelden</button>`;
   const retry = `<button class="btn" type="button" id="gRetry">${ic("refresh")}Erneut prüfen</button>`;
   if (a === "setup") gate(`${logo}<h1>Datenbank einrichten</h1><p>Die Anmeldung hat geklappt, die Datenbank ist aber noch leer. In Supabase im SQL Editor die Datei kanada-2027-setup.sql ausführen, wie in der Anleitung in Teil 2, Schritt 5 beschrieben.</p>${retry}${out}`);
-  else if (a === "member") gate(`${logo}<h1>Noch nicht freigeschaltet</h1><p>Dieses Konto wurde nach dem SQL-Skript angelegt. In Supabase im SQL Editor diese Zeile ausführen, dann erneut prüfen:</p><div class="card code" style="user-select:text;-webkit-user-select:text">${FIX}</div><button class="btn t" type="button" id="gCopy">${ic("copy")}Zeile kopieren</button>${retry}${out}`);
+  else if (a === "upgrade") gate(`${logo}<h1>Datenbank-Update nötig</h1><p>Die App ist schon die neue Version „Reisen“, die Datenbank noch nicht. In Supabase im SQL Editor einmal das Update kanada-2027-update-v2.sql ausführen, dann erneut prüfen. Eure Daten bleiben dabei erhalten.</p>${retry}${out}`);
+  else if (a === "member") gate(`${logo}<h1>Noch nicht freigeschaltet</h1><p>Dieses Konto ist neu. In Supabase im SQL Editor diese Zeile ausführen, dann erneut prüfen:</p><div class="card code" style="user-select:text;-webkit-user-select:text">${FIX}</div><button class="btn t" type="button" id="gCopy">${ic("copy")}Zeile kopieren</button>${retry}${out}`);
   else gate(`${logo}<h1>Keine Verbindung</h1><p>${esc(S.err || "Die Datenbank ist gerade nicht erreichbar.")}</p>${retry}${out}`);
   const c = $("#gCopy"); if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(FIX); toast("Kopiert"); } catch (e) { toast("Bitte die Zeile markieren und kopieren"); } };
   $("#gRetry").onclick = () => enterCloud();
   $("#gOut").onclick = async () => { await logout(true); location.reload(); };
 }
 
+/* ---------- Übersicht und Reisen öffnen ---------- */
+function ensureShell() {
+  if (shellOn) return;
+  shell();
+  if (!navReady) { initNav(parentOf, render, hashHook); navReady = true; wireGestures(); }
+}
+function hashHook(h) { const hk = homeKey(h); if (hk) { if (MODE !== "home" || HV !== hk) openHome(hk, ""); return true; } return MODE === "home"; }
+/** Übersicht aller Reisen (oder Profil) zeigen */
+function openHome(v = "reisen", dir = "fade") {
+  ensureShell();
+  MODE = "home"; HV = HOME[v] ? v : "reisen";
+  setScope("");
+  try { sessionStorage.removeItem("k27.trip"); } catch (e) { }
+  try { history.replaceState(null, "", "#" + HV); } catch (e) { }
+  render(dir);
+}
+/** Eine Reise öffnen, optional direkt auf einer Seite (z. B. #aufgabe/ID aus einer Mitteilung) */
+function openTrip(id, route, dir = "push") {
+  const t = S.trips.find(x => x.id === id && !x.deleted);
+  if (!t) { openHome("reisen", ""); return toast("Diese Reise gibt es auf diesem Konto nicht mehr"); }
+  setScope(tripScope(id));
+  if (!t.person) return whoGate(id, () => openTrip(id, route, ""));
+  ensureShell();
+  MODE = "trip"; lastKey = "";
+  UI.pv = UI.sv = UI.mv = undefined;
+  resetNav(route && !homeKey(route) ? route : "#start");
+  try { sessionStorage.setItem("k27.trip", id); } catch (e) { }
+  setFx(trip().cur);
+  render(dir);
+  refreshRate(); refreshWeather();
+}
+H.open = id => openTrip(id);
+H.home = () => openHome("reisen", "pop");
+
 /* ---------- Start ---------- */
 let syncOn = false, liveOn = false;
 function startApp() {
   themeForMe();
-  shell();
-  if (!navReady) { initNav(parentOf, render); navReady = true; wireGestures(); }
-  render("");
+  ensureShell();
   if (!liveOn) {
     liveOn = true;
-    refreshRate(); refreshWeather();
-    setInterval(() => { if (document.visibilityState === "visible") tickFlap(); }, 4000);
+    setInterval(() => { if (document.visibilityState === "visible" && MODE === "trip") tickFlap(); }, 4000);
     let day = todayISO();
-    setInterval(() => { if (document.visibilityState !== "visible") return; tickClocks(); if (todayISO() !== day) { day = todayISO(); schedule(); } }, 20000);
+    setInterval(() => { if (document.visibilityState !== "visible") return; if (MODE === "trip") tickClocks(); if (todayISO() !== day) { day = todayISO(); schedule(); } }, 20000);
   }
-  pushCheck().then(() => { if (parse(cur())[0] === "einstellungen") schedule(); });
+  // Start immer mit der Übersicht (Antwort 4). Ausnahmen: Tipp auf eine Mitteilung, Neuladen nach einem Update.
+  const dl = deepLink();
+  if (dl && S.trips.some(t => t.id === dl.trip && !t.deleted)) openTrip(dl.trip, dl.route, "");
+  else openHome("reisen", "");
+  pushCheck().then(() => { if (MODE === "home" && HV === "profil") schedule(); });
+}
+function deepLink() {
+  const q = new URLSearchParams(location.search), t = q.get("t");
+  if (t) { try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) { } return { trip: t, route: location.hash }; }
+  let r = null;
+  try { const x = JSON.parse(sessionStorage.getItem("k27.reload") || "null"); sessionStorage.removeItem("k27.reload"); if (x && x.trip) r = x; } catch (e) { }
+  return r;
 }
 function beginSync() {
   if (syncOn) return; syncOn = true;
@@ -257,32 +349,36 @@ function beginSync() {
   pushRefresh();
   autoCache();
 }
-function applyPerson() {
-  if (S.person && S.person !== ME()) { dev.set("me", S.person); themeForMe(); schedule(); }
-  else if (!S.person && ME()) setPerson(ME());
-}
 async function enterCloud() {
-  if (S.items.size) {
-    if (!ME()) return whoGate(enterCloud);
+  // Erster Start nach dem Umstieg ohne Internet: Daten der ersten Reise sind schon auf dem Gerät
+  if (!S.trips.length && !navigator.onLine && cfgIn(tripScope(FIRST), "trip").title) {
+    S.trips = [{ id: FIRST, person: dev.get("me", ""), deleted: false, mine: true, people: [] }];
+    S.person = S.person || dev.get("me", "");
+  }
+  if (S.trips.length) {
     startApp(); beginSync();
     const a = await checkAccess();
-    if (a === "ok") applyPerson();
-    else if (a === "member" || a === "setup") showAccess(a);
+    if (a === "member" || a === "setup" || a === "upgrade") showAccess(a);
+    else if (a === "ok") dev.set("me", S.person || dev.get("me", ""));
     return;
   }
   showBusy("Daten werden geladen …");
   const a = await checkAccess();
   if (a !== "ok") return showAccess(a);
+  dev.set("me", S.person || dev.get("me", ""));
   await syncNow();
-  if (!S.items.size) return showAccess(S.status === "online" ? "setup" : "error");
-  applyPerson();
-  if (!ME()) return whoGate(enterCloud);
   startApp(); beginSync();
 }
 async function enterDemo() {
   S.mode = "demo";
-  if (!S.items.size) { try { const r = await fetch("demo-seed.json", { cache: "no-store" }); if (r.ok) seedIfEmpty(await r.json()); } catch (e) { /* leer starten */ } }
-  if (!ME()) return whoGate(enterDemo);
+  const s = tripScope(FIRST);
+  if (!S.trips.length) {
+    try { const r = await fetch("demo-seed.json", { cache: "no-store" }); if (r.ok) seedIfEmpty(await r.json(), s); } catch (e) { /* leer starten */ }
+    const c = cfgIn(s, "trip");
+    S.role = "admin"; S.name = S.name || "Vorschau";
+    S.trips = [{ id: FIRST, person: "", deleted: false, mine: true, people: Object.entries(c.persons || { N: "N", A: "A" }).map(([k, v]) => ({ uid: "", person: k, name: v })) }];
+    saveMeta();
+  }
   startApp();
 }
 /* Alle Anhänge automatisch auf dieses Gerät laden (Antwort 7A) */
@@ -296,8 +392,13 @@ function autoCache() {
 onChange(src => {
   if (src === "auth") { if (S.mode === "cloud" && !S.user) showLogin(); return; }
   if (!shellOn) return;
-  if (src === "status") { const r = $("#navR"); if (r) r.innerHTML = navRight(parse(cur())[0]); return; }
-  if (src === "remote") { autoCache(); if (dataSig() === sig) { const r = $("#navR"); if (r) r.innerHTML = navRight(parse(cur())[0]); return; } }
+  if (src === "scope") return;
+  if (src === "trips" && MODE === "trip") {
+    const t = tripOf();
+    if (!t || t.deleted) { openHome("reisen", ""); return toast(t ? "Diese Reise wurde gelöscht" : "Du bist bei dieser Reise nicht mehr dabei"); }
+  }
+  if (src === "status") { const r = $("#navR"); if (r) r.innerHTML = navRight(MODE === "home" ? HV : parse(cur())[0]); return; }
+  if (src === "remote") { autoCache(); if (dataSig() === sig) { const r = $("#navR"); if (r) r.innerHTML = navRight(MODE === "home" ? HV : parse(cur())[0]); return; } }
   schedule();
 });
 
@@ -309,12 +410,18 @@ function updBanner(w) {
   d.querySelector("button").onclick = () => { d.remove(); w.postMessage({ type: "skip" }); };
   document.body.appendChild(d);
 }
+/** Beim Neuladen nach einem Update in der geöffneten Reise bleiben */
+function markReload() { try { if (MODE === "trip" && tripOf()) sessionStorage.setItem("k27.reload", JSON.stringify({ trip: tripOf().id, route: cur() })); } catch (e) { } }
 function registerSW() {
   if (!("serviceWorker" in navigator) || !(location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) return;
   const had = !!navigator.serviceWorker.controller;
   let reloaded = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!had || reloaded) return; reloaded = true; location.reload(); });
-  navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.type === "go" && shellOn) go(e.data.url); });
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!had || reloaded) return; reloaded = true; markReload(); location.reload(); });
+  navigator.serviceWorker.addEventListener("message", e => {
+    const d = e.data; if (!d || d.type !== "go" || !shellOn) return;
+    if (d.trip && (MODE !== "trip" || !tripOf() || tripOf().id !== d.trip)) openTrip(d.trip, d.url, "");
+    else if (MODE === "trip") go(d.url);
+  });
   navigator.serviceWorker.register("sw.js").then(reg => {
     if (reg.waiting && had) reg.waiting.postMessage({ type: "skip" }); // beim Öffnen gleich die neue Version nehmen
     reg.addEventListener("updatefound", () => {
@@ -336,7 +443,7 @@ async function boot() {
   registerSW();
   if (demo) return enterDemo();
   if (!CONF.url || !CONF.key) return showNotConfigured();
-  if (!window.supabase) return gate(`${logo}<h1>Kanada 2027</h1><p>Die App konnte nicht vollständig laden. Bitte mit Internet erneut öffnen.</p>`);
+  if (!window.supabase) return gate(`${logo}<h1>${APP}</h1><p>Die App konnte nicht vollständig laden. Bitte mit Internet erneut öffnen.</p>`);
   try { await initCloud(CONF.url, CONF.key); } catch (e) { S.err = errText(e); }
   if (!S.user) return showLogin();
   return enterCloud();

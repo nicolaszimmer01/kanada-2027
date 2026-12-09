@@ -1,21 +1,26 @@
-/* Kanada 2027 · Navigation: ein Verlauf pro Tab, Zurück, Übergänge.
+/* Reisen · Navigation innerhalb einer Reise: ein Verlauf pro Tab, Zurück, Übergänge.
    Routen sind Hash-Adressen (#start, #buchung/ID). Jeder Tab merkt sich seinen eigenen Stapel,
-   die Adresszeile zeigt immer die oberste Seite des aktiven Tabs. */
+   die Adresszeile zeigt immer die oberste Seite des aktiven Tabs. Die Übersicht der Reisen und
+   das Profil liegen außerhalb der Tabs (main.js, hashHook). */
 export const TABS = ["#start", "#aufgaben", "#geld", "#packliste", "#mehr"];
 export const NAV = { tab: "#start", stacks: {}, dir: "", scroll: {} };
-let parentOf = () => "", renderFn = () => {};
+let parentOf = () => "", renderFn = () => {}, hashHook = () => false;
 
 const norm = h => { h = String(h || "").split("?")[0]; return !h || h === "#" ? "#start" : (h[0] === "#" ? h : "#" + h); };
 export const isTab = h => TABS.includes(h);
 export function cur() { const s = NAV.stacks[NAV.tab]; return s[s.length - 1]; }
 function chainTo(h) { const c = [h]; let p = parentOf(h), n = 0; while (p && n++ < 6) { c.unshift(p); p = parentOf(p); } return c; }
 
-export function initNav(parent, render) {
-  parentOf = parent; renderFn = render;
+export function initNav(parent, render, hook) {
+  parentOf = parent; renderFn = render; if (hook) hashHook = hook;
+  resetNav("");
+  window.addEventListener("hashchange", () => { const h = norm(location.hash); if (hashHook(h)) return; if (h !== cur()) go(h); });
+}
+/** Neue Reise geöffnet: alle Tabs zurück auf Anfang, optional direkt zu einer Seite */
+export function resetNav(h) {
   TABS.forEach(t => NAV.stacks[t] = [t]);
-  const c = chainTo(norm(location.hash));
-  if (isTab(c[0])) { NAV.tab = c[0]; NAV.stacks[c[0]] = c; }
-  window.addEventListener("hashchange", () => { const h = norm(location.hash); if (h !== cur()) go(h); });
+  NAV.tab = "#start"; NAV.scroll = {};
+  if (h) { const c = chainTo(norm(h)); if (isTab(c[0])) { NAV.tab = c[0]; NAV.stacks[c[0]] = c; } }
 }
 function show(dir) {
   NAV.dir = dir;

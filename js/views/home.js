@@ -1,0 +1,286 @@
+/* Reisen · Übersicht aller Reisen, neue Reise, Reise-Einstellungen, Profil */
+import { esc, ic, fD, fDs, nf, todayISO, dd, addDays, wd, THEMES, applyTheme, dev, haptic, VERSION, CUR, curSym, isFx, tzOffsetH, plural } from "../core.js";
+import { S, allIn, cfgIn, addIn, patch, cfg, tripScope, tripOf, tripNew, tripSet, setName, syncNow, cacheAllFiles, pendingUploads, logout } from "../store.js";
+import { trip, ME, NAME, main } from "../model.js";
+import { A, UI, head } from "./common.js";
+import { sheet, fv, toast, actionSheet, closeSheet } from "../ui.js";
+import { exportBackup } from "../export.js";
+import { refreshRate } from "../live.js";
+import { pushCard } from "../push.js";
+
+/** Wird von main.js gesetzt: Reise öffnen und zur Übersicht wechseln */
+export const H = { open: () => { }, home: () => { } };
+
+/* ---------- Zeitzonen der Reiseziele (Zuhause ist immer Wien) ---------- */
+// [Zeitzone, Beschriftung, Währung, Kurzname für Uhren]
+export const ZONES = [
+  ["Europe/Vienna", "Mitteleuropa (Wien, Berlin, Paris, Rom)", "EUR", "Reiseziel"],
+  ["Europe/Zurich", "Schweiz", "CHF", "Schweiz"],
+  ["Europe/London", "Großbritannien, Irland", "GBP", "London"],
+  ["Europe/Lisbon", "Portugal", "EUR", "Portugal"],
+  ["Atlantic/Canary", "Kanaren", "EUR", "Kanaren"],
+  ["Atlantic/Reykjavik", "Island", "ISK", "Island"],
+  ["Europe/Oslo", "Norwegen", "NOK", "Norwegen"],
+  ["Europe/Stockholm", "Schweden", "SEK", "Schweden"],
+  ["Europe/Copenhagen", "Dänemark", "DKK", "Dänemark"],
+  ["Europe/Prague", "Tschechien", "CZK", "Prag"],
+  ["Europe/Budapest", "Ungarn", "HUF", "Budapest"],
+  ["Europe/Warsaw", "Polen", "PLN", "Polen"],
+  ["Europe/Helsinki", "Finnland, Baltikum", "EUR", "Helsinki"],
+  ["Europe/Athens", "Griechenland, Zypern", "EUR", "Griechenland"],
+  ["Europe/Bucharest", "Rumänien", "RON", "Rumänien"],
+  ["Europe/Istanbul", "Türkei", "TRY", "Türkei"],
+  ["Africa/Cairo", "Ägypten", "EUR", "Ägypten"],
+  ["Africa/Johannesburg", "Südafrika", "ZAR", "Südafrika"],
+  ["Asia/Dubai", "Dubai, Oman", "EUR", "Dubai"],
+  ["Indian/Maldives", "Malediven", "USD", "Malediven"],
+  ["Asia/Kolkata", "Indien", "INR", "Indien"],
+  ["Asia/Bangkok", "Thailand, Vietnam", "THB", "Bangkok"],
+  ["Asia/Singapore", "Singapur, Malaysia", "SGD", "Singapur"],
+  ["Asia/Makassar", "Bali", "IDR", "Bali"],
+  ["Asia/Hong_Kong", "Hongkong", "HKD", "Hongkong"],
+  ["Asia/Shanghai", "China", "CNY", "China"],
+  ["Asia/Seoul", "Südkorea", "KRW", "Seoul"],
+  ["Asia/Tokyo", "Japan", "JPY", "Tokio"],
+  ["Australia/Perth", "Australien West (Perth)", "AUD", "Perth"],
+  ["Australia/Sydney", "Australien Ost (Sydney)", "AUD", "Sydney"],
+  ["Pacific/Auckland", "Neuseeland", "NZD", "Neuseeland"],
+  ["Pacific/Honolulu", "Hawaii", "USD", "Hawaii"],
+  ["America/Anchorage", "Alaska", "USD", "Alaska"],
+  ["America/Vancouver", "Kanada West (Vancouver)", "CAD", "Vancouver"],
+  ["America/Los_Angeles", "USA West (Kalifornien, Las Vegas)", "USD", "USA West"],
+  ["America/Edmonton", "Kanada Rocky Mountains (Calgary)", "CAD", "Calgary"],
+  ["America/Denver", "USA Rocky Mountains (Denver)", "USD", "Denver"],
+  ["America/Phoenix", "Arizona", "USD", "Arizona"],
+  ["America/Chicago", "USA Mitte (Chicago, Texas)", "USD", "USA Mitte"],
+  ["America/Mexico_City", "Mexiko", "MXN", "Mexiko"],
+  ["America/Toronto", "Kanada Ost (Toronto, Montréal)", "CAD", "Toronto"],
+  ["America/New_York", "USA Ost (New York, Florida)", "USD", "New York"],
+  ["America/Halifax", "Kanada Atlantik (Halifax)", "CAD", "Halifax"],
+  ["America/Santo_Domingo", "Karibik (Dominikanische Republik)", "USD", "Karibik"],
+  ["America/Havana", "Kuba", "EUR", "Kuba"],
+  ["America/Sao_Paulo", "Brasilien", "BRL", "Brasilien"]
+];
+const zoneOf = tz => ZONES.find(z => z[0] === tz);
+const offStr = h => (h < 0 ? "−" : "+") + String(Math.abs(h)).replace(".", ",");
+function zoneOpts(sel, d) {
+  const list = zoneOf(sel) || !sel ? ZONES : ZONES.concat([[sel, sel, "EUR", sel]]);
+  return list.map(z => `<option value="${esc(z[0])}"${z[0] === sel ? " selected" : ""}>${esc(z[1])} · UTC${offStr(tzOffsetH(z[0], d))}</option>`).join("");
+}
+const curOpts = sel => Object.entries(CUR).map(([c, [s, n]]) => `<option value="${c}"${c === sel ? " selected" : ""}>${esc(n)}${c === "EUR" ? "" : " · " + esc(s)}</option>`).join("");
+
+/* ---------- Helfer ---------- */
+const isAdmin = () => S.role === "admin";
+export function tripInfo(t) {
+  const c = cfgIn(tripScope(t.id), "trip");
+  return { t, c, id: t.id, title: c.title || "", d0: c.d0 || "", d1: c.d1 || "", loading: !c.title };
+}
+function when(x) {
+  const d = todayISO();
+  if (!x.d0) return "";
+  if (d < x.d0) { const n = dd(d, x.d0); return n === 1 ? "morgen" : "in " + nf(n, 0) + " Tagen"; }
+  if (d <= x.d1) return "unterwegs · Tag " + (dd(x.d0, d) + 1) + " von " + (dd(x.d0, x.d1) + 1);
+  const m = Math.round(dd(x.d1, d) / 30.4);
+  return m < 1 ? "gerade zurück" : m < 12 ? "vor " + plural(m, "Monat", "Monaten") : "vor " + plural(Math.round(m / 12), "Jahr", "Jahren");
+}
+const span = x => x.d0 ? `${wd(x.d0)} ${fDs(x.d0)} – ${wd(x.d1)} ${fD(x.d1)} · ${dd(x.d0, x.d1) + 1} Tage` : "";
+const initial = s => esc(String(s || "?").trim().slice(0, 1).toUpperCase());
+function avatars(t) {
+  const ppl = (t.people || []).filter(p => p.person);
+  return ppl.length ? `<span class="avs">${ppl.map(p => `<i title="${esc(p.name || p.person)}">${initial(p.name || p.person)}</i>`).join("")}</span>` : "";
+}
+
+/* ---------- Übersicht ---------- */
+export function vTrips() {
+  const d = todayISO();
+  const list = S.trips.filter(t => !t.deleted).map(tripInfo);
+  const now = list.filter(x => !x.d1 || x.d1 >= d).sort((a, b) => (a.d0 || "9").localeCompare(b.d0 || "9"));
+  const past = list.filter(x => x.d1 && x.d1 < d).sort((a, b) => b.d0.localeCompare(a.d0));
+  const gone = S.trips.filter(t => t.deleted).map(tripInfo);
+  let h = head("Reisen", S.name ? `Hallo ${esc(S.name)}` : "");
+  if (!list.length) h += `<div class="empty">${ic("suitcase", "l")}<br>${isAdmin() ? "Noch keine Reise. Mit dem Plus legst du die erste an." : "Noch keine Reise. Sobald du zu einer Reise eingeladen wirst, erscheint sie hier."}</div>`;
+  if (now.length) h += now.map(x => {
+    const tk = allIn(tripScope(x.id), "task"), dn = tk.filter(q => q.done).length, need = !x.t.person;
+    return `<button class="tcard" data-a="topen" data-id="${esc(x.id)}">
+      <span class="tc-w">${x.loading ? "wird geladen …" : esc(when(x))}</span>
+      <span class="tc-t">${esc(x.title || "Neue Reise")}</span>
+      <span class="tc-s">${esc(span(x))}</span>
+      <span class="tc-f">${avatars(x.t)}${tk.length ? `<span>${ic("checklist", "s")}${dn}/${tk.length}</span>` : ""}${need ? `<span class="warn">Wer bist du?</span>` : ""}${ic("right", "s chev")}</span>
+    </button>`;
+  }).join("");
+  if (past.length) h += `<div class="sec">Vergangene Reisen</div><div class="list">${past.map(x => `<button class="cell" data-a="topen" data-id="${esc(x.id)}" style="width:100%;text-align:left"><span class="badge">${ic("timeline")}</span><span class="sp">${esc(x.title)}<br><span class="xs muted">${esc(span(x))}</span></span>${ic("right", "s chev")}</button>`).join("")}</div>`;
+  if (isAdmin()) h += `<button class="btn t" style="margin-top:16px" data-a="tnew">${ic("plus")}Neue Reise</button>`;
+  if (gone.length && isAdmin()) h += `<div class="sec">Gelöscht</div><div class="list">${gone.map(x => `<div class="cell plain"><span class="sp">${esc(x.title || x.id)}<br><span class="xs muted">${esc(span(x))}</span></span><button class="gbtn" data-a="trestore" data-id="${esc(x.id)}">Wiederherstellen</button></div>`).join("")}</div>`;
+  return { title: "Reisen", html: h, fab: isAdmin() ? () => newTripSheet() : null };
+}
+A.topen = (el, id) => { haptic(); H.open(id); };
+A.tnew = () => newTripSheet();
+A.trestore = async (el, id) => { try { await tripSet(id, false); toast("Reise wiederhergestellt"); } catch (e) { toast("Geht gerade nicht: " + (e.message || e)); } };
+
+/* ---------- Neue Reise ---------- */
+const TPL = [["pack", "Packliste (ohne Häkchen)", true], ["task", "Aufgaben (offen, Fristen passend verschoben)", true], ["abl", "Ablauf am Abflugtag", true], ["sos", "Notfallnummern", false], ["lists", "Kategorien und Zahlungsmittel", true]];
+export function newTripSheet() {
+  if (!isAdmin()) return toast("Neue Reisen legt an, wer die Reisen verwaltet");
+  const d0 = addDays(todayISO(), 60), others = S.people.filter(p => p.uid !== S.uid && p.role === "admin");
+  const src = S.trips.filter(t => !t.deleted).map(tripInfo).filter(x => !x.loading);
+  const body = `<label class="f" style="margin-top:0"><span>Name der Reise</span><input class="i" name="title" placeholder="z. B. Island 2028" autofocus maxlength="60"></label>
+  <div class="two"><label class="f"><span>Anreise</span><input class="i" type="date" name="d0" value="${d0}"></label><label class="f"><span>Abreise</span><input class="i" type="date" name="d1" value="${addDays(d0, 13)}"></label></div>
+  <label class="f"><span>Reiseziel (Zeitzone)</span><select class="i" name="tz">${zoneOpts("America/Edmonton", d0)}</select></label>
+  <div class="two"><label class="f"><span>Name für die Uhr</span><input class="i" name="awayLabel" value="Calgary" maxlength="24"></label><label class="f"><span>Währung</span><select class="i" name="cur">${curOpts("CAD")}</select></label></div>
+  ${others.length ? `<span class="f"><span>Mitreisende</span></span><div class="list" style="background:var(--fill)">${others.map(p => `<label class="cell plain" style="background:none"><span class="sp">${esc(p.name || p.email || "Konto")}</span><input type="checkbox" name="with_${esc(p.uid)}" checked style="width:22px;height:22px;accent-color:var(--acc)"></label>`).join("")}</div><p class="xs muted" style="margin:6px 4px 0">Freunde mit eigenem Login kommen in der nächsten Ausbaustufe dazu.</p>` : ""}
+  <span class="f"><span>Inhalt</span></span><input type="hidden" name="tpl" value="${src.length ? "copy" : "empty"}">
+  <div class="seg" style="margin-bottom:10px"><button type="button" class="${src.length ? "" : "on"}" data-a="tplmode" data-v="empty">Leer starten</button><button type="button" class="${src.length ? "on" : ""}" data-a="tplmode" data-v="copy"${src.length ? "" : " disabled"}>Vorlage übernehmen</button></div>
+  <div id="tplBox"${src.length ? "" : " hidden"}><label class="f" style="margin-top:0"><span>Aus der Reise</span><select class="i" name="src">${src.map(x => `<option value="${esc(x.id)}">${esc(x.title)}</option>`).join("")}</select></label>
+  <div class="list" style="background:var(--fill);margin-top:8px">${TPL.map(([k, l, on]) => `<label class="cell plain" style="background:none"><span class="sp sm">${esc(l)}</span><input type="checkbox" name="tpl_${k}"${on ? " checked" : ""} style="width:22px;height:22px;accent-color:var(--acc)"></label>`).join("")}</div>
+  <p class="xs muted" style="margin:6px 4px 0">Buchungen, Ausgaben, Dokumente und Notizen werden nie übernommen.</p></div>`;
+  sheet({
+    title: "Neue Reise", body, saveIcon: "check",
+    onOpen: r => {
+      const tz = r.querySelector('[name="tz"]');
+      tz.addEventListener("change", () => { const z = zoneOf(tz.value); if (!z) return; r.querySelector('[name="cur"]').value = z[2]; r.querySelector('[name="awayLabel"]').value = z[3]; });
+      r.querySelector('[name="d0"]').addEventListener("change", e => { const d1 = r.querySelector('[name="d1"]'); if (d1.value < e.target.value) d1.value = addDays(e.target.value, 13); });
+    },
+    save: async r => {
+      const title = fv(r, "title"), d0v = fv(r, "d0"), d1v = fv(r, "d1");
+      if (!title) { toast("Bitte einen Namen eingeben"); return false; }
+      if (!d0v || !d1v || d1v < d0v) { toast("Bitte Anreise und Abreise prüfen"); return false; }
+      if (S.mode === "cloud" && !navigator.onLine) { toast("Für eine neue Reise braucht es Internet"); return false; }
+      const withU = others.filter(p => r.querySelector(`[name="with_${p.uid}"]`).checked).map(p => p.uid);
+      const o = { title, d0: d0v, d1: d1v, awayTz: fv(r, "tz"), awayLabel: fv(r, "awayLabel") || "Reiseziel", cur: fv(r, "cur") };
+      const tpl = fv(r, "tpl") === "copy" ? { src: fv(r, "src"), pick: Object.fromEntries(TPL.map(([k]) => [k, fv(r, "tpl_" + k)])) } : null;
+      try { const id = await createTrip(o, withU, tpl); toast("Reise angelegt"); setTimeout(() => H.open(id), 300); }
+      catch (e) { toast("Anlegen fehlgeschlagen: " + (e.message || e)); return false; }
+    }
+  });
+}
+A.tplmode = el => {
+  const r = el.closest(".sh-b"); r.querySelector('[name="tpl"]').value = el.dataset.v;
+  r.querySelectorAll('[data-a="tplmode"]').forEach(b => b.classList.toggle("on", b === el));
+  r.querySelector("#tplBox").hidden = el.dataset.v !== "copy"; haptic();
+};
+const newTripId = () => "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+const homeOff = d => { const h = tzOffsetH("Europe/Vienna", d), a = Math.abs(h); return (h < 0 ? "-" : "+") + String(Math.floor(a)).padStart(2, "0") + ":" + (a % 1 ? "30" : "00"); };
+/** Reise anlegen, Grundeinstellungen schreiben, Vorlage kopieren. Gibt die id zurück. */
+export async function createTrip(o, withU, tpl) {
+  const id = newTripId(), s = tripScope(id);
+  const people = await tripNew(id, withU);
+  const persons = {}; (people || []).forEach(p => { if (p.person) persons[p.person] = p.name || p.person; });
+  const sym = curSym(o.cur);
+  const c = {
+    title: o.title, d0: o.d0, d1: o.d1, lastNight: addDays(o.d1, -1), depart: o.d0 + "T09:00:00" + homeOff(o.d0), departLabel: "",
+    persons, homeTz: "Europe/Vienna", homeLabel: "Wien", awayTz: o.awayTz, awayLabel: o.awayLabel, cur: o.cur,
+    lists: { pms: isFx(o.cur) ? ["Karte", "Bar " + sym, "Bar €"] : ["Karte", "Bar"] }
+  };
+  if (tpl && tpl.src) {
+    const ss = tripScope(tpl.src), sc = cfgIn(ss, "trip"), P = tpl.pick, shift = sc.d0 ? dd(sc.d0, o.d0) : 0;
+    const strip = (x, extra = []) => { const y = Object.assign({}, x); ["id", "files", ...extra].forEach(k => delete y[k]); Object.keys(y).forEach(k => { if (/^c[A-Z]/.test(k)) delete y[k]; }); return y; };
+    if (P.lists && sc.lists) {
+      const L = JSON.parse(JSON.stringify(sc.lists)), oldSym = curSym(sc.cur || "CAD");
+      if (Array.isArray(L.pms)) L.pms = L.pms.map(p => p === "Bar " + oldSym ? (isFx(o.cur) ? "Bar " + sym : "Bar") : p).filter((p, i, a) => a.indexOf(p) === i);
+      c.lists = L;
+      if (sc.pmDefault) c.pmDefault = sc.pmDefault;
+    }
+    addIn(s, "cfg", c, "cfg_trip");
+    if (P.pack) allIn(ss, "pack").forEach(x => addIn(s, "pack", Object.assign(strip(x), { buy: false })));
+    if (P.task) allIn(ss, "task").forEach(x => { const y = strip(x, ["by", "at"]); y.done = false; if (y.due && /^\d{4}-\d\d-\d\d$/.test(y.due)) y.due = addDays(y.due, shift); addIn(s, "task", y); });
+    if (P.abl) allIn(ss, "abl").forEach(x => addIn(s, "abl", Object.assign(strip(x), { done: false })));
+    if (P.sos) allIn(ss, "sos").forEach(x => addIn(s, "sos", strip(x)));
+  } else addIn(s, "cfg", c, "cfg_trip");
+  addIn(s, "cfg", { round: 1 }, "cfg_main");
+  return id;
+}
+
+/* ---------- Reise-Einstellungen (in der Reise unter Mehr) ---------- */
+export function vTripSet() {
+  const t = trip(), c = cfg("trip"), z = zoneOf(t.awayTz), me = tripOf();
+  const ppl = (me && me.people) || [];
+  let h = `${head("Reise-Einstellungen", esc(t.title))}
+  <div class="card"><h3>Reise</h3><dl class="kv"><dt>Zeitraum</dt><dd>${fD(t.d0)} – ${fD(t.d1)}</dd><dt>Letzte Nacht</dt><dd>${fD(t.lastNight)}</dd><dt>Abflug</dt><dd>${c.depart ? fD(c.depart.slice(0, 10)) + " " + esc(c.depart.slice(11, 16)) + " Uhr" : "–"}${t.departLabel ? " · " + esc(t.departLabel) : ""}</dd>
+  <dt>Reiseziel</dt><dd>${esc(t.awayLabel)} · ${esc(z ? z[1] : t.awayTz)}</dd><dt>Währung</dt><dd>${esc((CUR[t.cur] || ["", t.cur])[1])}</dd></dl>
+  <button class="btn t" style="margin-top:12px" data-a="tedit">${ic("pencil")}Bearbeiten</button></div>
+  <div class="card"><h3>Mitreisende</h3>${ppl.length ? `<div class="list" style="background:var(--fill)">${ppl.map(p => `<div class="cell plain" style="background:none"><span class="av sm">${initial(p.name || p.person)}</span><span class="sp">${esc(p.name || NAME(p.person) || "Konto")}${p.uid === S.uid ? " (ich)" : ""}<br><span class="xs muted">${p.role === "admin" ? "Verwaltet" : "Mitreisend"}${p.person ? "" : " · noch nicht zugeordnet"}</span></span></div>`).join("")}</div>` : `<p class="sm muted">${Object.values(t.persons).map(esc).join(", ")}</p>`}
+  <p class="xs muted" style="margin-top:8px">Freunde mit eigenem Login einladen kommt in der nächsten Ausbaustufe.</p></div>
+  <div class="list"><button class="cell" data-a="budget" style="width:100%;text-align:left"><span class="badge">${ic("wallet")}</span><span class="sp">Gesamtbudget</span><span class="v">${main().budget ? nf(main().budget, 0) + " €" : "festlegen"}</span></button><button class="cell" data-a="startedit" style="width:100%;text-align:left"><span class="badge">${ic("house")}</span><span class="sp">Startseite anpassen</span><span class="v"></span></button><button class="cell" data-a="backup" style="width:100%;text-align:left"><span class="badge">${ic("download")}</span><span class="sp">Sicherung dieser Reise</span><span class="v"></span></button></div>`;
+  if (isAdmin()) h += `<button class="btn d" style="margin-top:8px" data-a="tdel">${ic("trash")}Reise löschen</button>`;
+  h += `<p class="foot" style="text-align:center;margin-top:16px">Farben, Mitteilungen und Abmelden findest du im Profil (Übersicht der Reisen, oben rechts).</p>`;
+  return { title: "Reise-Einstellungen", html: h };
+}
+A.tedit = () => tripSheet();
+A.backup = () => exportBackup();
+A.tdel = async () => {
+  const t = tripOf(); if (!t) return;
+  const c = await actionSheet(`„${trip().title}“ löschen? Ihr könnt sie in der Übersicht unter „Gelöscht“ wiederherstellen.`, [{ label: "Reise löschen", danger: true, value: true }]);
+  if (!c) return;
+  try { await tripSet(t.id, true); toast("Reise gelöscht"); H.home(); } catch (e) { toast("Geht gerade nicht: " + (e.message || e)); }
+};
+function tripSheet() {
+  const t = trip(), c = cfg("trip");
+  const dep = (c.depart || t.d0 + "T09:00").slice(0, 16);
+  const body = `<label class="f" style="margin-top:0"><span>Name der Reise</span><input class="i" name="title" value="${esc(t.title)}" maxlength="60"></label>
+  <div class="two"><label class="f"><span>Anreise</span><input class="i" type="date" name="d0" value="${esc(t.d0)}"></label><label class="f"><span>Abreise</span><input class="i" type="date" name="d1" value="${esc(t.d1)}"></label></div>
+  <label class="f"><span>Letzte Übernachtung</span><input class="i" type="date" name="lastNight" value="${esc(t.lastNight)}"></label>
+  <div class="two"><label class="f"><span>Abflug (Wiener Zeit)</span><input class="i" type="datetime-local" name="depart" value="${esc(dep)}"></label><label class="f"><span>Abflug-Hinweis</span><input class="i" name="departLabel" value="${esc(t.departLabel)}" placeholder="z. B. ab München" maxlength="40"></label></div>
+  <label class="f"><span>Reiseziel (Zeitzone)</span><select class="i" name="tz">${zoneOpts(t.awayTz, t.d0)}</select></label>
+  <div class="two"><label class="f"><span>Name für die Uhr</span><input class="i" name="awayLabel" value="${esc(t.awayLabel)}" maxlength="24"></label><label class="f"><span>Währung</span><select class="i" name="cur">${curOpts(t.cur)}</select></label></div>
+  <p class="xs muted" style="margin:8px 4px 0">Zuhause ist immer Wien. Schon erfasste Beträge behalten ihre Währung.</p>`;
+  sheet({
+    title: "Reise bearbeiten", body,
+    onOpen: r => { const tz = r.querySelector('[name="tz"]'); tz.addEventListener("change", () => { const z = zoneOf(tz.value); if (z) r.querySelector('[name="awayLabel"]').value = z[3]; }); },
+    save: r => {
+      const o = { title: fv(r, "title"), d0: fv(r, "d0"), d1: fv(r, "d1"), lastNight: fv(r, "lastNight"), departLabel: fv(r, "departLabel"), awayTz: fv(r, "tz"), awayLabel: fv(r, "awayLabel"), cur: fv(r, "cur") };
+      if (!o.title) { toast("Bitte einen Namen eingeben"); return false; }
+      if (!o.d0 || !o.d1 || o.d1 < o.d0) { toast("Bitte Anreise und Abreise prüfen"); return false; }
+      if (!o.lastNight || o.lastNight < o.d0 || o.lastNight > o.d1) o.lastNight = addDays(o.d1, -1);
+      const dv = fv(r, "depart"); if (dv) o.depart = dv.slice(0, 16) + ":00" + homeOff(dv.slice(0, 10));
+      const curChanged = o.cur !== t.cur;
+      patch("cfg_trip", o, "cfg");
+      if (curChanged) refreshRate(true);
+      toast("Gespeichert");
+    }
+  });
+}
+
+/* ---------- Profil ---------- */
+export function vProfile() {
+  const th = dev.get("theme", S.person === "A" ? "beere" : "wald");
+  const mine = S.trips.filter(t => !t.deleted).map(tripInfo);
+  let h = `${head("Profil")}
+  <div class="card prof"><span class="av lg">${initial(S.name || (S.user && S.user.email))}</span><div class="sp"><b>${esc(S.name || "Ohne Namen")}</b><span class="sm muted">${S.mode === "cloud" ? esc(S.user ? S.user.email : "") : "Vorschau ohne Datenbank"}</span><span class="xs muted">${isAdmin() ? "Verwaltet Reisen und lädt ein" : "Mitreisend"}</span></div><button class="gbtn" data-a="pname">${ic("pencil", "s")}Name</button></div>`;
+  if (mine.length) h += `<div class="card"><h3>In deinen Reisen</h3><div class="list" style="background:var(--fill)">${mine.map(x => { const p = x.t.person, nm = p ? ((x.c.persons || {})[p] || p) : ""; return `<button class="cell" data-a="topen" data-id="${esc(x.id)}" style="width:100%;text-align:left;background:none"><span class="sp">${esc(x.title || x.id)}<br><span class="xs muted">${p ? "Du bist " + esc(nm) : "Noch nicht zugeordnet"}</span></span>${ic("right", "s chev")}</button>`; }).join("")}</div></div>`;
+  h += `<div class="card"><h3>Farben auf diesem iPhone</h3><div class="themes">${Object.entries(THEMES).map(([k, [n, c]]) => `<button class="${k === th ? "on" : ""}" data-a="theme" data-k="${k}" aria-pressed="${k === th}"><span class="sw" style="background:${c[0]}"><i style="background:linear-gradient(135deg,transparent 50%,${c[4]} 50%)"></i><i style="inset:28% ;border-radius:50%;background:${c[1]}"></i></span>${esc(n)}</button>`).join("")}</div><p class="xs muted">Jede Person wählt auf ihrem iPhone, die Daten bleiben gemeinsam.</p></div>`;
+  if (S.mode === "cloud") {
+    const pu = pendingUploads();
+    h += `<div class="card"><h3>Daten</h3><p class="sm">${syncText()}</p>${pu ? `<p class="sm warn" style="margin-top:6px">${pu} Datei${pu > 1 ? "en warten" : " wartet"} auf das Hochladen.</p>` : ""}<div class="btns"><button class="btn t" data-a="syncnow">${ic("refresh")}Abgleichen</button><button class="btn t" data-a="cacheall">${ic("download")}Dateien offline</button></div></div>`;
+  }
+  h += pushCard();
+  h += `<div class="card"><h3>App auf den Home-Bildschirm</h3><ol class="sm" style="padding-left:20px;margin:0;line-height:1.6"><li>Die Adresse der App in Safari öffnen.</li><li>Auf „…“ neben der Adressleiste tippen, dann „Teilen“.</li><li>„Zum Home-Bildschirm“ wählen.</li><li>„Als Web-App öffnen“ eingeschaltet lassen und „Hinzufügen“.</li></ol></div>
+  ${S.mode === "cloud" ? `<button class="btn d" data-a="logout">${ic("logout")}Abmelden</button>` : ""}
+  <p class="foot" style="text-align:center;margin-top:16px">Reisen · Version ${VERSION}</p>`;
+  return { title: "Profil", html: h };
+}
+export function syncText() {
+  if (S.mode === "demo") return "Vorschau ohne Datenbank: Änderungen bleiben auf diesem Gerät.";
+  if (S.mode !== "cloud") return "";
+  const t = S.lastSync ? new Date(S.lastSync) : null;
+  const w = t ? new Intl.DateTimeFormat("de-AT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(t) : "noch nie";
+  if (S.status === "offline") return `Offline · Stand vom ${w}${S.outbox.length ? ` · ${S.outbox.length} Änderung${S.outbox.length > 1 ? "en" : ""} warten` : ""}`;
+  if (S.status === "error") return `Abgleich gestört: ${esc(S.err)}`;
+  if (S.status === "sync") return "Wird abgeglichen …";
+  return `Abgeglichen ${w}`;
+}
+A.pname = () => {
+  sheet({
+    title: "Dein Name", body: `<label class="f" style="margin-top:0"><span>So sehen dich die anderen</span><input class="i" name="n" value="${esc(S.name)}" maxlength="40" autofocus></label>`,
+    save: async r => {
+      const n = fv(r, "n"); if (!n) { toast("Bitte einen Namen eingeben"); return false; }
+      try { await setName(n); toast("Gespeichert"); } catch (e) { toast("Geht gerade nicht: " + (e.message || e)); return false; }
+    }
+  });
+};
+A.theme = el => { dev.set("theme", el.dataset.k); applyTheme(el.dataset.k); haptic(); };
+A.syncnow = async () => { await syncNow(); toast(S.status === "online" ? "Abgeglichen" : "Abgleich gerade nicht möglich"); };
+A.cacheall = async () => { toast("Dateien werden geladen …"); const n = await cacheAllFiles(); toast(n ? `${n} Datei${n > 1 ? "en" : ""} offline verfügbar` : "Noch keine Dateien"); };
+A.logout = async () => {
+  const c = await actionSheet(S.outbox.length ? `${S.outbox.length} Änderungen sind noch nicht abgeglichen. Trotzdem abmelden?` : "Von diesem iPhone abmelden? Die Daten bleiben in der Datenbank.", [{ label: "Abmelden", danger: true, value: true }]);
+  if (c) { await logout(true); location.reload(); }
+};

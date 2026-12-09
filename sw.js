@@ -1,12 +1,12 @@
-/* Kanada 2027 · Service Worker: App ohne Netz, Aktualisierungen, Push-Mitteilungen.
+/* Reisen · Service Worker: App ohne Netz, Aktualisierungen, Push-Mitteilungen.
    Bei jeder Änderung an der App VERSION hier und in js/core.js erhöhen. */
-const VERSION = "1.0.5";
+const VERSION = "2.0.0";
 const CACHE = "k27-app-" + VERSION;
 const SHELL = [
   "./", "index.html", "config.js", "manifest.webmanifest", "js/boot.js",
   "css/app.css",
   "js/main.js", "js/core.js", "js/store.js", "js/model.js", "js/ui.js", "js/nav.js", "js/live.js", "js/export.js", "js/content.js", "js/push.js",
-  "js/views/common.js", "js/views/start.js", "js/views/tasks.js", "js/views/money.js", "js/views/pack.js", "js/views/trip.js", "js/views/more.js",
+  "js/views/common.js", "js/views/start.js", "js/views/tasks.js", "js/views/money.js", "js/views/pack.js", "js/views/trip.js", "js/views/more.js", "js/views/home.js",
   "js/vendor/supabase.js", "js/vendor/leaflet.js", "js/vendor/leaflet.css", "js/vendor/jspdf.umd.min.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"
 ];
@@ -59,19 +59,19 @@ self.addEventListener("push", e => {
         if (d.badge > 0) await self.navigator.setAppBadge(d.badge); else await self.navigator.clearAppBadge();
       }
     } catch (x) { }
-    await self.registration.showNotification(d.title || "Kanada 2027", {
-      body: d.body || "", icon: "icons/icon-192.png", tag: d.tag || "k27", data: { url: d.url || "#aufgaben" }
+    await self.registration.showNotification(d.title || "Reisen", {
+      body: d.body || "", icon: "icons/icon-192.png", tag: d.tag || "k27", data: { url: d.url || "#aufgaben", trip: d.trip || "" }
     });
   })());
 });
 self.addEventListener("notificationclick", e => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || "#aufgaben";
+  const dt = e.notification.data || {}, url = dt.url || "#aufgaben", trip = dt.trip || "";
   e.waitUntil((async () => {
     const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of list) {
-      if ("focus" in c) { c.postMessage({ type: "go", url }); return c.focus(); }
+      if ("focus" in c) { c.postMessage({ type: "go", url, trip }); return c.focus(); }
     }
-    return self.clients.openWindow("./" + url);
+    return self.clients.openWindow("./" + (trip ? "?t=" + encodeURIComponent(trip) : "") + url);
   })());
 });

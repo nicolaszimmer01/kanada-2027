@@ -1,7 +1,7 @@
 /* Start: Begrüßung, Klappzahl-Countdown, Ringe, Kacheln, Heute, Rückblick */
-import { esc, ic, fD, fDs, nf, eur, cad, todayISO, dd, wd, tzTime, pdt, wmo, haptic } from "../core.js";
+import { esc, ic, fD, fDs, nf, eur, cad, todayISO, dd, wd, tzTime, pdt, wmo, haptic, FX } from "../core.js";
 import { cfg, setCfg, S } from "../store.js";
-import { trip, ME, NAME, phase, taskStats, packStats, docStats, money, rate, lucken, stats, dayEvents, exps, expE, paidBy, days, jetlagStep, main } from "../model.js";
+import { trip, ME, NAME, phase, taskStats, packStats, docStats, money, rate, lucken, stats, dayEvents, exps, expE, paidBy, days, jetlagStep, main, offsetH } from "../model.js";
 import { A, UI, head } from "./common.js";
 import { BT } from "../core.js";
 
@@ -47,8 +47,9 @@ function clocks() {
   const t = trip(), now = new Date();
   const f = tz => new Intl.DateTimeFormat("de-AT", { timeZone: tz, hour: "2-digit", minute: "2-digit" }).format(now);
   const g = tz => new Intl.DateTimeFormat("de-AT", { timeZone: tz, weekday: "short", day: "2-digit", month: "2-digit" }).format(now);
-  return `<div><span class="sm muted">${esc(t.homeLabel)}</span><b>${f(t.homeTz)}</b><span class="xs muted">${g(t.homeTz)}</span></div><div><span class="sm muted">${esc(t.awayLabel)}</span><b>${f(t.awayTz)}</b><span class="xs muted">${g(t.awayTz)} · −${t.offset} Std.</span></div>`;
+  return `<div><span class="sm muted">${esc(t.homeLabel)}</span><b>${f(t.homeTz)}</b><span class="xs muted">${g(t.homeTz)}</span></div><div><span class="sm muted">${esc(t.awayLabel)}</span><b>${f(t.awayTz)}</b><span class="xs muted">${g(t.awayTz)} · ${offTxt(offsetH(t))}</span></div>`;
 }
+const offTxt = o => o === 0 ? "gleiche Zeit" : (o > 0 ? "−" : "+") + String(Math.abs(o)).replace(".", ",") + " Std.";
 export function tickClocks() { const c = document.getElementById("clk"); if (c) c.innerHTML = clocks(); }
 function wxStrip(from) {
   const W = (cfg("weather").days) || {};
@@ -66,7 +67,7 @@ function tile(k) {
   if (k === "wetter") return wxStrip(todayISO()) || `<p class="sm muted">Ab ${fD(t.weatherFrom)} steht hier täglich das Wetter für euren Übernachtungsort.</p>`;
   if (k === "stat") { const s = stats(); return `<div class="minis" style="margin-top:0"><div><b>${s.days}</b><span>Reisetage</span></div><div><b>${s.booked}/${s.nights}</b><span>Nächte gebucht</span></div><div><b>${s.car}</b><span>Mietwagen-Tage</span></div></div>`; }
   if (k === "budget") return `<a href="#geld" style="color:inherit"><div class="sum2"><span class="big">${eur(mo.plan)}</span><small>${cad(mo.plan * rate())}</small></div><p class="sm muted" style="margin-top:4px">eingeplant · davon bezahlt ${eur(mo.paid)}</p>${mo.budget ? `<div class="track" style="margin-top:12px"><i class="p" style="width:${Math.min(100, mo.plan / mo.budget * 100)}%"></i><i class="b" style="width:${Math.min(100, mo.paid / mo.budget * 100)}%"></i></div><p class="sm muted" style="margin-top:6px">${mo.rest >= 0 ? "noch " + eur(mo.rest) + " frei" : eur(-mo.rest) + " über dem Budget"} von ${eur(mo.budget)}</p>` : `<p class="sm" style="margin-top:8px;color:var(--acc)">Gesamtbudget festlegen</p>`}</a>`;
-  if (k === "kurs") { const r = cfg("rate"); return `<a href="#kurs" style="color:inherit"><div class="sum2"><span class="big">${nf(rate(), 4)}</span><small>CA$ für 1 €</small></div><p class="sm muted" style="margin-top:4px">${r.date ? "EZB-Referenzkurs vom " + fD(r.date) : "Startwert, wird beim nächsten Öffnen mit Internet aktualisiert"}</p></a>`; }
+  if (k === "kurs") { const r = cfg("rate"); return `<a href="#kurs" style="color:inherit"><div class="sum2"><span class="big">${nf(rate(), 4)}</span><small>${esc(FX.sym)} für 1 €</small></div><p class="sm muted" style="margin-top:4px">${r.date ? "EZB-Referenzkurs vom " + fD(r.date) : "Startwert, wird beim nächsten Öffnen mit Internet aktualisiert"}</p></a>`; }
   if (k === "uhren") return `<div class="clocks" id="clk">${clocks()}</div>`;
   return "";
 }

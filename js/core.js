@@ -1,5 +1,5 @@
-/* Kanada 2027 · Grundlagen: Helfer, Symbole, Farbthemen, feste Listen */
-export const VERSION = "1.0.5";
+/* Reisen · Grundlagen: Helfer, Symbole, Farbthemen, feste Listen */
+export const VERSION = "2.0.0";
 
 /* ---------- Text, Datum, Geld ---------- */
 export const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -36,8 +36,33 @@ export function pdt(s) {
 }
 export function tzTime(s, tz) { const d = s instanceof Date ? s : pdt(s); return d ? new Intl.DateTimeFormat("de-AT", { timeZone: tz, hour: "2-digit", minute: "2-digit" }).format(d) : ""; }
 export const nf = (v, d = 2) => (+v || 0).toLocaleString("de-AT", { minimumFractionDigits: d, maximumFractionDigits: d });
-export const eur = v => nf(v, 0) + " €", eur2 = v => nf(v) + " €", cad = v => nf(v, 0) + " CA$", cad2 = v => nf(v) + " CA$";
-export const money = (v, cur, d = 2) => cur === "CAD" ? nf(v, d) + " CA$" : nf(v, d) + " €";
+/* Währungen: Zuhause immer Euro, je Reise eine Fremdwährung (FX, beim Öffnen der Reise gesetzt) */
+export const CUR = {
+  EUR: ["€", "Euro (keine Fremdwährung)"], USD: ["US$", "US-Dollar"], CAD: ["CA$", "Kanadischer Dollar"], GBP: ["£", "Britisches Pfund"],
+  CHF: ["CHF", "Schweizer Franken"], AUD: ["A$", "Australischer Dollar"], NZD: ["NZ$", "Neuseeland-Dollar"], JPY: ["¥", "Japanischer Yen"],
+  NOK: ["NOK", "Norwegische Krone"], SEK: ["SEK", "Schwedische Krone"], DKK: ["DKK", "Dänische Krone"], ISK: ["ISK", "Isländische Krone"],
+  CZK: ["Kč", "Tschechische Krone"], HUF: ["Ft", "Forint"], PLN: ["zł", "Złoty"], RON: ["lei", "Rumänischer Leu"], BGN: ["лв", "Lew"],
+  TRY: ["₺", "Türkische Lira"], THB: ["฿", "Baht"], SGD: ["S$", "Singapur-Dollar"], HKD: ["HK$", "Hongkong-Dollar"], CNY: ["¥", "Renminbi"],
+  KRW: ["₩", "Won"], INR: ["₹", "Rupie"], IDR: ["Rp", "Rupiah"], MYR: ["RM", "Ringgit"], PHP: ["₱", "Philippinischer Peso"],
+  MXN: ["MX$", "Mexikanischer Peso"], BRL: ["R$", "Real"], ZAR: ["R", "Rand"], ILS: ["₪", "Schekel"]
+};
+export const FX = { code: "CAD", sym: "CA$" };
+export function setFx(c) { FX.code = CUR[c] ? c : "EUR"; FX.sym = CUR[FX.code][0]; }
+/** Betrag in Fremdwährung (nicht Euro)? */
+export const isFx = c => !!c && c !== "EUR";
+export const curSym = c => (CUR[c] ? CUR[c][0] : c || "€");
+export const eur = v => nf(v, 0) + " €", eur2 = v => nf(v) + " €";
+export const cad = v => FX.code === "EUR" ? "" : nf(v, 0) + " " + FX.sym, cad2 = v => FX.code === "EUR" ? "" : nf(v) + " " + FX.sym;
+export const money = (v, cur, d = 2) => isFx(cur) ? nf(v, d) + " " + curSym(cur) : nf(v, d) + " €";
+/** Stunden, die eine Zeitzone an einem Tag vor UTC liegt */
+export function tzOffsetH(tz, iso) {
+  try {
+    const d = new Date((iso || todayISO()).slice(0, 10) + "T12:00:00Z");
+    const p = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(d);
+    const g = k => +p.find(x => x.type === k).value;
+    return Math.round((Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute")) - d.getTime()) / 18e5) / 2;
+  } catch (e) { return 0; }
+}
 export function parseAmt(s) {
   s = String(s == null ? "" : s).trim().replace(/\s/g, "").replace(/€|CA\$|\$/g, "");
   if (!s) return NaN;
@@ -180,7 +205,7 @@ export const CAT_ICON = {
 export const DEF_LISTS = {
   groups: ["Dokumente", "Versicherung", "Unterkunft", "Auto und Anreise", "Geld", "Technik", "Zuhause"],
   cats: ["Flüge", "Unterkunft", "Mietwagen", "Sprit", "Essen und Trinken", "Lebensmittel", "Eintritte und Parks", "Parken", "Versicherung", "Souvenirs", "Sonstiges"],
-  pms: ["Karte", "Bar CA$", "Bar €"],
+  pms: ["Karte", "Bar CA$", "Bar €"], // neue Reisen: Bar in ihrer Währung
   packcats: ["Dokumente und Geld", "Kleidung", "Regen- und Kältekleidung", "Schuhe", "Hygiene", "Medikamente", "Technik", "Handgepäck", "Fürs Auto"]
 };
 export const CARPH = ["Front", "Heck", "Fahrerseite", "Beifahrerseite", "Felgen und Reifen", "Windschutzscheibe", "Innenraum", "Tankanzeige und km-Stand"];

@@ -1,36 +1,27 @@
 /* Mehr: Abflugtag, Einreise, Dokumente, Notfall, Merkzettel, Kurs, Einstellungen, Suche, Import */
-import { esc, ic, fD, fDs, nf, parseAmt, todayISO, THEMES, applyTheme, dev, haptic, VERSION, wd } from "../core.js";
-import { S, get, patch, add, remove, restore, cfg, setCfg, syncNow, logout, cacheAllFiles, pendingUploads } from "../store.js";
-import { trip, ME, NAME, abl, docs, docWarn, docStats, soss, memos, shops, packs, openNights, rate, tasks, books, exps, main } from "../model.js";
+import { esc, ic, fD, fDs, nf, parseAmt, todayISO, THEMES, applyTheme, dev, haptic, VERSION, wd, FX, CUR, isFx } from "../core.js";
+import { S, get, patch, add, remove, restore, cfg, setCfg, FIRST, tripScope } from "../store.js";
+import { trip, ME, NAME, abl, docs, docWarn, docStats, soss, memos, shops, packs, openNights, rate, tasks, books, exps, main, offsetH } from "../model.js";
 import { A, UI, head, seg, ck, swRow, filesBlock, groupHead, isClosed, saveUI } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, actionSheet, closeSheet } from "../ui.js";
 import { exportPdf, exportBackup, parseImport, describeImport, applyImport } from "../export.js";
 import { refreshRate } from "../live.js";
 import { INFO } from "../content.js";
 import { go } from "../nav.js";
-import { pushCard } from "../push.js";
+import { syncText } from "./home.js";
 
 const cell = (h, i, t, v, cls = "") => `<a class="cell ${cls}" href="${h}" style="color:inherit"><span class="badge">${ic(i)}</span><span class="sp">${t}</span><span class="v">${v == null ? "" : v}</span>${ic("right", "s chev")}</a>`;
 const btnCell = (a, i, t, v) => `<button class="cell" data-a="${a}" style="width:100%;text-align:left"><span class="badge">${ic(i)}</span><span class="sp">${t}</span><span class="v">${v || ""}</span></button>`;
-export function syncLine() {
-  if (S.mode === "demo") return "Vorschau ohne Datenbank: Änderungen bleiben auf diesem Gerät.";
-  if (S.mode !== "cloud") return "";
-  const t = S.lastSync ? new Date(S.lastSync) : null;
-  const when = t ? new Intl.DateTimeFormat("de-AT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(t) : "noch nie";
-  if (S.status === "offline") return `Offline · Stand vom ${when}${S.outbox.length ? ` · ${S.outbox.length} Änderung${S.outbox.length > 1 ? "en" : ""} warten` : ""}`;
-  if (S.status === "error") return `Abgleich gestört: ${esc(S.err)}`;
-  if (S.status === "sync") return "Wird abgeglichen …";
-  return `Abgeglichen ${when} · für euch beide sichtbar`;
-}
+export function syncLine() { const t = syncText(); return S.mode === "cloud" && S.status === "online" ? t + " · für alle Mitreisenden sichtbar" : t; }
 
 export function vMore() {
   const on = openNights().length, [d, dt] = docStats(), A2 = abl();
   const buy = shops().filter(x => !x.done).length + packs().filter(x => x.buy).length;
   const h = `${head("Mehr")}<a class="srch" href="#suche" style="color:var(--faint)">${ic("search", "s")}<span class="i" style="color:var(--faint)">In allem suchen</span></a>
   <div class="list">${cell("#reise", "plane", "Reise und Buchungen", on ? `<span class="warn">${on} Nächte offen</span>` : "")}${cell("#dokumente", "idcard", "Dokumente", d + "/" + dt)}${cell("#notfall", "sos", "Notfall", "")}</div>
-  <div class="list">${cell("#abflug", "clock", "Abflugtag " + fDs(trip().d0), A2.filter(x => x.done).length + "/" + A2.length)}${cell("#infos", "globe", "Einreise und Verkehr", "")}${cell("#merk", "doc", "Merkzettel", memos().length || "")}</div>
-  <div class="list">${cell("#einkauf", "cart", "Einkaufsliste", buy || "")}${cell("#kurs", "fx", "Wechselkurs", nf(rate(), 4))}${btnCell("pdf", "share", "Als PDF exportieren")}${btnCell("import", "paste", "Von Claude einfügen")}</div>
-  <div class="list">${cell("#einstellungen", "gear", "Einstellungen", esc(NAME(ME())))}</div>
+  <div class="list">${cell("#abflug", "clock", "Abflugtag " + fDs(trip().d0), A2.length ? A2.filter(x => x.done).length + "/" + A2.length : "")}${S.scope === tripScope(FIRST) ? cell("#infos", "globe", "Einreise und Verkehr", "") : ""}${cell("#merk", "doc", "Merkzettel", memos().length || "")}</div>
+  <div class="list">${cell("#einkauf", "cart", "Einkaufsliste", buy || "")}${isFx(FX.code) ? cell("#kurs", "fx", "Wechselkurs", nf(rate(), 4)) : ""}${btnCell("pdf", "share", "Als PDF exportieren")}${btnCell("import", "paste", "Von Claude einfügen")}</div>
+  <div class="list">${cell("#einstellungen", "gear", "Reise-Einstellungen", "")}<button class="cell" data-a="gohome" style="width:100%;text-align:left"><span class="badge">${ic("suitcase")}</span><span class="sp">Alle Reisen und Profil</span><span class="v"></span>${ic("right", "s chev")}</button></div>
   <p class="foot" style="text-align:center">${syncLine()}</p>`;
   return { title: "Mehr", html: h, fab: "menu" };
 }
@@ -40,9 +31,9 @@ export function vAbl() {
   const a = abl(), t = trip(), dn = a.filter(x => x.done).length, j = t.jetlag || {};
   const jl = Object.keys(j).sort();
   let h = head("Abflugtag", `${wd(t.d0)} ${fD(t.d0)} · ${dn} von ${a.length} erledigt`);
-  if (jl.length) h += `<div class="card"><h3>Jetlag-Plan</h3><p class="sm" style="line-height:1.5">${esc(t.awayLabel)} ist ${t.offset} Stunden hinter ${esc(t.homeLabel)}. Schrittweise später schlafen gehen und aufstehen:</p><div class="minis">${jl.map(d => `<div><b>+${j[d]} Std.</b><span>${wd(d)} ${fDs(d)}</span></div>`).join("")}</div><p class="xs muted" style="margin-top:10px">Ab dem Umstieg gilt ${esc(t.awayLabel)}-Zeit. Am besten bis zum Abend wach bleiben.</p></div>`;
+  if (jl.length) h += `<div class="card"><h3>Jetlag-Plan</h3><p class="sm" style="line-height:1.5">${esc(t.awayLabel)} ist ${Math.abs(offsetH(t))} Stunden ${offsetH(t) >= 0 ? "hinter" : "vor"} ${esc(t.homeLabel)}. Schrittweise später schlafen gehen und aufstehen:</p><div class="minis">${jl.map(d => `<div><b>+${j[d]} Std.</b><span>${wd(d)} ${fDs(d)}</span></div>`).join("")}</div><p class="xs muted" style="margin-top:10px">Ab dem Umstieg gilt ${esc(t.awayLabel)}-Zeit. Am besten bis zum Abend wach bleiben.</p></div>`;
   h += `<div class="list">${a.map(x => swRow(`<div class="it${x.done ? " dn" : ""}" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="abldone" data-lp="abl">${ck(x.done, "abldone", x.id)}<span class="tm">${esc(x.tm || "")}</span><div class="tx" data-a="abledit" data-id="${esc(x.id)}"><div class="t">${esc(x.t)}</div>${x.d ? `<div class="s">${esc(x.d)}</div>` : ""}</div></div>`)).join("")}</div>
-  <p class="foot">Die Uhrzeiten sind ein Vorschlag, antippen zum Ändern. Ab Frankfurt gilt ${esc(t.awayLabel)}-Ortszeit.</p>
+  <p class="foot">Die Uhrzeiten sind ein Vorschlag, antippen zum Ändern. Nach dem Umstieg gilt ${esc(t.awayLabel)}-Ortszeit.</p>
   ${dn ? `<button class="btn g" style="margin-top:14px" data-a="ablreset">${ic("refresh")}Alle Häkchen entfernen</button>` : ""}`;
   return { title: "Abflugtag", html: h, fab: () => ablSheet() };
 }
@@ -137,8 +128,8 @@ export function vRate() {
     spark = `<svg viewBox="0 -4 300 68" style="width:100%;height:64px;margin-top:12px" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg><div class="row xs muted" style="justify-content:space-between"><span>${fD(ks[0])} · ${nf(hist[ks[0]], 4)}</span><span>${nf(mn, 4)} bis ${nf(mx, 4)}</span></div>`;
   }
   const h = `${head("Wechselkurs", R.date ? "EZB-Referenzkurs vom " + fD(R.date) : "Startwert, wird mit Internet automatisch aktualisiert")}
-  <div class="card"><div class="big" style="font-size:46px">${nf(r, 4)}</div><p class="muted">CA$ für 1 €</p>${spark}</div>
-  <div class="card"><label class="f" style="margin-top:0"><span>Euro</span><input class="i" inputmode="decimal" id="cvE" value="100" data-live="cvE" style="font-size:24px;font-weight:700"></label><label class="f"><span>Kanadische Dollar</span><input class="i" inputmode="decimal" id="cvC" value="${nf(100 * r)}" data-live="cvC" style="font-size:24px;font-weight:700"></label></div>
+  <div class="card"><div class="big" style="font-size:46px">${nf(r, 4)}</div><p class="muted">${esc(FX.sym)} für 1 €</p>${spark}</div>
+  <div class="card"><label class="f" style="margin-top:0"><span>Euro</span><input class="i" inputmode="decimal" id="cvE" value="100" data-live="cvE" style="font-size:24px;font-weight:700"></label><label class="f"><span>${esc((CUR[FX.code] || ["", FX.code])[1])}</span><input class="i" inputmode="decimal" id="cvC" value="${nf(100 * r)}" data-live="cvC" style="font-size:24px;font-weight:700"></label></div>
   <button class="btn g" data-a="rateNow">${ic("refresh")}Jetzt aktualisieren</button>
   <p class="foot">Bezahlte Posten behalten den Kurs vom Zahltag. Den echten Betrag laut Kreditkarte könnt ihr bei jeder Buchung und Ausgabe eintragen, er hat Vorrang.</p>`;
   return { title: "Wechselkurs", html: h };
@@ -150,34 +141,9 @@ export function liveConv(inp) {
 }
 A.rateNow = async () => { const ok = await refreshRate(true); toast(ok ? "Kurs aktualisiert" : "Kurs gerade nicht erreichbar"); };
 
-/* ---------- Einstellungen ---------- */
-export function vSet() {
-  const me = ME(), th = dev.get("theme", me === "A" ? "beere" : "wald");
-  let h = `${head("Einstellungen")}
-  <div class="card"><h3>${S.mode === "cloud" ? "Dieses Konto gehört" : "Dieses iPhone gehört"}</h3>${seg("me", [["N", NAME("N")], ["A", NAME("A")]], me)}</div>
-  <div class="card"><h3>Farben auf diesem iPhone</h3><div class="themes">${Object.entries(THEMES).map(([k, [n, c]]) => `<button class="${k === th ? "on" : ""}" data-a="theme" data-k="${k}" aria-pressed="${k === th}"><span class="sw" style="background:${c[0]}"><i style="background:linear-gradient(135deg,transparent 50%,${c[4]} 50%)"></i><i style="inset:28% ;border-radius:50%;background:${c[1]}"></i></span>${esc(n)}</button>`).join("")}</div><p class="xs muted">Jede Person wählt auf ihrem iPhone, die Daten bleiben gemeinsam.</p></div>
-  <div class="list">${btnCell("budget", "wallet", "Gesamtbudget", main().budget ? nf(main().budget, 0) + " €" : "festlegen")}${btnCell("startedit", "house", "Startseite anpassen")}</div>`;
-  if (S.mode === "cloud") {
-    const pu = pendingUploads();
-    h += `<div class="card"><h3>Daten</h3><p class="sm">${syncLine()}</p>${pu ? `<p class="sm warn" style="margin-top:6px">${pu} Datei${pu > 1 ? "en warten" : " wartet"} auf das Hochladen.</p>` : ""}<div class="btns"><button class="btn t" data-a="syncnow">${ic("refresh")}Abgleichen</button><button class="btn t" data-a="cacheall">${ic("download")}Dateien offline</button></div><p class="xs muted">Angemeldet als ${esc(S.user ? S.user.email : "")}</p></div>`;
-  } else if (S.mode === "demo") h += `<div class="card"><h3>Vorschau</h3><p class="sm">${syncLine()}</p></div>`;
-  h += pushCard();
-  h += `<div class="list">${btnCell("import", "paste", "Von Claude einfügen")}${btnCell("backup", "download", "Sicherung exportieren")}</div>
-  <div class="card"><h3>App auf den Home-Bildschirm</h3><ol class="sm" style="padding-left:20px;margin:0;line-height:1.6"><li>Die Adresse der App in Safari öffnen.</li><li>Auf „…“ neben der Adressleiste tippen, dann „Teilen“.</li><li>„Zum Home-Bildschirm“ wählen.</li><li>„Als Web-App öffnen“ eingeschaltet lassen und „Hinzufügen“.</li></ol></div>
-  ${S.mode === "cloud" ? `<button class="btn d" data-a="logout">${ic("logout")}Abmelden</button>` : ""}
-  <p class="foot" style="text-align:center;margin-top:16px">Version ${VERSION}</p>`;
-  return { title: "Einstellungen", html: h };
-}
-A.theme = el => { dev.set("theme", el.dataset.k); applyTheme(el.dataset.k); haptic(); };
+/* ---------- Einstellungen: siehe home.js (Reise-Einstellungen und Profil) ---------- */
 A.startedit = () => { UI.edit = true; go("#start"); };
-A.syncnow = async () => { await syncNow(); toast(S.status === "online" ? "Abgeglichen" : "Abgleich gerade nicht möglich"); };
-A.cacheall = async () => { toast("Dateien werden geladen …"); const n = await cacheAllFiles(); toast(n ? `${n} Datei${n > 1 ? "en" : ""} offline verfügbar` : "Noch keine Dateien"); };
-A.backup = () => exportBackup();
 A.pdf = () => exportPdf();
-A.logout = async () => {
-  const c = await actionSheet(S.outbox.length ? `${S.outbox.length} Änderungen sind noch nicht abgeglichen. Trotzdem abmelden?` : "Von diesem iPhone abmelden? Die Daten bleiben in der Datenbank.", [{ label: "Abmelden", danger: true, value: true }]);
-  if (c) { await logout(true); location.reload(); }
-};
 
 /* ---------- Suche ---------- */
 export function vSearch() {
@@ -213,7 +179,7 @@ A.import = () => {
 };
 function impPreview(r) {
   const box = r.querySelector("#impP");
-  try { const items = parseImport(fv(r, "code")); box.innerHTML = `<div class="list" style="margin-top:12px;background:var(--fill)">${items.map(it => `<div class="cell plain" style="background:none">${ic("plus", "s okc")}<span class="sp sm">${esc(describeImport(it))}</span></div>`).join("")}</div><p class="foot">Mit dem Häkchen oben rechts übernehmen.</p>`; }
+  try { const items = parseImport(fv(r, "code")); box.innerHTML = `<div class="list" style="margin-top:12px;background:var(--fill)">${items.map(it => `<div class="cell plain" style="background:none">${ic("plus", "s okc")}<span class="sp sm">${esc(describeImport(it, items))}</span></div>`).join("")}</div><p class="foot">Mit dem Häkchen oben rechts übernehmen.</p>`; }
   catch (e) { box.innerHTML = fv(r, "code") ? `<p class="sm red" style="margin:10px 4px">${esc(e.message)}</p>` : ""; }
 }
 A.impclip = async el => {

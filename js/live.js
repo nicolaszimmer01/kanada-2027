@@ -1,25 +1,28 @@
-/* Kanada 2027 · Live-Daten direkt aus dem Netz: EZB-Kurs (Frankfurter), Wetter und Orte (Open-Meteo), Karte (Leaflet) */
-import { todayISO, addDays, dev } from "./core.js";
-import { cfg, setCfg } from "./store.js";
+/* Reisen · Live-Daten direkt aus dem Netz: EZB-Kurs (Frankfurter), Wetter und Orte (Open-Meteo), Karte (Leaflet) */
+import { todayISO, addDays, dev, isFx } from "./core.js";
+import { cfg, setCfg, S } from "./store.js";
 import { trip, nightPlace } from "./model.js";
 
+/** Kurs der Reisewährung (gilt für die geöffnete Reise) */
 export async function refreshRate(force) {
-  if (!navigator.onLine) return false;
-  if (!force && Date.now() - dev.get("rateAt", 0) < 3 * 3600e3) return false;
-  const urls = ["https://api.frankfurter.dev/v1/latest?base=EUR&symbols=CAD", "https://api.frankfurter.app/latest?from=EUR&to=CAD"];
+  const c = trip().cur;
+  if (!navigator.onLine || !S.scope || !isFx(c)) return false;
+  const seen = dev.get("rateAt", {}); const at = typeof seen === "object" && seen ? seen : {};
+  if (!force && Date.now() - (at[S.scope + c] || 0) < 3 * 3600e3) return false;
+  const urls = [`https://api.frankfurter.dev/v1/latest?base=EUR&symbols=${c}`, `https://api.frankfurter.app/latest?from=EUR&to=${c}`];
   for (const u of urls) {
     try {
       const res = await fetch(u, { cache: "no-store" });
       if (!res.ok) continue;
       const j = await res.json();
-      const v = j && j.rates && j.rates.CAD;
+      const v = j && j.rates && j.rates[c];
       if (!v) continue;
-      dev.set("rateAt", Date.now());
-      const r = cfg("rate");
-      if (r.v !== v || r.date !== j.date) {
-        const hist = Object.assign({}, r.hist || {}); hist[j.date] = v;
+      at[S.scope + c] = Date.now(); dev.set("rateAt", at);
+      const r = cfg("rate"), same = (r.cur || "CAD") === c;
+      if (!same || r.v !== v || r.date !== j.date) {
+        const hist = same ? Object.assign({}, r.hist || {}) : {}; hist[j.date] = v;
         const ks = Object.keys(hist).sort(); while (ks.length > 120) delete hist[ks.shift()];
-        setCfg("rate", { v, date: j.date, src: "EZB", at: new Date().toISOString(), hist });
+        setCfg("rate", { v, cur: c, date: j.date, src: "EZB", at: new Date().toISOString(), hist });
       }
       return true;
     } catch (e) { /* nächster Versuch */ }
@@ -29,8 +32,9 @@ export async function refreshRate(force) {
 
 export async function refreshWeather(force) {
   const t = trip(), today = todayISO();
-  if (!navigator.onLine || today < t.weatherFrom || today > t.d1) return false;
-  if (!force && Date.now() - dev.get("wxAt", 0) < 3 * 3600e3) return false;
+  if (!navigator.onLine || !S.scope || today < t.weatherFrom || today > t.d1) return false;
+  const seen = dev.get("wxAt", {}); const at = typeof seen === "object" && seen ? seen : {};
+  if (!force && Date.now() - (at[S.scope] || 0) < 3 * 3600e3) return false;
   const want = new Map();
   for (let d = today < t.d0 ? t.d0 : today; d <= t.d1 && d <= addDays(today, 15); d = addDays(d, 1)) {
     const p = nightPlace(d) || nightPlace(addDays(d, -1));
@@ -50,7 +54,7 @@ export async function refreshWeather(force) {
     } catch (e) { }
   }
   Object.keys(out).forEach(d => { if (d < addDays(today, -1)) delete out[d]; });
-  dev.set("wxAt", Date.now());
+  at[S.scope] = Date.now(); dev.set("wxAt", at);
   setCfg("weather", { days: out, at: new Date().toISOString() });
   return true;
 }

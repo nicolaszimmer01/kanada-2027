@@ -1,6 +1,6 @@
-/* Kanada 2027 · abgeleitete Werte: Reise, Geld, Lücken, Tage */
-import { todayISO, dd, addDays, fDs, fD, fT, eur2, cad2, BT, DEF_LISTS, dev } from "./core.js";
-import { all, cfg, get } from "./store.js";
+/* Reisen · abgeleitete Werte der geöffneten Reise: Reise, Geld, Lücken, Tage */
+import { todayISO, dd, addDays, fDs, fD, fT, eur2, money as fmtM, BT, DEF_LISTS, isFx, tzOffsetH } from "./core.js";
+import { all, cfg, get, tripOf } from "./store.js";
 
 export function trip() {
   const t = cfg("trip");
@@ -9,23 +9,32 @@ export function trip() {
     title: t.title || "Reise", d0, d1,
     depart: t.depart || d0 + "T09:00:00", departLabel: t.departLabel || "",
     lastNight: t.lastNight || addDays(d1, -2),
-    persons: Object.assign({ N: "N", A: "A" }, t.persons || {}),
+    persons: t.persons && Object.keys(t.persons).length ? t.persons : { N: "N", A: "A" },
     homeTz: t.homeTz || "Europe/Vienna", homeLabel: t.homeLabel || "Zuhause",
     awayTz: t.awayTz || "America/Edmonton", awayLabel: t.awayLabel || "Kanada",
-    offset: t.offset || 8,
+    cur: t.cur || "CAD", country: t.country || "",
     jetlag: t.jetlag || {},
     weatherFrom: t.weatherFrom || addDays(d0, -7),
     lists: Object.assign({}, DEF_LISTS, t.lists || {}),
     pmDefault: t.pmDefault || {}
   };
 }
-export const ME = () => dev.get("me", "");
+/** Stunden, die das Reiseziel hinter zuhause liegt (z. B. 8), bei Zielen weiter östlich negativ */
+export function offsetH(t = trip()) { return tzOffsetH(t.homeTz, t.d0) - tzOffsetH(t.awayTz, t.d0); }
+/** Mein Kürzel in der geöffneten Reise (z. B. N) */
+export const ME = () => { const t = tripOf(); return (t && t.person) || ""; };
 export const NAME = p => trip().persons[p] || p || "";
 export const other = p => (p === "N" ? "A" : "N");
 export function days() { const t = trip(), a = []; for (let d = t.d0; d <= t.d1; d = addDays(d, 1)) a.push(d); return a; }
 export function nights() { const t = trip(), a = []; for (let d = t.d0; d <= t.lastNight; d = addDays(d, 1)) a.push(d); return a; }
 export function phase() { const t = trip(), d = todayISO(); return d < t.d0 ? "vor" : d > t.d1 ? "nach" : "reise"; }
-export const rate = () => +(cfg("rate").v) || 1.55;
+/** Kurs: Fremdwährung für 1 € (bei Euro-Reisen 1) */
+export function rate() {
+  const c = trip().cur, r = cfg("rate");
+  if (!isFx(c)) return 1;
+  if (+r.v && (r.cur || "CAD") === c) return +r.v;
+  return c === "CAD" ? 1.55 : 1;
+}
 export const main = () => cfg("main");
 
 /* ---------- Listen ---------- */
@@ -59,10 +68,10 @@ export function docStats() { const d = docs(); return [d.filter(x => x.st === "v
 export function bookE(b) {
   if (!b.price) return 0;
   if (b.ccEur) return +b.ccEur;
-  if (b.cur !== "CAD") return +b.price;
+  if (!isFx(b.cur)) return +b.price;
   return +b.price / ((b.pay === "bezahlt" && b.payRate) ? b.payRate : rate());
 }
-export function expE(x) { if (x.ccEur) return +x.ccEur; return x.cur === "CAD" ? (+x.amt) / (x.rate || rate()) : +x.amt; }
+export function expE(x) { if (x.ccEur) return +x.ccEur; return isFx(x.cur) ? (+x.amt) / (x.rate || rate()) : +x.amt; }
 export function bookCat(b) { return BT[b.ty] ? BT[b.ty].cat : "Sonstiges"; }
 export function money() {
   const cats = trip().lists.cats;
@@ -121,7 +130,7 @@ export function lucken() {
   if (on.length) L.push({ r: 0, t: on.length + (on.length === 1 ? " Nacht" : " Nächte") + " ohne Unterkunft", s: rangeText(on), h: "#reise" });
   books().forEach(b => {
     if (b.ph) { L.push({ r: 0, t: b.t + ": noch nicht gebucht", s: "", h: "#buchung/" + b.id }); return; }
-    if (b.price && b.pay !== "bezahlt") L.push({ r: 0, t: b.t + ": " + (b.pay === "Anzahlung" ? "Restzahlung offen" : "noch nicht bezahlt"), s: (b.cur === "CAD" ? cad2(b.price) : eur2(b.price)) + (b.vorOrt ? " · Zahlung vor Ort" : ""), h: "#buchung/" + b.id });
+    if (b.price && b.pay !== "bezahlt") L.push({ r: 0, t: b.t + ": " + (b.pay === "Anzahlung" ? "Restzahlung offen" : "noch nicht bezahlt"), s: fmtM(b.price, b.cur) + (b.vorOrt ? " · Zahlung vor Ort" : ""), h: "#buchung/" + b.id });
     if (b.storno) { const n = dd(todayISO(), b.storno); if (n >= 0 && n <= 30) L.unshift({ r: 1, t: "Kostenlose Stornierung endet " + (n === 0 ? "heute" : n === 1 ? "morgen" : "in " + n + " Tagen"), s: b.t + " · bis " + fD(b.storno), h: "#buchung/" + b.id }); }
   });
   return L;

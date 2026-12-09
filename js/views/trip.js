@@ -1,6 +1,6 @@
 /* Reise: Zeitstrahl, Liste, Karte; Buchungen als Wallet-Tickets */
-import { esc, ic, fD, fDs, fT, wd, dd, nf, eur2, cad2, money as fmt, parseAmt, todayISO, tzTime, wmo, BT, BTO, CARPH, haptic } from "../core.js";
-import { get, patch, add, remove, restore, cfg, S } from "../store.js";
+import { esc, ic, fD, fDs, fT, wd, dd, nf, eur2, cad2, money as fmt, parseAmt, todayISO, tzTime, wmo, BT, BTO, CARPH, haptic, FX, isFx, curSym, tzOffsetH } from "../core.js";
+import { get, patch, add, remove, restore, cfg, S, FIRST, tripScope } from "../store.js";
 import { trip, NAME, ME, books, days, nights, openNights, rangeText, dayEvents, exps, expE, bookE, rate, places } from "../model.js";
 import { A, UI, head, seg, filesBlock, saveUI } from "./common.js";
 import { sheet, fv, toast, confirmDel, contextMenu, closeSheet } from "../ui.js";
@@ -10,8 +10,18 @@ import { expSheet } from "./money.js";
 import { go } from "../nav.js";
 
 const AIRPORTS = { YYC: [51.1315, -114.0106, "Flughafen Calgary (YYC)"], YEG: [53.3097, -113.58, "Flughafen Edmonton (YEG)"], YVR: [49.1947, -123.1792, "Flughafen Vancouver (YVR)"] };
-const TZ = [["+02:00", "Mitteleuropa (Sommerzeit)"], ["-06:00", "Calgary (Alberta)"], ["-07:00", "Vancouver (BC)"]];
-const offOf = s => { const m = String(s || "").match(/([+-]\d\d:\d\d)$/); return m ? m[1] : "-06:00"; };
+const TZK = [["+02:00", "Mitteleuropa (Sommerzeit)"], ["-06:00", "Calgary (Alberta)"], ["-07:00", "Vancouver (BC)"]];
+const offStr = h => (h < 0 ? "-" : "+") + String(Math.floor(Math.abs(h))).padStart(2, "0") + ":" + (Math.abs(h) % 1 ? "30" : "00");
+/** Zeitzonen zur Auswahl: Kanada wie bisher, sonst Zuhause und Reiseziel der Reise */
+function tzList(cur) {
+  const t = trip();
+  let L = S.scope === tripScope(FIRST) ? TZK.slice() : [[offStr(tzOffsetH(t.awayTz, t.d0)), t.awayLabel], [offStr(tzOffsetH(t.homeTz, t.d0)), t.homeLabel]];
+  L = L.filter((x, i) => L.findIndex(y => y[0] === x[0]) === i);
+  if (cur && !L.some(x => x[0] === cur)) L.push([cur, "UTC " + cur]);
+  return L;
+}
+const awayOff = d => offStr(tzOffsetH(trip().awayTz, d || trip().d0));
+const offOf = s => { const m = String(s || "").match(/([+-]\d\d:\d\d)$/); return m ? m[1] : awayOff(); };
 const mapsUrl = b => b.addr ? "https://maps.apple.com/?q=" + encodeURIComponent(b.addr) : b.lat != null ? `https://maps.apple.com/?ll=${b.lat},${b.lng}&q=${encodeURIComponent(b.t)}` : "";
 const nightsOf = b => b.ty === "Hotel" && b.start && b.end ? dd(b.start, b.end) : 0;
 const payPill = b => { const st = b.pay === "bezahlt" ? "ok" : b.pay === "Anzahlung" ? "w" : "r"; return `<span class="pill ${st}">${esc(b.pay || "offen")}${b.vorOrt && b.pay !== "bezahlt" ? " · vor Ort" : ""}</span>`; };
@@ -175,12 +185,12 @@ export function vBook(id) {
   const r = rate(), t = trip(), e = bookE(b), maps = mapsUrl(b), f0 = (b.files || [])[0];
   let h = ticket(b, false);
   h += `<div class="acts">${maps ? `<a href="${esc(maps)}" target="_blank" rel="noopener">${ic("map")}Karten</a>` : `<button disabled>${ic("map")}Karten</button>`}<button data-a="copy" data-v="${esc(b.nr || "")}"${b.nr ? "" : " disabled"}>${ic("copy")}Nummer</button><button data-a="fopen" data-id="${esc(id)}" data-fid="${f0 ? esc(f0.id) : ""}"${f0 ? "" : " disabled"}>${ic("doc")}Bestätigung</button><button data-a="icsB" data-id="${esc(id)}">${ic("calplus")}Kalender</button></div>`;
-  if (b.ty === "Flug" && b.legs) h += `<div class="list">${b.legs.map(l => `<div class="it"><span class="badge" style="background:${BT.Flug.c}">${ic("plane")}</span><div class="tx"><div class="t">${esc(l.nr)} · ${esc(l.f)} → ${esc(l.to)}</div><div class="s">${wd(l.dep)} ${fDs(l.dep)} ${fT(l.dep)} – ${fT(l.arr)}${l.arr.slice(0, 10) !== l.dep.slice(0, 10) ? " (+1)" : ""} Ortszeit · ab ${tzTime(l.dep, t.homeTz)} Wiener Zeit</div></div><a class="gbtn" href="https://www.flightradar24.com/data/flights/${esc(l.nr.toLowerCase())}" target="_blank" rel="noopener" style="height:34px;font-size:13px">Live</a></div>`).join("")}</div>`;
-  if (b.price) h += `<div class="card"><span class="sm muted">Kosten</span><div class="sum2"><span class="big">${eur2(e)}</span><small>${cad2(b.cur === "CAD" ? b.price : e * r)}</small></div><p class="xs muted" style="margin-top:4px">Gebucht in ${b.cur === "CAD" ? "CA$" : "Euro"}${b.ccEur ? " · echter Kartenbetrag eingetragen" : b.cur === "CAD" ? b.pay === "bezahlt" && b.payRate ? " · Kurs vom Zahltag " + nf(b.payRate, 4) : " · aktueller Kurs " + nf(r, 4) : ""}</p></div>`;
+  if (b.ty === "Flug" && b.legs) h += `<div class="list">${b.legs.map(l => `<div class="it"><span class="badge" style="background:${BT.Flug.c}">${ic("plane")}</span><div class="tx"><div class="t">${esc(l.nr)} · ${esc(l.f)} → ${esc(l.to)}</div><div class="s">${wd(l.dep)} ${fDs(l.dep)} ${fT(l.dep)} – ${fT(l.arr)}${l.arr.slice(0, 10) !== l.dep.slice(0, 10) ? " (+1)" : ""} Ortszeit · ab ${tzTime(l.dep, t.homeTz)} ${t.homeTz === "Europe/Vienna" ? "Wiener Zeit" : esc(t.homeLabel) + "-Zeit"}</div></div><a class="gbtn" href="https://www.flightradar24.com/data/flights/${esc(l.nr.toLowerCase())}" target="_blank" rel="noopener" style="height:34px;font-size:13px">Live</a></div>`).join("")}</div>`;
+  if (b.price) h += `<div class="card"><span class="sm muted">Kosten</span><div class="sum2"><span class="big">${eur2(e)}</span><small>${isFx(b.cur) ? fmt(b.price, b.cur) : cad2(e * r)}</small></div><p class="xs muted" style="margin-top:4px">Gebucht in ${isFx(b.cur) ? esc(curSym(b.cur)) : "Euro"}${b.ccEur ? " · echter Kartenbetrag eingetragen" : isFx(b.cur) ? b.pay === "bezahlt" && b.payRate ? " · Kurs vom Zahltag " + nf(b.payRate, 4) : " · aktueller Kurs " + nf(r, 4) : ""}</p></div>`;
   const chips = (k, arr, lab) => `<div class="chips">${arr.map(v => `<button class="chip${b[k] === v ? " on" : ""}" data-a="bset" data-k="${k}" data-v="${esc(v)}" data-id="${esc(id)}">${esc(lab ? lab(v) : v)}</button>`).join("")}</div>`;
   h += `<div class="card"><h3>Bezahlung</h3>${chips("pay", ["offen", "Anzahlung", "bezahlt"])}<span class="sm muted">Bezahlt von</span>${chips("who", ["N", "A"], NAME)}<span class="sm muted">Zahlungsmittel</span>${chips("pm", t.lists.pms)}
   <div class="row" style="margin:4px 0 6px"><span class="sp">Für beide (wird geteilt)</span><button class="switch${b.shared !== false ? " on" : ""}" data-a="bshare" data-id="${esc(id)}" role="switch" aria-checked="${b.shared !== false}" aria-label="Geteilt"></button></div>
-  ${b.price && b.cur === "CAD" ? `<label class="f"><span>Echter Betrag laut Kreditkarte in €</span><input class="i" inputmode="decimal" data-f="ccEur" data-num="1" data-id="${esc(id)}" value="${b.ccEur ? nf(b.ccEur) : ""}" placeholder="optional"></label>` : ""}</div>`;
+  ${b.price && isFx(b.cur) ? `<label class="f"><span>Echter Betrag laut Kreditkarte in €</span><input class="i" inputmode="decimal" data-f="ccEur" data-num="1" data-id="${esc(id)}" value="${b.ccEur ? nf(b.ccEur) : ""}" placeholder="optional"></label>` : ""}</div>`;
   h += `<div class="card"><h3>Details</h3><dl class="kv">${b.addr ? `<dt>Adresse</dt><dd>${esc(b.addr)}</dd>` : ""}${b.nr ? `<dt>Nummer</dt><dd>${esc(b.nr)}</dd>` : ""}${b.storno ? `<dt>Storno</dt><dd>kostenlos bis ${fD(b.storno)}</dd>` : ""}${b.phone ? `<dt>Telefon</dt><dd><a href="tel:${esc(b.phone.replace(/[^\d+]/g, ""))}">${esc(b.phone)}</a></dd>` : ""}${b.vorOrt ? `<dt>Zahlung</dt><dd>vor Ort</dd>` : ""}</dl>
   <label class="f"><span>Notizen</span><textarea class="i" data-f="notes" data-id="${esc(id)}" placeholder="Notizen">${esc(b.notes || "")}</textarea></label></div>`;
   if (b.ty === "Hotel") h += `<div class="card"><h3>Vor Ort</h3><div class="two"><label class="f" style="margin-top:0"><span>Zimmer</span><input class="i" data-f="room" data-id="${esc(id)}" value="${esc(b.room || "")}" placeholder="Nr."></label><label class="f" style="margin-top:0"><span>Frühstück</span><input class="i" data-f="breakfast" data-id="${esc(id)}" value="${esc(b.breakfast || "")}" placeholder="z. B. 6:30–10:00"></label></div><div class="two"><label class="f"><span>WLAN-Name</span><input class="i" data-f="wifi" data-id="${esc(id)}" value="${esc(b.wifi || "")}"></label><label class="f"><span>WLAN-Passwort</span><input class="i" data-f="wifipw" data-id="${esc(id)}" value="${esc(b.wifipw || "")}"></label></div></div>`;
@@ -210,32 +220,32 @@ A.bset = (el, id) => {
 };
 A.bshare = (el, id) => { const b = get(id); patch(id, { shared: b.shared === false }); haptic(); };
 A.carph = (el, id) => { const b = get(id), k = el.dataset.k, a = (b[k] || []).slice(); a[+el.dataset.i] = !a[+el.dataset.i]; patch(id, { [k]: a }); haptic(); };
-A.tank = (el, id) => expSheet(null, { cat: "Sprit", bid: id, note: "Tankstopp", cur: "CAD" });
+A.tank = (el, id) => expSheet(null, { cat: "Sprit", bid: id, note: "Tankstopp", cur: isFx(FX.code) ? FX.code : "EUR" });
 A.bedit = (el, id) => bookSheet(id);
 A.bdel = async (el, id) => { if (!(await confirmDel("Diese Buchung löschen?"))) return; remove(id); go("#reise"); toast("Buchung gelöscht", { undo: () => restore(id) }); };
-A.newhotel = el => { const d = el.dataset.d; bookSheet(null, { ty: "Hotel", start: d + "T15:00-06:00", end: addDay(d) + "T11:00-06:00" }); };
+A.newhotel = el => { const d = el.dataset.d; bookSheet(null, { ty: "Hotel", start: d + "T15:00" + awayOff(d), end: addDay(d) + "T11:00" + awayOff(addDay(d)) }); };
 const addDay = d => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + 1); return todayISO(x); };
 
 /* ---------- Buchung eintragen / bearbeiten ---------- */
 function legRow(l, i) {
-  const tzs = v => `<select class="i" name="lt${i}_${v}">${TZ.map(([o, n]) => `<option value="${o}"${offOf(l[v]) === o ? " selected" : ""}>${n}</option>`).join("")}</select>`;
+  const tzs = v => `<select class="i" name="lt${i}_${v}">${tzList(offOf(l[v])).map(([o, n]) => `<option value="${o}"${offOf(l[v]) === o ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
   return `<div class="card" style="background:var(--fill);margin:10px 0 0" data-leg="${i}"><div class="two"><label class="f" style="margin-top:0"><span>Flugnummer</span><input class="i" name="ln${i}" value="${esc(l.nr || "")}" placeholder="DE2440"></label><div class="two"><label class="f" style="margin-top:0"><span>Von</span><input class="i" name="lf${i}" value="${esc(l.f || "")}" maxlength="3" style="text-transform:uppercase"></label><label class="f" style="margin-top:0"><span>Nach</span><input class="i" name="lo${i}" value="${esc(l.to || "")}" maxlength="3" style="text-transform:uppercase"></label></div></div>
   <label class="f"><span>Abflug (Ortszeit)</span><input class="i" type="datetime-local" name="ld${i}" value="${esc((l.dep || "").slice(0, 16))}"></label>${tzs("dep")}
   <label class="f"><span>Ankunft (Ortszeit)</span><input class="i" type="datetime-local" name="la${i}" value="${esc((l.arr || "").slice(0, 16))}"></label>${tzs("arr")}</div>`;
 }
 export function bookSheet(id, pre) {
-  const x = id ? get(id) : Object.assign({ ty: "Hotel", cur: "CAD", pay: "offen", shared: true }, pre || {});
+  const x = id ? get(id) : Object.assign({ ty: "Hotel", cur: isFx(FX.code) ? FX.code : "EUR", pay: "offen", shared: true }, pre || {});
   if (!x) return;
   const legs = x.legs && x.legs.length ? x.legs : [{}];
   const body = `<label class="f" style="margin-top:0"><span>Art</span><select class="i" name="ty" data-live="bty">${BTO.map(t => `<option${t === x.ty ? " selected" : ""}>${t}</option>`).join("")}</select></label>
   <label class="f"><span>Name</span><input class="i" name="t" value="${esc(x.ph ? x.t : x.t || "")}" placeholder="z. B. Lodge am See"></label>
   <div id="bkL"${x.ty === "Flug" ? "" : " hidden"}><span class="f"><span>Teilstrecken</span></span><div id="legs">${legs.map(legRow).join("")}</div><button type="button" class="btn t" style="margin-top:10px" data-a="addleg">${ic("plus")}Teilstrecke hinzufügen</button></div>
   <div id="bkT"${x.ty === "Flug" ? " hidden" : ""}><div class="two"><label class="f"><span>Beginn / Check-in</span><input class="i" type="datetime-local" name="start" value="${esc((x.start || "").slice(0, 16))}"></label><label class="f"><span>Ende / Check-out</span><input class="i" type="datetime-local" name="end" value="${esc((x.end || "").slice(0, 16))}"></label></div>
-  <label class="f"><span>Zeitzone</span><select class="i" name="tz">${TZ.map(([o, n]) => `<option value="${o}"${offOf(x.start) === o ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
+  <label class="f"><span>Zeitzone</span><select class="i" name="tz">${tzList(offOf(x.start)).map(([o, n]) => `<option value="${o}"${offOf(x.start) === o ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label></div>
   <div class="two"><label class="f"><span>Ort</span><input class="i" name="place" value="${esc(x.place || "")}" placeholder="z. B. Jasper"></label><label class="f"><span>Buchungsnummer</span><input class="i" name="nr" value="${esc(x.nr || "")}"></label></div>
   <label class="f"><span>Adresse</span><input class="i" name="addr" value="${esc(x.addr || "")}"></label>
   <label class="f"><span>Koordinaten (für Karte und Wetter)</span><div class="inl"><input class="i" name="ll" value="${x.lat != null && x.lat !== "" ? esc(x.lat + ", " + x.lng) : ""}" placeholder="über „Suchen“ oder 52.87, -118.08"><button type="button" class="gbtn" data-a="geo">${ic("search", "s")}Suchen</button></div></label><div id="geoR"></div>
-  <div class="two"><label class="f"><span>Preis</span><input class="i" name="price" inputmode="decimal" value="${x.price ? nf(x.price) : ""}"></label><label class="f"><span>Währung</span><select class="i" name="cur"><option value="CAD"${x.cur === "CAD" ? " selected" : ""}>CA$</option><option value="EUR"${x.cur !== "CAD" ? " selected" : ""}>€</option></select></label></div>
+  <div class="two"><label class="f"><span>Preis</span><input class="i" name="price" inputmode="decimal" value="${x.price ? nf(x.price) : ""}"></label><label class="f"><span>Währung</span><select class="i" name="cur">${[...new Set([FX.code, isFx(x.cur) ? x.cur : "EUR", "EUR"])].map(c => `<option value="${esc(c)}"${(x.cur || "EUR") === c ? " selected" : ""}>${esc(curSym(c))}</option>`).join("")}</select></label></div>
   <div class="two"><label class="f"><span>Kostenlos stornierbar bis</span><input class="i" type="date" name="storno" value="${esc(x.storno || "")}"></label><label class="f"><span>Telefon</span><input class="i" type="tel" name="phone" value="${esc(x.phone || "")}"></label></div>
   <label class="row" style="margin-top:16px"><span class="sp">Zahlung vor Ort</span><input type="checkbox" name="vorOrt" ${x.vorOrt ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--acc)"></label>`;
   sheet({

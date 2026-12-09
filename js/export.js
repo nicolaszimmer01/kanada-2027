@@ -1,6 +1,6 @@
-/* Kanada 2027 · Ausgabe: Kalender (.ics), Excel (.xlsx), PDF, Teilen, Import-Code von Claude, Sicherung */
-import { fD, fT, nf, todayISO, pdt, BT, eur2, cad2 } from "./core.js";
-import { S, tempLink, cloudReady, all, get, patch, add } from "./store.js";
+/* Reisen · Ausgabe: Kalender (.ics), Excel (.xlsx), PDF, Teilen, Import-Code von Claude, Sicherung */
+import { fD, fT, nf, todayISO, pdt, BT, eur2, cad2, money as fmtM, isFx, FX } from "./core.js";
+import { S, tempLink, cloudReady, all, get, patch, add, getIn, patchIn, addIn, itemsIn, tripScope, tripOf } from "./store.js";
 import { trip, NAME, books, tasks, packs, exps, soss, money, rate, bookE, expE, chk, bookCat, docs } from "./model.js";
 import { toast } from "./ui.js";
 
@@ -107,9 +107,9 @@ export function xlsx(sheets) {
 export async function exportExcel() {
   const r2 = v => Math.round(v * 100) / 100;
   const A = [["Datum", "Beschreibung", "Kategorie", "Betrag", "Währung", "in Euro", "Bezahlt von", "Zahlungsmittel", "Für"]];
-  exps().slice().sort((a, b) => (a.date || "").localeCompare(b.date || "")).forEach(x => A.push([fD(x.date), x.note || "", x.cat || "", r2(+x.amt || 0), x.cur === "CAD" ? "CA$" : "EUR", r2(expE(x)), NAME(x.who), x.pm || "", (x.split || "G") === "G" ? "geteilt" : "nur " + NAME(x.split)]));
+  exps().slice().sort((a, b) => (a.date || "").localeCompare(b.date || "")).forEach(x => A.push([fD(x.date), x.note || "", x.cat || "", r2(+x.amt || 0), isFx(x.cur) ? x.cur : "EUR", r2(expE(x)), NAME(x.who), x.pm || "", (x.split || "G") === "G" ? "geteilt" : "nur " + NAME(x.split)]));
   const B = [["Buchung", "Art", "Beginn", "Ende", "Preis", "Währung", "in Euro", "Status", "Bezahlt von", "Nummer"]];
-  books().filter(b => !b.ph).forEach(b => B.push([b.t, b.ty, fD(b.start), fD(b.end), r2(+b.price || 0), b.cur === "CAD" ? "CA$" : "EUR", r2(bookE(b)), b.pay || "", NAME(b.who), b.nr || ""]));
+  books().filter(b => !b.ph).forEach(b => B.push([b.t, b.ty, fD(b.start), fD(b.end), r2(+b.price || 0), isFx(b.cur) ? b.cur : "EUR", r2(bookE(b)), b.pay || "", NAME(b.who), b.nr || ""]));
   const mo = money();
   const C = [["Kategorie", "Eingeplant in Euro", "Bezahlt in Euro"]];
   Object.keys(mo.byCat).forEach(c => { if (mo.byCat[c].p) C.push([c, r2(mo.byCat[c].p), r2(mo.byCat[c].b)]); });
@@ -135,7 +135,7 @@ export async function exportPdf() {
   const line = (t, sz = 10, b = false, ind = 14) => { doc.setFont("helvetica", b ? "bold" : "normal"); doc.setFontSize(sz); doc.splitTextToSize(P(t), 196 - ind).forEach(l => { if (y > 282) { doc.addPage(); y = 18; } doc.text(l, ind, y); y += sz * 0.45; }); };
   const H = t => { y += 4; line(t, 14, true); y += 1; };
   line(T.title, 22, true); y += 1;
-  line(`${fD(T.d0)} bis ${fD(T.d1)} · Stand ${fD(todayISO())} · 1 € = ${nf(rate(), 4)} CA$`, 9);
+  line(`${fD(T.d0)} bis ${fD(T.d1)} · Stand ${fD(todayISO())} ${isFx(FX.code) ? ` · 1 € = ${nf(rate(), 4)} ${FX.sym}` : ""}`, 9);
   H("Buchungen");
   books().slice().sort((a, b) => (a.start || "z").localeCompare(b.start || "z")).forEach(b => {
     line((b.ph ? "[noch offen] " : "") + b.ty + ": " + b.t, 11, true);
@@ -144,7 +144,7 @@ export async function exportPdf() {
     if (b.addr) line(b.addr, 10, false, 18);
     if (b.nr) line("Nummer: " + b.nr, 10, false, 18);
     if (b.phone) line("Telefon: " + b.phone, 10, false, 18);
-    if (b.price) line((b.cur === "CAD" ? cad2(b.price) : eur2(b.price)) + " · " + (b.pay || "offen"), 10, false, 18);
+    if (b.price) line(fmtM(b.price, b.cur) + " · " + (b.pay || "offen"), 10, false, 18);
     y += 1.5;
   });
   H("Notfall");
@@ -152,7 +152,7 @@ export async function exportPdf() {
   books().filter(b => b.ty === "Hotel" && b.phone).forEach(b => line(b.t + ": " + b.phone));
   const mo = money();
   H("Budget");
-  line(`Eingeplant ${eur2(mo.plan)} (${cad2(mo.plan * rate())}), bezahlt ${eur2(mo.paid)}${mo.budget ? ", Budget " + eur2(mo.budget) : ""}`);
+  line(`Eingeplant ${eur2(mo.plan)}${isFx(FX.code) ? ` (${cad2(mo.plan * rate())})` : ""}, bezahlt ${eur2(mo.paid)}${mo.budget ? ", Budget " + eur2(mo.budget) : ""}`);
   Object.keys(mo.byCat).filter(c => mo.byCat[c].p).forEach(c => line(`${c}: ${eur2(mo.byCat[c].b)} bezahlt von ${eur2(mo.byCat[c].p)}`, 10, false, 18));
   H("Aufgaben");
   tasks().slice().sort((a, b) => (a.due || "9").localeCompare(b.due || "9")).forEach(x => line((x.done ? "[x] " : "[  ] ") + x.t + (x.due ? " (bis " + fD(x.due) + ")" : "")));
@@ -165,7 +165,8 @@ export async function exportPdf() {
 }
 
 /* ---------- Import-Code von Claude ---------- */
-// Format: "K27:" + base64url(JSON {v:1, items:[{id?, kind, data}]})
+// Format: "K27:" + base64url(JSON {v:1, trip?: "<Reise>", items:[{id?, kind, data}]})
+// Ohne trip landet alles in der gerade geöffneten Reise.
 export function parseImport(text) {
   const m = String(text || "").match(/K27:([A-Za-z0-9_\-=+/]+)/);
   if (!m) throw new Error("Kein Import-Code gefunden. Er beginnt mit K27:");
@@ -173,17 +174,24 @@ export function parseImport(text) {
   const json = new TextDecoder().decode(Uint8Array.from(atob(b), c => c.charCodeAt(0)));
   const o = JSON.parse(json);
   const items = Array.isArray(o) ? o : o.items || [o];
-  const ok = new Set(["task", "pack", "doc", "book", "abl", "shop", "place", "memo", "exp", "sos", "cfg"]);
+  const ok = new Set(["task", "pack", "doc", "book", "abl", "shop", "place", "memo", "exp", "sos", "cfg", "info"]);
   items.forEach(it => { if (!it || !ok.has(it.kind) || typeof it.data !== "object") throw new Error("Unbekannter Eintrag im Code"); });
-  return items;
+  const out = items.slice();
+  if (o.trip && !Array.isArray(o)) {
+    if (!tripOf(tripScope(o.trip))) throw new Error("Dieser Code gehört zu einer Reise, die es auf diesem Konto nicht gibt.");
+    out.trip = o.trip;
+  }
+  return out;
 }
-export function describeImport(it) {
-  const d = it.data || {}, ex = it.id && get(it.id);
-  const what = { task: "Aufgabe", pack: "Packstück", doc: "Dokument", book: "Buchung", abl: "Abflug-Schritt", shop: "Einkauf", place: "Ort", memo: "Notiz", exp: "Ausgabe", sos: "Notfallnummer", cfg: "Einstellung" }[it.kind];
+const target = items => items.trip ? tripScope(items.trip) : S.scope;
+export function describeImport(it, items) {
+  const d = it.data || {}, ex = it.id && getIn(target(items || []), it.id);
+  const what = { task: "Aufgabe", pack: "Packstück", doc: "Dokument", book: "Buchung", abl: "Abflug-Schritt", shop: "Einkauf", place: "Ort", memo: "Notiz", exp: "Ausgabe", sos: "Notfallnummer", cfg: "Einstellung", info: "Länder-Info" }[it.kind];
   return `${ex ? "Ändern" : "Neu"}: ${what}${d.t ? " · " + d.t : d.note ? " · " + d.note : ""}`;
 }
 export function applyImport(items) {
-  items.forEach(it => { if (it.id && (get(it.id) || S.items.has(it.id))) patch(it.id, it.data, it.kind); else add(it.kind, it.data, it.id || undefined); });
+  const s = target(items);
+  items.forEach(it => { if (it.id && S.items.has(s + "|" + it.id)) patchIn(s, it.id, it.data, it.kind); else addIn(s, it.kind, it.data, it.id || undefined); });
 }
 export function makeImportCode(items) {
   const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, items }));
@@ -193,8 +201,9 @@ export function makeImportCode(items) {
 
 /* ---------- Sicherung als Datei ---------- */
 export async function exportBackup() {
-  const items = [...S.items.values()].filter(x => !x.del).map(x => ({ id: x.id, kind: x.kind, data: x.data }));
-  const blob = new Blob([JSON.stringify({ v: 1, at: new Date().toISOString(), items }, null, 1)], { type: "application/json" });
-  await shareFile(`Sicherung-${todayISO()}.json`, blob, "application/json");
+  const items = itemsIn(S.scope).map(x => ({ id: x.id, kind: x.kind, data: x.data }));
+  const t = (getIn(S.scope, "cfg_trip") || {}).title || "Reise";
+  const blob = new Blob([JSON.stringify({ v: 2, trip: S.scope.slice(2), title: t, at: new Date().toISOString(), items }, null, 1)], { type: "application/json" });
+  await shareFile(`Sicherung-${t.replace(/[^\w\-]+/g, "-")}-${todayISO()}.json`, blob, "application/json");
 }
 export { BT, bookCat };

@@ -1,4 +1,4 @@
-/* Kanada 2027 · Bedienelemente: Bögen, Kontextmenü, Wischen, Hinweise, Betrachter */
+/* Reisen · Bedienelemente: Bögen, Kontextmenü, Wischen, Hinweise, Betrachter */
 import { esc, ic, haptic } from "./core.js";
 
 /* ---------- Hinweis unten ---------- */

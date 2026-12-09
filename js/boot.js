@@ -1,4 +1,4 @@
-/* Kanada 2027 · Läuft vor allem anderen.
+/* Reisen · Läuft vor allem anderen.
    1. Nie eingebettet in fremden Seiten anzeigen (Schutz vor untergeschobenen Klicks).
    2. Farbe des gewählten Themes sofort setzen, damit beim Start nichts aufblitzt. */
 (function () {
