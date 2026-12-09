@@ -197,17 +197,17 @@ export function vTripSet() {
   let h = `${head("Reise-Einstellungen", esc(t.title))}
   <div class="card"><h3>Reise</h3><dl class="kv"><dt>Zeitraum</dt><dd>${fD(t.d0)} – ${fD(t.d1)}</dd><dt>Letzte Nacht</dt><dd>${fD(t.lastNight)}</dd><dt>Abflug</dt><dd>${c.depart ? fD(c.depart.slice(0, 10)) + " " + esc(c.depart.slice(11, 16)) + " Uhr" : "–"}${t.departLabel ? " · " + esc(t.departLabel) : ""}</dd>
   <dt>Reiseziel</dt><dd>${esc(t.awayLabel)} · ${esc(z ? z[1] : t.awayTz)}</dd><dt>Währung</dt><dd>${esc((CUR[t.cur] || ["", t.cur])[1])}</dd></dl>
-  <button class="btn t" style="margin-top:12px" data-a="tedit">${ic("pencil")}Bearbeiten</button></div>
+  <button class="btn t" style="margin-top:12px" data-a="tripedit">${ic("pencil")}Bearbeiten</button></div>
   <div class="card"><h3>Mitreisende</h3>${ppl.length ? `<div class="list" style="background:var(--fill)">${ppl.map(p => `<div class="cell plain" style="background:none"><span class="av sm">${initial(p.name || p.person)}</span><span class="sp">${esc(p.name || NAME(p.person) || "Konto")}${p.uid === S.uid ? " (ich)" : ""}<br><span class="xs muted">${p.role === "admin" ? "Verwaltet" : "Mitreisend"}${p.person ? "" : " · noch nicht zugeordnet"}</span></span></div>`).join("")}</div>` : `<p class="sm muted">${Object.values(t.persons).map(esc).join(", ")}</p>`}
   <p class="xs muted" style="margin-top:8px">Freunde mit eigenem Login einladen kommt in der nächsten Ausbaustufe.</p></div>
   <div class="list"><button class="cell" data-a="budget" style="width:100%;text-align:left"><span class="badge">${ic("wallet")}</span><span class="sp">Gesamtbudget</span><span class="v">${main().budget ? nf(main().budget, 0) + " €" : "festlegen"}</span></button><button class="cell" data-a="startedit" style="width:100%;text-align:left"><span class="badge">${ic("house")}</span><span class="sp">Startseite anpassen</span><span class="v"></span></button><button class="cell" data-a="backup" style="width:100%;text-align:left"><span class="badge">${ic("download")}</span><span class="sp">Sicherung dieser Reise</span><span class="v"></span></button></div>`;
-  if (isAdmin()) h += `<button class="btn d" style="margin-top:8px" data-a="tdel">${ic("trash")}Reise löschen</button>`;
+  if (isAdmin()) h += `<button class="btn d" style="margin-top:8px" data-a="tripdel">${ic("trash")}Reise löschen</button>`;
   h += `<p class="foot" style="text-align:center;margin-top:16px">Farben, Mitteilungen und Abmelden findest du im Profil (Übersicht der Reisen, oben rechts).</p>`;
   return { title: "Reise-Einstellungen", html: h };
 }
-A.tedit = () => tripSheet();
+A.tripedit = () => tripSheet();
 A.backup = () => exportBackup();
-A.tdel = async () => {
+A.tripdel = async () => {
   const t = tripOf(); if (!t) return;
   const c = await actionSheet(`„${trip().title}“ löschen? Ihr könnt sie in der Übersicht unter „Gelöscht“ wiederherstellen.`, [{ label: "Reise löschen", danger: true, value: true }]);
   if (!c) return;
