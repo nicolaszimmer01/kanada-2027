@@ -1,7 +1,7 @@
 /* Reisen · Übersicht aller Reisen, neue Reise, Reise-Einstellungen, Profil */
 import { esc, ic, fD, fDs, nf, todayISO, dd, addDays, wd, THEMES, applyTheme, dev, haptic, VERSION, CUR, curSym, isFx, tzOffsetH, plural } from "../core.js";
-import { S, allIn, cfgIn, addIn, patch, cfg, tripScope, tripOf, tripNew, tripSet, setName, syncNow, cacheAllFiles, pendingUploads, logout } from "../store.js";
-import { trip, ME, NAME, main } from "../model.js";
+import { S, allIn, cfgIn, addIn, patch, cfg, setCfg, tripScope, tripOf, tripNew, tripSet, tripMember, setName, setNameOf, syncNow, cacheAllFiles, pendingUploads, logout } from "../store.js";
+import { trip, ME, NAME, main, exps, pays, books } from "../model.js";
 import { A, UI, head, sq } from "./common.js";
 import { errList } from "../errlog.js";
 import { lookLabel } from "./look.js";
@@ -198,13 +198,87 @@ export function vTripSet() {
   <div class="card"><h3>Reise</h3><dl class="kv"><dt>Zeitraum</dt><dd>${fD(t.d0)} – ${fD(t.d1)}</dd><dt>Letzte Nacht</dt><dd>${fD(t.lastNight)}</dd><dt>Abflug</dt><dd>${c.depart ? fD(c.depart.slice(0, 10)) + " " + esc(c.depart.slice(11, 16)) + " Uhr" : "–"}${t.departLabel ? " · " + esc(t.departLabel) : ""}</dd>
   <dt>Reiseziel</dt><dd>${esc(t.awayLabel)} · ${esc(z ? z[1] : t.awayTz)}</dd><dt>Währung</dt><dd>${esc((CUR[t.cur] || ["", t.cur])[1])}</dd></dl>
   <button class="btn t" style="margin-top:12px" data-a="tripedit">${ic("pencil")}Bearbeiten</button></div>
-  <div class="card"><h3>Mitreisende</h3>${ppl.length ? `<div class="list" style="background:var(--fill)">${ppl.map(p => `<div class="cell plain" style="background:none"><span class="av sm">${initial(p.name || p.person)}</span><span class="sp">${esc(p.name || NAME(p.person) || "Konto")}${p.uid === S.uid ? " (ich)" : ""}<br><span class="xs muted">${p.role === "admin" ? "Verwaltet" : "Mitreisend"}${p.person ? "" : " · noch nicht zugeordnet"}</span></span></div>`).join("")}</div>` : `<p class="sm muted">${Object.values(t.persons).map(esc).join(", ")}</p>`}
-  <p class="xs muted" style="margin-top:8px">Freunde mit eigenem Login einladen kommt in der nächsten Ausbaustufe.</p></div>
+  ${pplCard(t, ppl)}
   <div class="list"><button class="cell" data-a="budget" style="width:100%;text-align:left"><span class="badge">${ic("wallet")}</span><span class="sp">Gesamtbudget</span><span class="v">${main().budget ? nf(main().budget, 0) + " €" : "festlegen"}</span></button><button class="cell" data-a="startedit" style="width:100%;text-align:left"><span class="badge">${ic("house")}</span><span class="sp">Startseite anpassen</span><span class="v"></span></button><button class="cell" data-a="backup" style="width:100%;text-align:left"><span class="badge">${ic("download")}</span><span class="sp">Sicherung dieser Reise</span><span class="v"></span></button></div>`;
   if (isAdmin()) h += `<button class="btn d" style="margin-top:8px" data-a="tripdel">${ic("trash")}Reise löschen</button>`;
   h += `<p class="foot" style="text-align:center;margin-top:16px">Erscheinungsbild, Mitteilungen und Abmelden findest du im Profil (Übersicht der Reisen, oben rechts).</p>`;
   return { title: "Reise-Einstellungen", html: h };
 }
+/* ---------- Mitreisende verwalten: Konten hinzufügen, umbenennen, entfernen (Etappe 2) ---------- */
+const isMe = p => S.mode === "cloud" ? p.uid === S.uid : !!p.person && p.person === ME();
+function pplCard(t, ppl) {
+  const adm = isAdmin();
+  const row = p => `<div class="cell plain" style="background:none"><span class="av sm">${initial(p.name || p.person)}</span><span class="sp">${esc(p.name || NAME(p.person) || "Konto")}${isMe(p) ? " (ich)" : ""}<br><span class="xs muted">${p.role === "admin" ? "Verwaltet" : "Mitreisend"}${p.person ? "" : " · noch nicht zugeordnet"}</span></span>${adm && !isMe(p) && p.uid ? `<button type="button" class="gbtn ic" data-a="tmopt" data-u="${esc(p.uid)}" aria-label="Optionen für ${esc(p.name || "Konto")}" style="width:36px;height:36px">${ic("more")}</button>` : ""}</div>`;
+  return `<div class="card"><h3>Mitreisende</h3>${ppl.length ? `<div class="list" style="background:var(--fill)">${ppl.map(row).join("")}</div>` : `<p class="sm muted">${Object.values(t.persons).map(esc).join(", ")}</p>`}
+  ${adm ? `<button class="btn t" style="margin-top:12px" data-a="tminv">${ic("plus")}Person hinzufügen</button>` : ""}
+  <p class="xs muted" style="margin-top:8px">${adm ? "Mitreisende sehen nur die Reisen, zu denen ihr sie hinzufügt, und tragen dort selbst Ausgaben, Packliste und Aufgaben ein." : "Personen hinzufügen kann, wer die Reisen verwaltet."}</p></div>`;
+}
+/** Freies Kürzel in der Reise (wie k27_free_code in der Datenbank), nur für die Vorschau */
+function freeCode(name) {
+  const used = new Set(Object.keys(trip().persons).concat(Object.keys(trip().former || {})));
+  const base = (String(name || "").replace(/[^A-Za-z]/g, "").slice(0, 1) || "P").toUpperCase();
+  let c = base, i = 1; while (used.has(c)) c = base + (++i);
+  return c;
+}
+function addPerson(code, name) {
+  const c = cfg("trip"), persons = Object.assign({}, c.persons || {}), former = Object.assign({}, c.former || {});
+  persons[code] = name || code; delete former[code];
+  const o = { persons, former };
+  if (Array.isArray(c.gp) && c.gp.length && !c.gp.includes(code)) o.gp = c.gp.concat(code);
+  setCfg("trip", o);
+}
+/** Hat die Person Geld-Einträge? Dann bleibt sie in der Abrechnung, sonst wandert sie zu den ehemaligen Mitreisenden */
+const inMoney = k => exps().some(x => x.who === k || (Array.isArray(x.split) && x.split.includes(k))) || pays().some(y => y.from === k || y.to === k) || books().some(b => b.who === k || (Array.isArray(b.split) && b.split.includes(k)));
+function dropPerson(code, name) {
+  if (inMoney(code)) return false;
+  const c = cfg("trip"), persons = Object.assign({}, c.persons || {}), former = Object.assign({}, c.former || {});
+  former[code] = persons[code] || name || code; delete persons[code];
+  const o = { persons, former };
+  if (Array.isArray(c.gp) && c.gp.includes(code)) o.gp = c.gp.filter(k => k !== code);
+  setCfg("trip", o); return true;
+}
+const NEWSQL = "insert into public.members (user_id, name)\nselect id, 'Vorname' from auth.users where email = 'name@beispiel.at'\non conflict (user_id) do nothing;";
+A.tminv = () => {
+  const t = tripOf(); if (!t || !isAdmin()) return;
+  const inTrip = new Set((t.people || []).map(p => p.uid).filter(Boolean));
+  const cand = S.people.filter(p => p.uid && !inTrip.has(p.uid));
+  const body = `${cand.length ? `<span class="f" style="margin-top:0"><span>Vorhandene Konten</span></span><div class="list" style="background:var(--fill)">${cand.map(p => `<div class="cell plain" style="background:none"><span class="av sm">${initial(p.name)}</span><span class="sp">${esc(p.name || "Konto ohne Namen")}<br><span class="xs muted">${p.role === "admin" ? "Verwaltet die Reisen" : "Gast"}</span></span><button type="button" class="gbtn" data-a="tmadd" data-u="${esc(p.uid)}" style="height:34px;font-size:15px;padding:0 14px">Hinzufügen</button></div>`).join("")}</div>` : `<p class="sm muted" style="margin-top:0">Alle vorhandenen Konten reisen schon mit.</p>`}
+  <span class="f"><span>Neues Konto für Freunde</span></span>
+  <ol class="steps"><li>Im Supabase-Dashboard unter Authentication, Users auf „Add user“ tippen. E-Mail und ein Passwort eintragen, „Auto Confirm User“ eingeschaltet lassen.</li>
+  <li>Im SQL Editor diesen Befehl ausführen, vorher Vorname und E-Mail anpassen:<pre class="card code inv">${esc(NEWSQL)}</pre><button type="button" class="btn t" data-a="copy" data-v="${esc(NEWSQL)}">${ic("copy")}Befehl kopieren</button></li>
+  <li>App neu öffnen. Das Konto steht dann oben unter „Vorhandene Konten“.</li>
+  <li>Die Person meldet sich mit E-Mail und Passwort an. Sie ist Gast: Sie sieht nur Reisen, zu denen ihr sie hinzufügt, und kann keine Reisen anlegen oder Leute einladen.</li></ol>`;
+  sheet({ title: "Person hinzufügen", body });
+};
+A.tmadd = async el => {
+  const t = tripOf(), uid = el.dataset.u, a = S.people.find(p => p.uid === uid); if (!t || !a) return;
+  el.disabled = true;
+  try {
+    const people = await tripMember(t.id, uid, S.mode === "cloud" ? null : freeCode(a.name), false);
+    const np = people.find(p => p.uid === uid);
+    if (np && np.person) addPerson(np.person, np.name || a.name);
+    closeSheet(true); haptic(); toast(`${a.name || "Konto"} reist jetzt mit`);
+  } catch (e) { el.disabled = false; toast("Geht gerade nicht: " + (e.message || e)); }
+};
+A.tmopt = async el => {
+  const t = tripOf(), uid = el.dataset.u, p = ((t && t.people) || []).find(x => x.uid === uid); if (!p) return;
+  const nm = p.name || NAME(p.person) || "Konto";
+  const v = await actionSheet(nm, [{ label: "Namen ändern", value: "name" }, { label: "Aus der Reise entfernen", danger: true, value: "rem" }]);
+  if (v === "name") return sheet({
+    title: "Name", body: `<label class="f" style="margin-top:0"><span>Name</span><input class="i" name="n" value="${esc(p.name || "")}" maxlength="60" autofocus></label>`,
+    save: async r => {
+      const n = fv(r, "n"); if (!n) { toast("Bitte einen Namen eingeben"); return false; }
+      try { await setNameOf(uid, n); if (p.person && trip().persons[p.person]) addPerson(p.person, n); toast("Name geändert"); }
+      catch (e) { toast("Geht gerade nicht: " + (e.message || e)); return false; }
+    }
+  });
+  if (v !== "rem") return;
+  const keep = p.person && inMoney(p.person);
+  const ok = await actionSheet(`${nm} aus „${trip().title}“ entfernen? Die Person sieht die Reise danach nicht mehr.${keep ? " Ihre Ausgaben bleiben in der Abrechnung." : ""}`, [{ label: "Entfernen", danger: true, value: true }]);
+  if (!ok) return;
+  try { await tripMember(t.id, uid, null, true); if (p.person) dropPerson(p.person, p.name); toast(`${nm} entfernt`); }
+  catch (e) { toast("Geht gerade nicht: " + (e.message || e)); }
+};
 A.tripedit = () => tripSheet();
 A.backup = () => exportBackup();
 A.tripdel = async () => {

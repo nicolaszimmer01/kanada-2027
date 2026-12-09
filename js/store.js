@@ -333,6 +333,13 @@ export async function setName(name) {
   S.trips.forEach(t => (t.people || []).forEach(p => { if (p.uid === S.uid) p.name = name; }));
   saveMeta(); emit("trips");
 }
+/** Namen eines anderen Kontos ändern (nur Verwalter) */
+export async function setNameOf(uid, name) {
+  if (S.mode === "cloud") await rpc("k27_profile", { p_name: name, p_user: uid });
+  S.people = S.people.map(p => p.uid === uid ? Object.assign({}, p, { name }) : p);
+  S.trips.forEach(t => (t.people || []).forEach(p => { if (p.uid === uid) p.name = name; }));
+  saveMeta(); emit("trips");
+}
 let syncing = null;
 export function syncNow(quiet) {
   if (!cloudReady()) return Promise.resolve();

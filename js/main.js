@@ -259,7 +259,7 @@ function wireGestures() {
   });
 }
 /* ---------- Wischen nach links: Löschen, danach ein paar Sekunden „Rückgängig“ ---------- */
-const DELN = { task: "Aufgabe", pack: "Packstück", shop: "Einkauf", exp: "Ausgabe", place: "Ort", sos: "Nummer", memo: "Notiz", abl: "Schritt", doc: "Dokument" };
+const DELN = { task: "Aufgabe", pack: "Packstück", shop: "Einkauf", exp: "Ausgabe", place: "Ort", sos: "Nummer", memo: "Notiz", abl: "Schritt", doc: "Dokument", cash: "Abhebung" };
 async function delRow(row) {
   const kind = row.dataset.lp, id = row.dataset.id;
   if (!get(id)) return;
@@ -415,7 +415,9 @@ async function enterDemo() {
     try { const r = await fetch("demo-seed.json", { cache: "no-store" }); if (r.ok) seedIfEmpty(await r.json(), s); } catch (e) { /* leer starten */ }
     const c = cfgIn(s, "trip");
     S.role = "admin"; S.name = S.name || "Vorschau";
-    S.trips = [{ id: FIRST, person: "", deleted: false, mine: true, people: Object.entries(c.persons || { N: "N", A: "A" }).map(([k, v]) => ({ uid: "", person: k, name: v })) }];
+    S.trips = [{ id: FIRST, person: "", deleted: false, mine: true, people: Object.entries(c.persons || { N: "N", A: "A" }).map(([k, v]) => ({ uid: "", person: k, name: v, role: "admin" })) }];
+    /* Ein erfundenes Gast-Konto, damit man „Person hinzufügen“ ausprobieren kann */
+    S.people = [{ uid: "demo-gast", name: "Sam", role: "guest" }];
     saveMeta();
   }
   startApp();
