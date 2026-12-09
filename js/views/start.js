@@ -1,6 +1,6 @@
 /* Start: Begrüßung, Klappzahl-Countdown, Ringe, Kacheln, Heute, Rückblick */
-import { esc, ic, fD, fDs, nf, eur, cad, todayISO, dd, wd, tzTime, pdt, wmo, haptic, FX, lookGet, rel, btc } from "../core.js";
-import { cfg, setCfg, S } from "../store.js";
+import { esc, ic, fD, fDs, nf, eur, cad, todayISO, dd, wd, tzTime, pdt, wmo, haptic, FX, lookGet, rel, btc, dev } from "../core.js";
+import { cfg, setCfg, S, changedIn, tripOf } from "../store.js";
 import { trip, ME, NAME, PERS, persWith, phase, taskStats, packStats, docStats, money, rate, lucken, stats, dayEvents, exps, expE, paidBy, days, jetlagStep, main, offsetH, tasks, sortTasks, forMe } from "../model.js";
 import { A, UI, head } from "./common.js";
 import { BT } from "../core.js";
@@ -114,6 +114,33 @@ function review() {
   <div class="bars">${cats.map(c => `<div class="br"><div class="bl"><span>${esc(c)}</span><b>${eur(mo.byCat[c].b)}</b></div><div class="track"><i class="b" style="width:${mo.byCat[c].b / mo.paid * 100}%"></i></div></div>`).join("")}</div></div>`;
 }
 
+/* ---------- Neuigkeiten (R2): was die anderen seit deinem letzten Blick geändert haben ---------- */
+const NK = {
+  exp: ["Ausgabe", "Ausgaben", "wallet", "#30B05A", "#geld"], book: ["Buchung", "Buchungen", "plane", "#0A84FF", "#buchung/"],
+  task: ["Aufgabe", "Aufgaben", "checklist", "#FF9500", "#aufgabe/"], pack: ["Packstück", "Packstücke", "suitcase", "#AF52DE", "#packliste"],
+  shop: ["Einkauf", "Einkäufe", "cart", "#FF2D55", "#einkauf"], doc: ["Dokument", "Dokumente", "idcard", "#8E8E93", "#dokumente"],
+  memo: ["Notiz", "Notizen", "doc", "#E6A700", "#merk"], cash: ["Abhebung", "Abhebungen", "wallet", "#30B05A", "#geld"],
+  pay: ["Ausgleich", "Ausgleiche", "wallet", "#30B05A", "#geld"], sos: ["Notfallnummer", "Notfallnummern", "phone", "#FF3B30", "#notfall"],
+  abl: ["Schritt am Abflugtag", "Schritte am Abflugtag", "plane", "#5856D6", "#abflug"], place: ["Ort", "Orte", "pin", "#34C759", "#reise"]
+};
+const ago = u => { const m = Math.round((Date.now() - Date.parse(u)) / 60000); return m < 2 ? "gerade eben" : m < 60 ? `vor ${m} Min.` : m < 24 * 60 ? `vor ${Math.round(m / 60)} Std.` : fD(u.slice(0, 10)); };
+function newsCard() {
+  const t = tripOf(); if (!t) return "";
+  const k = "news." + t.id, seen = dev.get(k, "");
+  if (!seen) { dev.set(k, new Date().toISOString()); return ""; }
+  const ch = changedIn(S.scope, seen).filter(x => NK[x.kind]).sort((a, b) => b.u.localeCompare(a.u));
+  if (!ch.length) return "";
+  const who = uid => { const p = (t.people || []).find(q => q.uid === uid); return p ? p.name || NAME(p.person) : "Jemand"; };
+  const by = new Map();
+  ch.forEach(x => { const w = who(x.b); if (!by.has(w)) by.set(w, new Map()); const m = by.get(w); m.set(x.kind, (m.get(x.kind) || 0) + 1); });
+  const lines = [...by].map(([w, m]) => `<p class="nw-l"><b>${esc(w)}</b> · ${[...m].map(([kd, n]) => n + " " + (n === 1 ? NK[kd][0] : NK[kd][1])).join(", ")}</p>`).join("");
+  const rows = ch.slice(0, 3).map(x => {
+    const d = NK[x.kind], href = d[4].endsWith("/") ? d[4] + encodeURIComponent(x.id) : d[4], ttl = x.data.t || x.data.note || d[0];
+    return `<a class="cell" href="${esc(href)}" style="color:inherit"><span class="sq" style="--c:${d[3]}">${ic(d[2])}</span><span class="sp">${esc(String(ttl).slice(0, 60))}${x.del ? " (gelöscht)" : ""}<br><span class="xs muted">${esc(d[0])} · ${esc(who(x.b))} · ${esc(ago(x.u))}</span></span>${ic("right", "s chev")}</a>`;
+  }).join("");
+  return `<div class="card news"><div class="row" style="margin-bottom:6px"><h3 style="margin:0;flex:1">Neuigkeiten</h3><button class="gbtn" data-a="newsok" style="height:32px;font-size:15px;padding:0 12px">Gesehen</button></div>${lines}<div class="list" style="background:var(--fill);margin-top:10px">${rows}</div>${ch.length > 3 ? `<p class="xs muted" style="margin-top:6px">und ${ch.length - 3} weitere Änderungen</p>` : ""}</div>`;
+}
+A.newsok = () => { const t = tripOf(); if (t) dev.set("news." + t.id, new Date().toISOString()); haptic(); };
 export function vStart() {
   const t = trip(), ph = phase(), me = ME();
   const [td, tt] = taskStats(), [pd, pt] = packStats(), [dd2, dt] = docStats();
@@ -122,6 +149,7 @@ export function vStart() {
   if (ph === "vor") h += sch ? countCard() : `<div class="card" style="padding:20px 10px 16px">${flapHTML()}<p class="cd-sub">bis zum Abflug am ${fD(t.d0)}${t.departLabel ? ", " + esc(t.departLabel) : ""}</p></div>`;
   else if (ph === "reise") h += `<div class="card"><span class="muted sm">Reisetag</span><div class="big" style="font-size:48px">${dd(t.d0, todayISO()) + 1} <span class="muted" style="font-size:22px">von ${days().length}</span></div></div>` + todayCard();
   else h += review();
+  h += newsCard();
   const js = jetlagStep();
   if (js) h += `<a class="card row" href="#abflug" style="color:inherit">${ic("moon", "l")}<span class="sp"><b>Jetlag-Plan heute</b><br><span class="sm muted">${js} Std. später schlafen gehen und aufstehen</span></span>${ic("right", "s faint")}</a>`;
   h += `<div class="card rings">${rings([tt ? td / tt : 0, pt ? pd / pt : 0, dt ? dd2 / dt : 0])}<div class="leg">

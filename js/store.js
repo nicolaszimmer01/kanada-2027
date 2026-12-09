@@ -94,6 +94,8 @@ export const has = id => S.items.has(key(S.scope, id));
 export function cfgIn(s, k) { const x = S.items.get(key(s, "cfg_" + k)); return x && !x.del ? x.data : {}; }
 export const cfg = k => cfgIn(S.scope, k);
 export function setCfg(k, p) { patch("cfg_" + k, p, "cfg"); }
+/** Neuigkeiten (R2): Einträge, die andere Konten seit „since“ geändert haben (u = Zeitpunkt auf dem Server, b = Konto) */
+export const changedIn = (s, since) => [...S.items.values()].filter(x => x.s === s && x.u && x.u > since && x.b && x.b !== S.uid);
 /** Alle Einträge eines Bereichs (für Sicherung und Vorlagen) */
 export const itemsIn = s => [...S.items.values()].filter(x => x.s === s && !x.del);
 
@@ -104,7 +106,7 @@ export function patchIn(s, id, p, kind) {
   const k0 = key(s, id), cur = S.items.get(k0);
   const k = kind || (cur && cur.kind);
   if (!k) return;
-  S.items.set(k0, { s, id, kind: k, data: Object.assign({}, cur ? cur.data : {}, p), del: cur ? cur.del : false, u: cur ? cur.u : "" });
+  S.items.set(k0, { s, id, kind: k, data: Object.assign({}, cur ? cur.data : {}, p), del: cur ? cur.del : false, u: cur ? cur.u : "", b: S.uid || "" });
   queue({ s, id, kind: k, p, del: null });
   emit("local");
 }
@@ -114,7 +116,7 @@ export function addIn(s, kind, data, id) { const nid = id || newId(kind); patchI
 export const add = (kind, data, id) => addIn(S.scope, kind, data, id);
 function setDel(s, id, del) {
   const cur = S.items.get(key(s, id)); if (!cur) return;
-  cur.del = del; queue({ s, id, kind: cur.kind, p: {}, del }); emit("local");
+  cur.del = del; cur.b = S.uid || ""; queue({ s, id, kind: cur.kind, p: {}, del }); emit("local");
 }
 export const remove = id => setDel(S.scope, id, true);
 export const restore = id => setDel(S.scope, id, false);
@@ -127,7 +129,7 @@ function applyRemote(r, keepCursor) {
   let data = r.data || {}, del = !!r.deleted;
   for (const o of S.outbox) if (o.s === s && o.id === r.id) { data = Object.assign({}, data, o.p); if (o.del != null) del = o.del; }
   const u = tsISO(r.updated_at);
-  S.items.set(key(s, r.id), { s, id: r.id, kind: r.kind, data, del, u });
+  S.items.set(key(s, r.id), { s, id: r.id, kind: r.kind, data, del, u, b: r.updated_by || "" });
   if (!keepCursor && u && (!S.cursor || u > S.cursor)) S.cursor = u;
 }
 
@@ -212,7 +214,7 @@ function writable(s) {
   if (s.startsWith("u:")) return s === userScope() || (S.role === "admin" && S.people.some(p => p.role === "admin" && "u:" + p.uid === s));
   const t = tripOf(s); return !!(t && !t.deleted);
 }
-const SEL = "scope,id,kind,data,deleted,updated_at";
+const SEL = "scope,id,kind,data,deleted,updated_at,updated_by";
 /** Einen neu sichtbaren Bereich vollständig laden (der Cursor bleibt, damit nichts anderes übersprungen wird) */
 async function pullAll(s) {
   let from = 0; const seen = new Set();
