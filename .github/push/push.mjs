@@ -136,8 +136,8 @@ export function plan(job, now = new Date(), force = false) {
       if (any) info.due++;
       else { info.quiet++; done.push({ key, day: clk.today }); }
     }
-    // 2. Wochenüberblick: Sonntag ab 18 Uhr Ortszeit, einmal pro Sonntag (erst ab Datenbank Version 2)
-    if (v2 && wday(clk.today) === 0 && (clk.h >= 18 || force) && mine.length) {
+    // 2. Wochenüberblick: Sonntag ab 18 Uhr Ortszeit, einmal pro Sonntag (erst wenn die Datenbank 'wsent' liefert)
+    if (v2 && Array.isArray(t.wsent) && wday(clk.today) === 0 && (clk.h >= 18 || force) && mine.length) {
       const wkey = "w:" + t.id;
       if ((t.wsent || []).includes(clk.today) && !force) continue;
       let any = false;
