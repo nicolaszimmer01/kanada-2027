@@ -4,7 +4,7 @@ import { get, patch, add, remove, restore, S, cfg, setCfg } from "../store.js";
 import { tasks, sortTasks, taskStats, ME, NAME, trip, PERS, persWith, taskAs, forMe, expE, relOf, relText } from "../model.js";
 import { expSheet } from "./money.js";
 import { A, UI, chips, prog, ck, swRow, groupHead, isClosed, filesBlock, saveUI } from "./common.js";
-import { sheet, fv, toast, contextMenu, confirmDel } from "../ui.js";
+import { sheet, fv, toast, contextMenu, confirmDel, celebrate } from "../ui.js";
 import { toCalendar } from "../export.js";
 import { go } from "../nav.js";
 
@@ -87,7 +87,10 @@ export function toggleTask(id, el) {
   const v = !x.done;
   if (el) { el.classList.toggle("on", v); el.classList.add("pop"); }
   haptic();
-  setTimeout(() => patch(id, v ? { done: true, by: ME() || "", at: todayISO() } : { done: false, by: "", at: "" }), v ? 380 : 0);
+  setTimeout(() => {
+    patch(id, v ? { done: true, by: ME() || "", at: todayISO() } : { done: false, by: "", at: "" });
+    if (v && !x.cost) { const [d, n] = taskStats(); if (n && d === n) celebrate("Alle Aufgaben erledigt"); }
+  }, v ? 380 : 0);
   // R5: Aufgabe kostet etwas → Ausgabe gleich mit eintragen
   if (v && x.cost && !(x.exp && get(x.exp))) setTimeout(() => expSheet(null, { note: x.t, tid: id, cat: /versicher/i.test(x.t) ? "Versicherung" : "Sonstiges", date: todayISO() }), 520);
 }

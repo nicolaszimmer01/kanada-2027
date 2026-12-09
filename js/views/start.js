@@ -1,9 +1,10 @@
 /* Start: Begrüßung, Klappzahl-Countdown, Ringe, Kacheln, Heute, Rückblick */
-import { esc, ic, fD, fDs, nf, eur, cad, todayISO, dd, wd, tzTime, pdt, wmo, haptic, FX, lookGet, rel, btc, dev } from "../core.js";
+import { esc, ic, fD, fDs, nf, eur, cad, todayISO, dd, wd, tzTime, pdt, wmo, haptic, FX, isFx, lookGet, rel, btc, dev } from "../core.js";
 import { cfg, setCfg, S, changedIn, tripOf } from "../store.js";
-import { trip, ME, NAME, PERS, persWith, phase, taskStats, packStats, docStats, money, rate, lucken, stats, dayEvents, exps, expE, paidBy, days, jetlagStep, main, offsetH, tasks, sortTasks, forMe } from "../model.js";
+import { trip, ME, NAME, PERS, persWith, phase, taskStats, packStats, docStats, money, rate, lucken, stats, dayEvents, exps, expE, paidBy, days, jetlagStep, main, offsetH, tasks, sortTasks, forMe, books } from "../model.js";
 import { A, UI, head } from "./common.js";
 import { BT } from "../core.js";
+import { bpToday } from "./trip.js";
 
 export const TILES = { luecken: "Offene Lücken", wetter: "Wetter", stat: "Statistik", budget: "Budget", kurs: "Wechselkurs", uhren: "Uhren" };
 export function tileOrder() { const o = (main().tiles || []).filter(k => TILES[k]); Object.keys(TILES).forEach(k => { if (!o.includes(k)) o.push(k); }); return o; }
@@ -103,17 +104,24 @@ function todayCard() {
   ${isNight ? `<div class="night${night ? "" : " open"}">${ic("bed", "s")}${night ? esc(night.t) : "Übernachtung noch offen"}</div>` : ""}
   ${ex.length ? `<a class="night" href="#geld">${ic("wallet", "s")}${ex.length} Ausgabe${ex.length > 1 ? "n" : ""} · ${eur(sum)}</a>` : ""}</div>`;
 }
+/* ---------- Rückblick nach der Reise (F12): Ausgaben gegen Budget, Kilometer, Nächte ---------- */
+/** Gefahrene Kilometer aller Mietwagen (km bei Rückgabe minus Abholung) */
+export const kmDriven = () => books().filter(b => b.ty === "Mietwagen" && !b.ph && +b.kmA > 0 && +b.kmR > +b.kmA).reduce((a, b) => a + (+b.kmR - +b.kmA), 0);
 function review() {
-  const mo = money(), pb = paidBy(), per = {};
+  const mo = money(), pb = paidBy(), per = {}, s = stats(), km = kmDriven(), tot = mo.plan;
   days().forEach(d => per[d] = 0);
   exps().forEach(x => { if (per[x.date] != null) per[x.date] += expE(x); });
   const mx = Math.max(1, ...Object.values(per));
-  const cats = Object.keys(mo.byCat).filter(c => mo.byCat[c].b).sort((a, b) => mo.byCat[b].b - mo.byCat[a].b);
-  return `<div class="card"><h3>Rückblick</h3><div class="sum2"><span class="big">${eur(mo.paid)}</span><small>${cad(mo.paid * rate())}</small></div>
-  <div class="minis">${persWith(Object.keys(pb)).filter(p => PERS().includes(p) || pb[p]).map(p => `<div><b>${eur(pb[p] || 0)}</b><span>${esc(NAME(p))}</span></div>`).join("")}<div><b>${eur(mo.paid / days().length)}</b><span>pro Tag</span></div></div>
+  const cats = Object.keys(mo.byCat).filter(c => mo.byCat[c].p).sort((a, b) => mo.byCat[b].p - mo.byCat[a].p);
+  const stay = (mo.byCat["Unterkunft"] || { p: 0 }).p, who = persWith(Object.keys(pb)).filter(p => PERS().includes(p) || pb[p]);
+  const bud = mo.budget ? `<div class="track" style="margin-top:12px"><i class="b" style="width:${Math.min(100, tot / mo.budget * 100)}%"></i></div><p class="sm" style="margin-top:8px">${tot <= mo.budget ? `<b class="okc">${eur(mo.budget - tot)} unter dem Budget</b>` : `<b class="red">${eur(tot - mo.budget)} über dem Budget</b>`}<span class="muted"> · Budget ${eur(mo.budget)}</span></p>` : `<p class="xs muted" style="margin-top:6px">Kein Budget festgelegt.</p>`;
+  return `<div class="card rvw"><h3>Rückblick</h3><span class="sm muted">Gesamtkosten</span><div class="sum2"><span class="big">${eur(tot)}</span>${isFx(FX.code) ? `<small>${cad(tot * rate())}</small>` : ""}</div>${bud}
+  <div class="minis"><div><b>${s.nights}</b><span>Nächte</span></div><div><b>${km ? nf(km, 0) : "–"}</b><span>Kilometer</span></div><div><b>${eur(tot / Math.max(1, s.days))}</b><span>pro Tag</span></div></div>
+  ${stay && s.booked ? `<p class="sm muted" style="margin-top:10px">Unterkunft im Schnitt <b style="color:var(--ink)">${eur(stay / s.booked)}</b> pro Nacht${s.car ? ` · ${s.car} Tage Mietwagen` : ""}</p>` : ""}
+  ${who.length ? `<h3 style="margin-top:16px">Bezahlt von</h3><div class="minis" style="margin-top:6px">${who.map(p => `<div><b>${eur(pb[p] || 0)}</b><span>${esc(NAME(p))}</span></div>`).join("")}</div>` : ""}
   <h3 style="margin-top:16px">Ausgaben pro Tag</h3><div style="display:flex;align-items:flex-end;gap:3px;height:74px">${days().map(d => `<div title="${fDs(d)} ${eur(per[d])}" style="flex:1;background:var(--acc);border-radius:4px 4px 2px 2px;height:${Math.max(3, per[d] / mx * 100)}%;opacity:${per[d] ? 1 : .25}"></div>`).join("")}</div>
   <div class="row xs muted" style="justify-content:space-between;margin-top:4px"><span>${fDs(trip().d0)}</span><span>${fDs(trip().d1)}</span></div>
-  <div class="bars">${cats.map(c => `<div class="br"><div class="bl"><span>${esc(c)}</span><b>${eur(mo.byCat[c].b)}</b></div><div class="track"><i class="b" style="width:${mo.byCat[c].b / mo.paid * 100}%"></i></div></div>`).join("")}</div></div>`;
+  ${cats.length ? `<h3 style="margin-top:16px">Nach Kategorie</h3><div class="bars">${cats.map(c => `<div class="br"><div class="bl"><span>${esc(c)}</span><b>${eur(mo.byCat[c].p)}</b></div><div class="track"><i class="b" style="width:${mo.byCat[c].p / Math.max(1, tot) * 100}%"></i></div></div>`).join("")}</div>` : ""}</div>`;
 }
 
 /* ---------- Neuigkeiten (R2): was die anderen seit deinem letzten Blick geändert haben ---------- */
@@ -148,6 +156,7 @@ export function vStart() {
   const [td, tt] = taskStats(), [pd, pt] = packStats(), [dd2, dt] = docStats();
   const sch = lookGet().style !== "farbig";
   let h = sch ? head(t.title, `${longSpan(t.d0, t.d1)} · ${days().length} Tage${PERS().length ? " · " + esc(PERS().map(NAME).join(", ")) : ""}`) : `${head(t.title)}<p class="hello">${greet()}, ${esc(NAME(me) || "ihr zwei")}</p>`;
+  h += bpToday(); // F8: am Reisetag liegt die Bordkarte ganz oben
   if (ph === "vor") h += sch ? countCard() : `<div class="card" style="padding:20px 10px 16px">${flapHTML()}<p class="cd-sub">bis zum Abflug am ${fD(t.d0)}${t.departLabel ? ", " + esc(t.departLabel) : ""}</p></div>`;
   else if (ph === "reise") h += `<div class="card"><span class="muted sm">Reisetag</span><div class="big" style="font-size:48px">${dd(t.d0, todayISO()) + 1} <span class="muted" style="font-size:22px">von ${days().length}</span></div></div>` + todayCard();
   else h += review();
