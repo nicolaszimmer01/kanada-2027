@@ -641,3 +641,10 @@ a.srch{color:var(--mut);height:40px}
 .land ul+p,.land p+ul{margin-top:8px}
 .land a,.landsrc a{color:var(--acc);text-decoration:none}
 .landsrc .info li{font-size:14px;margin:4px 0}
+
+/* ===== Etappe 2: Wischen nach links zum Löschen ===== */
+.dlg{z-index:2}
+.dlg::after{content:"Löschen";position:absolute;top:0;bottom:0;left:100%;width:100vw;display:flex;align-items:center;padding-left:18px;background:#FF3B30;color:#fff;font-size:16px;font-weight:600;letter-spacing:-.01em}
+:root:not(.light) .dlg::after{background:#FF453A}
+.addrow{width:100%;border:0;font:inherit;color:var(--acc);text-align:left;cursor:pointer}
+.addrow .badge{background:transparent;color:var(--acc)}

@@ -92,27 +92,34 @@ export function vInfo() {
 /* ---------- Dokumente ---------- */
 const stPill = st => `<span class="pill ${st === "vorhanden" ? "ok" : st === "beantragt" ? "w" : "r"}">${esc(st)}</span>`;
 export function vDocs() {
-  let h = head("Dokumente", "Status antippen zum Ändern. Gewarnt wird 3 Monate vor Ablauf oder wenn ein Dokument nicht bis Reiseende gilt.");
+  let h = head("Dokumente", "Status antippen zum Ändern, Dokument antippen zum Bearbeiten. Gewarnt wird 3 Monate vor Ablauf oder wenn ein Dokument nicht bis Reiseende gilt.");
   persWith(docs().map(x => x.p)).forEach(p => {
     const a = docs().filter(x => x.p === p);
     h += groupHead("d" + p, NAME(p), `${a.filter(x => x.st === "vorhanden").length}/${a.length}`);
     if (isClosed("d" + p)) return;
-    h += `<div class="list">${a.map(x => { const st = x.st || "fehlt", w = docWarn(x); return `<div class="it" data-id="${esc(x.id)}" data-lp="doc"><span class="badge">${ic(/pass/i.test(x.t) ? "idcard" : /eta/i.test(x.t) ? "globe" : /führer/i.test(x.t) ? "car" : /kredit/i.test(x.t) ? "wallet" : /versich/i.test(x.t) ? "shield" : "doc")}</span><div class="tx" data-a="docedit" data-id="${esc(x.id)}"><div class="t">${esc(x.t)}</div><div class="s">${w ? `<span class="${w[1] === "r" ? "red" : w[1] === "w" ? "warn" : ""}">${esc(w[0])}</span>` : "ohne Ablaufdatum"}${(x.files || []).length ? " · " + ic("clip", "s") : ""}</div></div><button data-a="docst" data-id="${esc(x.id)}" aria-label="Status ändern">${stPill(st)}</button></div>`; }).join("")}</div>`;
+    h += `<div class="list">${a.map(x => { const st = x.st || "fehlt", w = docWarn(x); return `<div class="it" data-id="${esc(x.id)}" data-lp="doc"><span class="badge">${ic(/pass/i.test(x.t) ? "idcard" : /eta/i.test(x.t) ? "globe" : /führer/i.test(x.t) ? "car" : /kredit/i.test(x.t) ? "wallet" : /versich/i.test(x.t) ? "shield" : "doc")}</span><div class="tx" data-a="docedit" data-id="${esc(x.id)}"><div class="t">${esc(x.t)}</div><div class="s">${w ? `<span class="${w[1] === "r" ? "red" : w[1] === "w" ? "warn" : ""}">${esc(w[0])}</span>` : "ohne Ablaufdatum"}${(x.files || []).length ? " · " + ic("clip", "s") : ""}</div></div><button data-a="docst" data-id="${esc(x.id)}" aria-label="Status ändern">${stPill(st)}</button></div>`; }).join("")}<button type="button" class="cell addrow" data-a="docnew" data-p="${esc(p)}"><span class="badge">${ic("plus")}</span><span class="sp">Dokument für ${esc(NAME(p))}</span></button></div>`;
   });
-  h += `<p class="foot">Hier stehen bewusst keine Dokumentnummern, nur Status und Ablaufdatum.</p>`;
+  h += `<p class="foot">Nach links wischen zum Löschen. Hier stehen bewusst keine Dokumentnummern, nur Status und Ablaufdatum.</p>`;
   return { title: "Dokumente", html: h, fab: () => docSheet(), fabT: "Dokument" };
 }
 A.docst = (el, id) => { const x = get(id), o = ["fehlt", "beantragt", "vorhanden"]; patch(id, { st: o[(o.indexOf(x.st || "fehlt") + 1) % 3] }); haptic(); };
 A.docedit = (el, id) => docSheet(id);
-function docSheet(id) {
-  const x = id ? get(id) : { t: "", p: ME() || PERS()[0], st: "fehlt", exp: "" };
+A.docnew = el => docSheet(null, el.dataset.p);
+function docSheet(id, forP) {
+  const x = id ? get(id) : { t: "", p: forP || ME() || PERS()[0], st: "fehlt", exp: "" };
+  if (!x) return;
   sheet({
-    title: id ? `${x.t} · ${NAME(x.p)}` : "Neues Dokument",
-    body: `${id ? "" : `<label class="f" style="margin-top:0"><span>Dokument</span><input class="i" name="t" autofocus></label><span class="f"><span>Für</span></span><input type="hidden" name="p" value="${x.p}"><div class="seg">${persWith([x.p]).map(k => `<button type="button" class="${x.p === k ? "on" : ""}" data-a="pick" data-n="p" data-v="${esc(k)}">${esc(NAME(k))}</button>`).join("")}</div>`}
-    <span class="f"${id ? ' style="margin-top:0"' : ""}><span>Status</span></span><input type="hidden" name="st" value="${x.st || "fehlt"}"><div class="seg">${["fehlt", "beantragt", "vorhanden"].map(s => `<button type="button" class="${(x.st || "fehlt") === s ? "on" : ""}" data-a="pick" data-n="st" data-v="${s}">${s}</button>`).join("")}</div>
+    title: id ? "Dokument" : "Neues Dokument",
+    body: `<label class="f" style="margin-top:0"><span>Dokument</span><input class="i" name="t" value="${esc(x.t || "")}"${id ? "" : " autofocus"}></label><span class="f"><span>Für</span></span><input type="hidden" name="p" value="${esc(x.p)}"><div class="seg">${persWith([x.p]).map(k => `<button type="button" class="${x.p === k ? "on" : ""}" data-a="pick" data-n="p" data-v="${esc(k)}">${esc(NAME(k))}</button>`).join("")}</div>
+    <span class="f"><span>Status</span></span><input type="hidden" name="st" value="${x.st || "fehlt"}"><div class="seg">${["fehlt", "beantragt", "vorhanden"].map(s => `<button type="button" class="${(x.st || "fehlt") === s ? "on" : ""}" data-a="pick" data-n="st" data-v="${s}">${s}</button>`).join("")}</div>
     <label class="f"><span>Gültig bis</span><input class="i" type="date" name="exp" value="${esc(x.exp || "")}"></label>
     ${id ? `<div class="card" style="margin-top:16px;background:var(--fill)"><h3>Dateien</h3>${filesBlock(x)}</div><button type="button" class="btn d" style="margin-top:12px" data-a="docdel" data-id="${esc(id)}">${ic("trash")}Dokument löschen</button>` : ""}`,
-    save: r => { const o = { st: fv(r, "st"), exp: fv(r, "exp") }; if (id) patch(id, o); else { const t = fv(r, "t"); if (!t) { toast("Bitte einen Namen eingeben"); return false; } add("doc", Object.assign({ t, p: fv(r, "p") }, o)); } }
+    save: r => {
+      const t = fv(r, "t"), p = fv(r, "p"), o = { st: fv(r, "st"), exp: fv(r, "exp") };
+      if (!t) { toast("Bitte einen Namen eingeben"); return false; }
+      if (id) { patch(id, Object.assign({ t, p }, o)); if (p !== x.p) toast(`Jetzt bei ${NAME(p)}`); }
+      else add("doc", Object.assign({ t, p }, o));
+    }
   });
 }
 A.docdel = async (el, id) => { closeSheet(true); if (!(await confirmDel("Dieses Dokument löschen?"))) return; remove(id); toast("Dokument gelöscht", { undo: () => restore(id) }); };

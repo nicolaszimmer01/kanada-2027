@@ -43,7 +43,9 @@ export function bookParts(b) { if (b.shared === false) return [b.who]; return Ar
 export const taskAs = x => Array.isArray(x.as) ? x.as.filter(Boolean) : x.as ? [x.as] : [];
 export const forMe = (x, me = ME()) => { const a = taskAs(x); return !a.length || a.includes(me); };
 /** Wer ein Packstück einpackt: B = jede Person ihr eigenes, G = einmal für alle (gemeinsam), sonst eine Person */
-export function packFor(x) { return x.for === "B" ? PERS() : x.for === "G" ? ["G"] : [x.for]; }
+export function packFor(x) { const no = Array.isArray(x.no) ? x.no : []; return x.for === "B" ? PERS().filter(p => !no.includes(p)) : x.for === "G" ? ["G"] : [x.for]; }
+/** Gehört ein Packstück auf die Liste von p? „Jede Person“ außer denen, die es für sich entfernt haben (x.no) */
+export const packHas = (x, p) => p === "G" ? x.for === "G" : x.for === p || (x.for === "B" && !(Array.isArray(x.no) && x.no.includes(p)));
 export function days() { const t = trip(), a = []; for (let d = t.d0; d <= t.d1; d = addDays(d, 1)) a.push(d); return a; }
 export function nights() { const t = trip(), a = []; for (let d = t.d0; d <= t.lastNight; d = addDays(d, 1)) a.push(d); return a; }
 export function phase() { const t = trip(), d = todayISO(); return d < t.d0 ? "vor" : d > t.d1 ? "nach" : "reise"; }

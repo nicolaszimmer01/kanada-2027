@@ -98,9 +98,24 @@ export function contextMenu(row, items) {
 
 /* ---------- Gesten: Wischen zum Abhaken, langes Drücken, Rand-Wischen zurück ---------- */
 export function gestures(opts) {
-  let st = null;
+  let st = null, openRow = null, swallow = false;
   const TH = () => Math.min(120, window.innerWidth * 0.32);
+  /* Wischen nach links: ab OPEN bleibt „Löschen“ offen stehen, ab TD wird sofort gelöscht (wie in iOS) */
+  const OPEN = 92, TD = () => Math.min(200, window.innerWidth * 0.5);
+  const shut = (r, now) => { if (!r) return; r.style.transition = now ? "none" : "transform .3s cubic-bezier(.32,.72,0,1)"; r.style.transform = ""; r.classList.remove("open", "arm"); setTimeout(() => { r.classList.remove("dlg"); r.style.transition = ""; }, now ? 0 : 320); if (openRow === r) openRow = null; };
+  const kill = r => { r.style.transition = "transform .22s ease-in"; r.style.transform = "translateX(-100%)"; if (openRow === r) openRow = null; haptic(); setTimeout(() => opts.del(r), 200); };
+  /* Ist ein „Löschen“ offen, schließt der nächste Tipp es; ein Tipp auf das Rote löscht */
+  document.addEventListener("click", e => {
+    if (swallow) { swallow = false; e.preventDefault(); e.stopPropagation(); return; }
+    if (!openRow) return;
+    if (!openRow.isConnected) { openRow = null; return; }
+    const r = openRow, b = r.getBoundingClientRect(), hit = r.contains(e.target) && e.clientX > b.right;
+    e.preventDefault(); e.stopPropagation();
+    if (hit) kill(r); else shut(r);
+  }, true);
   document.addEventListener("touchstart", e => {
+    swallow = false;
+    if (openRow && openRow.isConnected && !openRow.contains(e.target)) { shut(openRow); swallow = true; }
     if (e.touches.length !== 1) { st = null; return; }
     const t = e.touches[0];
     const row = e.target.closest("[data-sw],[data-lp]");
@@ -117,8 +132,16 @@ export function gestures(opts) {
       if (Math.abs(dx) < 9 && Math.abs(dy) < 9) return;
       clearTimeout(st.lp);
       if (st.edge && dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.3) st.mode = "back";
-      else if (st.row && st.row.dataset.sw && dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.4) { st.mode = "sw"; st.wrap = st.row.parentElement.classList.contains("swr") ? st.row.parentElement : null; }
+      else if (st.row && st.row.dataset.sw && dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.4 && !st.row.classList.contains("open")) { st.mode = "sw"; st.wrap = st.row.parentElement.classList.contains("swr") ? st.row.parentElement : null; }
+      else if (st.row && opts.canDel && opts.canDel(st.row) && Math.abs(dx) > Math.abs(dy) * 1.4 && (dx < 0 || st.row.classList.contains("open"))) { st.mode = "dl"; st.base = st.row.classList.contains("open") ? -OPEN : 0; st.row.classList.add("dlg"); }
       else { st.mode = "scroll"; return; }
+    }
+    if (st.mode === "dl") {
+      e.preventDefault();
+      const a = Math.max(0, -(st.base + dx)), T = TD(), d = a > T ? T + (a - T) * 0.6 : a;
+      st.dx = a; st.row.style.transition = "none"; st.row.style.transform = `translateX(${-d}px)`;
+      const arm = a > T; if (arm !== st.armed) { st.armed = arm; st.row.classList.toggle("arm", arm); if (arm) haptic(); }
+      return;
     }
     if (st.mode === "sw") {
       e.preventDefault();
@@ -137,6 +160,13 @@ export function gestures(opts) {
     clearTimeout(st.lp);
     const s = st; st = null;
     if (s.fired) { e.preventDefault(); return; }
+    if (s.mode === "dl") {
+      const row = s.row;
+      if (s.armed) kill(row);
+      else if (s.dx > OPEN * 0.6) { if (openRow && openRow !== row) shut(openRow); row.style.transition = "transform .3s cubic-bezier(.32,.72,0,1)"; row.style.transform = `translateX(${-OPEN}px)`; row.classList.add("open"); openRow = row; }
+      else shut(row);
+      return;
+    }
     if (s.mode === "sw") {
       const row = s.row;
       row.style.transition = "transform .3s cubic-bezier(.32,.72,0,1)";
@@ -151,8 +181,10 @@ export function gestures(opts) {
       else { v.style.transform = ""; v.style.opacity = ""; setTimeout(() => { v.style.transition = ""; }, 320); }
     }
   });
-  document.addEventListener("touchcancel", () => { if (st) clearTimeout(st.lp); st = null; });
+  document.addEventListener("touchcancel", () => { if (st) { clearTimeout(st.lp); if (st.mode === "dl") shut(st.row); } st = null; });
   document.addEventListener("contextmenu", e => { const row = e.target.closest("[data-lp]"); if (row) { e.preventDefault(); opts.longPress(row); } });
+  /* Neu gezeichnete Ansicht: offene Zeile vergessen */
+  return { reset: () => { openRow = null; } };
 }
 
 /* ---------- FLIP: abgehakte Zeilen gleiten ans Ende ---------- */

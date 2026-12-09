@@ -1,7 +1,7 @@
 /* Reisen · Start der App: Anmeldung, Übersicht der Reisen, Navigation, Ereignisse, Aktualisierung */
 import { ic, esc, dev, THEMES, todayISO, haptic, parseAmt, setFx, applyLook } from "./core.js";
 import { logErr } from "./errlog.js";
-import { S, loadLocal, seedIfEmpty, onChange, initCloud, login, logout, checkAccess, syncNow, startSync, patch, get, cacheAllFiles, errText, useNamespace, setScope, tripScope, tripOf, cfgIn, claim, saveMeta, FIRST } from "./store.js";
+import { S, loadLocal, seedIfEmpty, onChange, initCloud, login, logout, checkAccess, syncNow, startSync, patch, get, remove, restore, cacheAllFiles, errText, useNamespace, setScope, tripScope, tripOf, cfgIn, claim, saveMeta, FIRST } from "./store.js";
 import { NAME, ME, trip } from "./model.js";
 import { toast, sheet, closeSheet, sheetOpen, gestures, contextMenu } from "./ui.js";
 import { initNav, resetNav, go, goTab, back, canBack, cur, NAV } from "./nav.js";
@@ -10,7 +10,7 @@ import { A, UI, saveUI, toggleClosed, hydrateThumbs, onUpload } from "./views/co
 import { vStart, tickFlap, tickClocks } from "./views/start.js";
 import { vTask, newTask, taskMenu } from "./views/tasks.js";
 import { vMoney, expSheet, expMenu, liveTip } from "./views/money.js";
-import { packSheet, packMenu, shopMenu, shopAdd } from "./views/pack.js";
+import { packSheet, packMenu, shopMenu, shopAdd, packDel } from "./views/pack.js";
 import { vLists } from "./views/lists.js";
 import { vLook, vErrs } from "./views/look.js";
 import { vTrip, vBook, bookSheet, placeMenu } from "./views/trip.js";
@@ -253,8 +253,18 @@ function wireGestures() {
     view: () => $("#view"),
     back: () => { if (MODE === "home") return openHome(HV === "profil" ? "reisen" : "profil", ""); if (canBack()) back(true); else openHome("reisen", ""); },
     swipe: row => { const f = A[row.dataset.sw]; if (f) { f(row, row.dataset.id); schedule(); } },
-    longPress: row => { const f = LP[row.dataset.lp]; if (f) f(row); }
+    longPress: row => { const f = LP[row.dataset.lp]; if (f) f(row); },
+    canDel: row => !!(row.dataset.id && DELN[row.dataset.lp]),
+    del: row => { delRow(row).catch(e => logErr(e)).finally(() => schedule()); }
   });
+}
+/* ---------- Wischen nach links: Löschen, danach ein paar Sekunden „Rückgängig“ ---------- */
+const DELN = { task: "Aufgabe", pack: "Packstück", shop: "Einkauf", exp: "Ausgabe", place: "Ort", sos: "Nummer", memo: "Notiz", abl: "Schritt", doc: "Dokument" };
+async function delRow(row) {
+  const kind = row.dataset.lp, id = row.dataset.id;
+  if (!get(id)) return;
+  if (kind === "pack") return packDel(id);
+  remove(id); toast(DELN[kind] + " gelöscht", { undo: () => restore(id) });
 }
 
 /* ---------- Anmeldung und Personenwahl ---------- */

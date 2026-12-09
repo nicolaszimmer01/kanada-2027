@@ -1,7 +1,7 @@
 /* Packliste und Einkaufsliste */
 import { esc, ic, haptic } from "../core.js";
 import { get, patch, add, remove, restore, setCfg } from "../store.js";
-import { trip, ME, NAME, PERS, persWith, packs, chk, packStats, shops, main } from "../model.js";
+import { trip, ME, NAME, PERS, persWith, packs, chk, packStats, shops, main, packHas } from "../model.js";
 import { A, UI, chips, prog, ck, swRow, groupHead, isClosed, saveUI } from "./common.js";
 import { sheet, fv, toast, contextMenu, actionSheet } from "../ui.js";
 
@@ -16,13 +16,13 @@ function packRow(x, p) {
 }
 export function vPack() {
   const p = who(), me = ME();
-  const all = packs(), mine = p === "G" ? all.filter(x => x.for === "G") : all.filter(x => x.for === p || x.for === "B");
+  const all = packs(), mine = all.filter(x => packHas(x, p));
   const [pd, pt] = packStats(p);
   const hb = mine.filter(x => x.hb), hbd = hb.filter(x => chk(x, p)).length;
   let h = chips("pv", order(all).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p);
   if (p === "G") h += `<p class="sm muted" style="margin:-4px 4px 12px">Gemeinsame Sachen packt einer für alle, z. B. Reiseapotheke oder Ladegeräte. Ein Häkchen reicht.</p>`;
   h += prog(pd, pt, "gepackt", hb.length ? `<p class="pg-s">${ic("backpack", "s")}Handgepäck ${hbd} von ${hb.length}</p>` : "");
-  const buy = all.filter(x => x.buy && (x.for === p || x.for === "B"));
+  const buy = all.filter(x => x.buy && packHas(x, p));
   if (buy.length) h += `<a class="card row" href="#einkauf" data-lv="shop" style="color:inherit">${ic("cart", "warn")}<span class="sp">${buy.length} Teil${buy.length > 1 ? "e" : ""} noch kaufen</span>${ic("right", "s faint")}</a>`;
   const cats = trip().lists.packcats.slice();
   mine.forEach(x => { if (!cats.includes(x.cat)) cats.push(x.cat); });
@@ -74,21 +74,35 @@ export function packSheet(id) {
   });
 }
 A.sq = el => { const r = el.closest(".sh-b"); const i = r.querySelector('[name="q"]'); const v = Math.max(1, (+i.value || 1) + (+el.dataset.d)); i.value = v; r.querySelector("#sqv").textContent = v; haptic(); };
-A.pdel = (el, id) => { document.querySelector(".sheet [data-sh=x]")?.click(); remove(id); toast("Packstück gelöscht", { undo: () => restore(id) }); };
+/** Löschen: „Jede Person“-Stücke wahlweise nur bei der gerade gezeigten Person entfernen (x.no) */
+export async function packDel(id) {
+  const x = get(id); if (!x) return;
+  if (x.for === "B" && PERS().length > 1) {
+    const p = who() === "G" ? ME() || PERS()[0] : who();
+    const v = await actionSheet(`„${x.t}“ steht bei jeder Person auf der Liste.`, [{ label: `Nur bei ${NAME(p)} entfernen`, value: "me" }, { label: "Bei allen löschen", danger: true, value: "all" }]);
+    if (!v) return;
+    if (v === "me") {
+      const was = Array.isArray(x.no) ? x.no : [], no = was.filter(q => q !== p).concat(p);
+      patch(id, { no }); toast(`Bei ${NAME(p)} entfernt`, { undo: () => patch(id, { no: was }) }); return;
+    }
+  }
+  remove(id); toast("Packstück gelöscht", { undo: () => restore(id) });
+}
+A.pdel = (el, id) => { document.querySelector(".sheet [data-sh=x]")?.click(); setTimeout(() => packDel(id), 200); };
 export function packMenu(row) {
   const id = row.dataset.id, x = get(id); if (!x) return;
   contextMenu(row, [
     { label: "Bearbeiten", icon: "pencil", act: () => packSheet(id) },
     { label: x.hb ? "In den Koffer" : "Ins Handgepäck", icon: "backpack", act: () => patch(id, { hb: !x.hb }) },
     { label: x.buy ? "Gekauft" : "Noch kaufen", icon: "cart", act: () => patch(id, { buy: !x.buy }) },
-    { label: "Löschen", icon: "trash", danger: true, act: () => { remove(id); toast("Packstück gelöscht", { undo: () => restore(id) }); } }
+    { label: "Löschen", icon: "trash", danger: true, act: () => packDel(id) }
   ]);
 }
 
 /* ---------- Einkaufsliste ---------- */
 export function vShop() {
   const me = ME(), p = UI.sv || me || PERS()[0];
-  const own = shops().filter(x => x.for === p), fromP = packs().filter(x => x.buy && (x.for === p || x.for === "B"));
+  const own = shops().filter(x => x.for === p), fromP = packs().filter(x => x.buy && packHas(x, p));
   const open = own.filter(x => !x.done), dn = own.filter(x => x.done);
   let h = chips("sv", order(shops()).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p);
   h += `<form class="srch" data-form="shop" style="padding-right:4px">${ic("plus", "s muted")}<input class="i" name="shopt" placeholder="Was muss ${p === me ? "ich" : esc(NAME(p))} kaufen?" maxlength="80" autocomplete="off" enterkeyhint="done"><button class="gbtn ic acc" type="submit" aria-label="Hinzufügen" style="height:36px;min-width:36px;width:36px">${ic("check", "s")}</button></form>`;
@@ -104,9 +118,9 @@ export function shopAdd(form) {
 }
 A.shopdone = (el, id) => { const x = get(id); const c = el.classList.contains("ck") ? el : el.querySelector(".ck"); if (c) { c.classList.toggle("on", !x.done); c.classList.add("pop"); } haptic(); setTimeout(() => patch(id, { done: !x.done }), 320); };
 A.bought = (el, id) => { const c = el.classList.contains("ck") ? el : el.querySelector(".ck"); if (c) { c.classList.add("on", "pop"); } haptic(); setTimeout(() => patch(id, { buy: false }), 320); };
-A.shopclear = el => { const p = el.dataset.p; shops().filter(x => x.for === p && x.done).forEach(x => remove(x.id)); toast("Gekaufte entfernt"); };
+A.shopclear = el => { const p = el.dataset.p, ids = shops().filter(x => x.for === p && x.done).map(x => x.id); ids.forEach(remove); toast(ids.length === 1 ? "1 Eintrag entfernt" : ids.length + " Einträge entfernt", { undo: () => ids.forEach(restore) }); };
 export function shopMenu(row) {
   const id = row.dataset.id;
-  contextMenu(row, [{ label: "Löschen", icon: "trash", danger: true, act: () => { remove(id); toast("Gelöscht", { undo: () => restore(id) }); } }]);
+  contextMenu(row, [{ label: "Löschen", icon: "trash", danger: true, act: () => { remove(id); toast("Einkauf gelöscht", { undo: () => restore(id) }); } }]);
 }
 export { saveUI };

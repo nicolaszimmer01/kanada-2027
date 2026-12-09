@@ -1,7 +1,7 @@
 /* Reisen · Ausgabe: Kalender (.ics), Excel (.xlsx), PDF, Teilen, Import-Code von Claude, Sicherung */
 import { fD, fT, nf, todayISO, pdt, BT, eur2, cad2, money as fmtM, isFx, FX } from "./core.js";
 import { S, tempLink, cloudReady, all, get, patch, add, remove, getIn, patchIn, addIn, allIn, itemsIn, tripScope, tripOf } from "./store.js";
-import { trip, NAME, PERS, persWith, books, tasks, packs, exps, soss, money, rate, bookE, expE, chk, bookCat, docs } from "./model.js";
+import { trip, NAME, PERS, persWith, books, tasks, packs, exps, soss, money, rate, bookE, expE, chk, bookCat, docs, packHas } from "./model.js";
 import { toast } from "./ui.js";
 
 /* ---------- Teilen / Öffnen ---------- */
@@ -159,7 +159,7 @@ export async function exportPdf() {
   H("Dokumente");
   persWith(docs().map(x => x.p)).forEach(p => docs().filter(x => x.p === p).forEach(x => line(`${NAME(p)}: ${x.t} · ${x.st || "fehlt"}${x.exp ? " · gültig bis " + fD(x.exp) : ""}`)));
   H("Packliste");
-  persWith(packs().map(x => x.for)).forEach(p => { line(NAME(p), 11, true); packs().filter(x => x.for === p || (x.for === "B" && PERS().includes(p))).forEach(x => line((chk(x, p) ? "[x] " : "[  ] ") + x.t + ((x.q || 1) > 1 ? " (" + x.q + ")" : "") + (x.hb ? " · Handgepäck" : ""), 10, false, 18)); });
+  persWith(packs().map(x => x.for)).forEach(p => { line(NAME(p), 11, true); packs().filter(x => packHas(x, p) && (x.for !== "B" || PERS().includes(p))).forEach(x => line((chk(x, p) ? "[x] " : "[  ] ") + x.t + ((x.q || 1) > 1 ? " (" + x.q + ")" : "") + (x.hb ? " · Handgepäck" : ""), 10, false, 18)); });
   const blob = doc.output("blob");
   await shareFile(`${T.title.replace(/\s+/g, "-")}.pdf`, blob, "application/pdf");
 }
