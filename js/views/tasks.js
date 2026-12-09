@@ -1,7 +1,7 @@
 /* Aufgaben: Liste nach Gruppen, Wichtig, Detailseite */
-import { esc, ic, fD, rel, todayISO, haptic, eur2 } from "../core.js";
-import { get, patch, add, remove, restore } from "../store.js";
-import { tasks, sortTasks, taskStats, ME, NAME, trip, PERS, persWith, taskAs, forMe, expE } from "../model.js";
+import { esc, ic, fD, rel, todayISO, haptic, eur2, dd, addDays } from "../core.js";
+import { get, patch, add, remove, restore, S, cfg, setCfg } from "../store.js";
+import { tasks, sortTasks, taskStats, ME, NAME, trip, PERS, persWith, taskAs, forMe, expE, relOf, relText } from "../model.js";
 import { expSheet } from "./money.js";
 import { A, UI, chips, prog, ck, swRow, groupHead, isClosed, filesBlock, saveUI } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel } from "../ui.js";
@@ -10,7 +10,7 @@ import { go } from "../nav.js";
 
 function row(x) {
   const [s0, c] = x.done ? ["erledigt" + (x.by ? " von " + NAME(x.by) : "") + (x.at ? " am " + fD(x.at) : ""), ""] : rel(x.due);
-  const s = [s0, asText(x)].filter(Boolean).join(" · ");
+  const s = [s0, x.done ? "" : relText(relOf(x)), asText(x)].filter(Boolean).join(" · ");
   return swRow(`<div class="it${x.done ? " dn" : ""}" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="tdone" data-lp="task" data-go="#aufgabe/${esc(x.id)}">${ck(x.done, "tdone", x.id)}<div class="tx"><div class="t">${esc(x.t)}</div>${s ? `<div class="s ${c === "r" ? "red" : c === "w" ? "warn" : ""}">${esc(s)}</div>` : ""}</div>${x.star && !x.done ? ic("star", "s star") : ""}${(x.files || []).length ? ic("clip", "s faint") : ""}${ic("right", "s faint")}</div>`);
 }
 /** „für Anna“, wenn nicht alle zuständig sind */
@@ -39,6 +39,7 @@ export function vTask(id) {
   const h = `<div class="row" style="margin:8px 0 4px;align-items:flex-start">${ck(x.done, "tdone", id, " big")}<textarea class="i title-in" rows="1" data-f="t" data-id="${esc(id)}" aria-label="Aufgabe" style="min-height:0;resize:none">${esc(x.t)}</textarea></div>
   <p class="sub" style="margin-left:48px">${x.done ? "Erledigt" + (x.by ? " von " + esc(NAME(x.by)) : "") + (x.at ? " am " + fD(x.at) : "") : s ? `<span class="${c === "r" ? "red" : c === "w" ? "warn" : ""}">${esc(s)}</span>` : "Ohne Frist"}</p>
   <div class="card"><label class="f" style="margin-top:0"><span>Frist</span><input class="i" type="date" data-f="due" data-id="${esc(id)}" value="${esc(x.due || "")}"></label>
+  ${x.due ? `<div class="row" style="margin-top:14px"><span class="sp">Wandert mit der Reise<br><span class="xs muted">${relOf(x) != null ? esc(relText(relOf(x))) + ", verschiebt sich mit dem Reisedatum" : "Fest am " + fD(x.due)}</span></span><button class="switch${relOf(x) != null ? " on" : ""}" data-a="trelsw" data-id="${esc(id)}" role="switch" aria-checked="${relOf(x) != null}" aria-label="Wandert mit der Reise"></button></div>` : ""}
   <label class="f"><span>Gruppe</span><select class="i" data-f="g" data-id="${esc(id)}">${groups.concat(groups.includes(x.g) || !x.g ? [] : [x.g]).map(g => `<option${g === x.g ? " selected" : ""}>${esc(g)}</option>`).join("")}</select></label>
   <div class="row" style="margin-top:14px"><span class="sp">Wichtig</span><button class="switch${x.star ? " on" : ""}" data-a="star" data-id="${esc(id)}" role="switch" aria-checked="${!!x.star}" aria-label="Wichtig"></button></div>
   <div class="row" style="margin-top:14px"><span class="sp">Kostet etwas<br><span class="xs muted">Beim Abhaken den Betrag als Ausgabe eintragen</span></span><button class="switch${x.cost ? " on" : ""}" data-a="tcost" data-id="${esc(id)}" role="switch" aria-checked="${!!x.cost}" aria-label="Kostet etwas"></button></div>
@@ -73,10 +74,11 @@ export function newTask(pre = {}) {
     body: `<label class="f" style="margin-top:0"><span>Aufgabe</span><input class="i" name="t" maxlength="140" autofocus enterkeyhint="done" placeholder="Was ist zu tun?"></label>
     <div class="two"><label class="f"><span>Gruppe</span><select class="i" name="g">${groups.map(g => `<option${g === (pre.g || groups[0]) ? " selected" : ""}>${esc(g)}</option>`).join("")}</select></label>
     <label class="f"><span>Frist</span><input class="i" type="date" name="due" value="${esc(pre.due || "")}"></label></div>
+    <label class="row" style="margin-top:12px"><span class="sp sm">Frist wandert mit der Reise<br><span class="xs muted">z. B. „30 Tage vor Abflug“, verschiebt sich mit dem Reisedatum</span></span><input type="checkbox" name="relon"${pre.rel != null ? " checked" : ""} style="width:22px;height:22px;accent-color:var(--acc)"></label>
     <span class="f"><span>Zuständig</span></span><input type="hidden" name="as" value=""><div class="chips" style="margin-top:0">${[["", "Alle"]].concat(PERS().map(p => [p, NAME(p)])).map(([v, l]) => `<button type="button" class="chip${v ? "" : " on"}" data-a="taspick" data-v="${esc(v)}">${esc(l)}</button>`).join("")}</div>
     <label class="row" style="margin-top:10px"><span class="sp">Wichtig</span><input type="checkbox" name="star" style="width:22px;height:22px;accent-color:var(--acc)"></label>
     <label class="row" style="margin-top:12px"><span class="sp">Kostet etwas <span class="xs muted">(beim Abhaken Betrag eintragen)</span></span><input type="checkbox" name="cost" style="width:22px;height:22px;accent-color:var(--acc)"></label>`,
-    save: r => { const t = fv(r, "t"); if (!t) { toast("Bitte eine Aufgabe eingeben"); return false; } const as = fv(r, "as"); add("task", { t, g: fv(r, "g"), due: fv(r, "due"), star: fv(r, "star"), cost: fv(r, "cost"), as: as ? as.split(",") : [], note: "", link: "", done: false }); toast("Aufgabe angelegt"); }
+    save: r => { const t = fv(r, "t"); if (!t) { toast("Bitte eine Aufgabe eingeben"); return false; } const as = fv(r, "as"); const due = fv(r, "due"); add("task", { t, g: fv(r, "g"), due, rel: due && fv(r, "relon") ? dd(trip().d0, due) : null, star: fv(r, "star"), cost: fv(r, "cost"), as: as ? as.split(",") : [], note: "", link: "", done: false }); toast("Aufgabe angelegt"); }
   });
 }
 
@@ -92,6 +94,17 @@ export function toggleTask(id, el) {
 A.tdone = (el, id) => toggleTask(id, el.classList.contains("ck") ? el : el.querySelector(".ck"));
 A.star = (el, id) => { const x = get(id); patch(id, { star: !x.star }); haptic(); };
 A.tdel = async (el, id) => { if (!(await confirmDel("Diese Aufgabe löschen?"))) return; remove(id); go("#listen"); toast("Aufgabe gelöscht", { undo: () => restore(id) }); };
+A.trelsw = (el, id) => { const x = get(id); if (!x || !x.due) return; haptic(); patch(id, { rel: relOf(x) != null ? null : dd(trip().d0, x.due) }); };
+/** Reisedatum geändert: mitwandernde Fristen neu setzen */
+export function shiftRel(d0) { tasks().forEach(x => { const r = relOf(x); if (r == null) return; const due = addDays(d0, r); if (due !== x.due) patch(x.id, { due }); }); }
+/** Einmalig je Reise (Antwort 8): bestehende Fristen auf „relativ zur Reise“ umstellen. Erst wenn die Reise ganz geladen ist. */
+export function relMigrate() {
+  if (cfg("main").relv || S.role !== "admin" || !trip().d0) return;
+  if (S.mode === "cloud" && !S.known.includes(S.scope)) return;
+  const d0 = trip().d0;
+  tasks().forEach(x => { if (relOf(x) == null && /^\d{4}-\d\d-\d\d$/.test(x.due || "")) patch(x.id, { rel: dd(d0, x.due) }); });
+  setCfg("main", { relv: 1 });
+}
 A.icsT = (el, id) => { const x = get(id); toCalendar("Aufgabe", [{ uid: x.id, t: x.t, day: x.due, d: x.note || "" }]); };
 A.seg = el => { const k = el.dataset.k; UI[k] = el.dataset.v; saveUI(); };
 export function taskMenu(row) {

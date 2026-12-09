@@ -9,6 +9,7 @@ import { sheet, fv, toast, actionSheet, closeSheet } from "../ui.js";
 import { exportBackup } from "../export.js";
 import { refreshRate } from "../live.js";
 import { pushCard } from "../push.js";
+import { shiftRel } from "./tasks.js";
 
 /** Wird von main.js gesetzt: Reise öffnen und zur Übersicht wechseln */
 export const H = { open: () => { }, home: () => { } };
@@ -307,7 +308,9 @@ function tripSheet() {
       if (!o.lastNight || o.lastNight < o.d0 || o.lastNight > o.d1) o.lastNight = addDays(o.d1, -1);
       const dv = fv(r, "depart"); if (dv) o.depart = dv.slice(0, 16) + ":00" + homeOff(dv.slice(0, 10));
       const curChanged = o.cur !== t.cur;
+      const oldD0 = trip().d0;
       patch("cfg_trip", o, "cfg");
+      if (o.d0 !== oldD0) shiftRel(o.d0);
       if (curChanged) refreshRate(true);
       toast("Gespeichert");
     }

@@ -1,5 +1,5 @@
 /* Reisen · Start der App: Anmeldung, Übersicht der Reisen, Navigation, Ereignisse, Aktualisierung */
-import { ic, esc, dev, THEMES, todayISO, haptic, parseAmt, setFx, applyLook } from "./core.js";
+import { ic, esc, dev, THEMES, todayISO, haptic, parseAmt, setFx, applyLook, dd } from "./core.js";
 import { logErr } from "./errlog.js";
 import { S, loadLocal, seedIfEmpty, onChange, initCloud, login, logout, checkAccess, syncNow, startSync, patch, get, remove, restore, cacheAllFiles, errText, useNamespace, setScope, tripScope, tripOf, cfgIn, claim, saveMeta, FIRST } from "./store.js";
 import { NAME, ME, trip } from "./model.js";
@@ -8,7 +8,7 @@ import { initNav, resetNav, go, goTab, back, canBack, cur, NAV } from "./nav.js"
 import { refreshRate, refreshWeather } from "./live.js";
 import { A, UI, saveUI, toggleClosed, hydrateThumbs, onUpload } from "./views/common.js";
 import { vStart, tickFlap, tickClocks } from "./views/start.js";
-import { vTask, newTask, taskMenu } from "./views/tasks.js";
+import { vTask, newTask, taskMenu, relMigrate } from "./views/tasks.js";
 import { vMoney, expSheet, expMenu, liveTip } from "./views/money.js";
 import { packSheet, packMenu, shopMenu, shopAdd, packDel } from "./views/pack.js";
 import { vLists } from "./views/lists.js";
@@ -199,6 +199,8 @@ function saveField(el) {
   else if (typeof v === "string") v = v.trim();
   if (f === "t" && !v) return;
   if (x[f] === v || (x[f] == null && v === "")) return;
+  /* Mitwandernde Frist (R4): neues Datum ergibt neuen Abstand zum Abflug */
+  if (f === "due" && x._k === "task" && typeof x.rel === "number") return patch(id, { due: v, rel: v ? dd(trip().d0, v) : null });
   patch(id, { [f]: v });
 }
 function flushFields() { [...fieldT.keys()].forEach(saveField); }
@@ -354,6 +356,7 @@ function openTrip(id, route, dir = "push") {
   setFx(trip().cur);
   render(dir);
   refreshRate(); refreshWeather();
+  setTimeout(() => { try { relMigrate(); } catch (e) { logErr("fristen", e); } }, 1500);
 }
 H.open = id => openTrip(id);
 H.home = () => openHome("reisen", "pop");
@@ -439,6 +442,7 @@ onChange(src => {
     if (!t || t.deleted) { openHome("reisen", ""); return toast(t ? "Diese Reise wurde gelöscht" : "Du bist bei dieser Reise nicht mehr dabei"); }
   }
   if (src === "status") { const r = $("#navR"); if (r) r.innerHTML = navRight(MODE === "home" ? HV : parse(cur())[0]); return; }
+  if (src === "remote" && MODE === "trip") { try { relMigrate(); } catch (e) { } }
   if (src === "remote") { autoCache(); if (dataSig() === sig) { const r = $("#navR"); if (r) r.innerHTML = navRight(MODE === "home" ? HV : parse(cur())[0]); return; } }
   schedule();
 });
