@@ -175,7 +175,7 @@ export function parseImport(text) {
   const json = new TextDecoder().decode(Uint8Array.from(atob(b), c => c.charCodeAt(0)));
   const o = JSON.parse(json);
   const items = Array.isArray(o) ? o : o.items || [o];
-  const ok = new Set(["task", "pack", "doc", "book", "abl", "shop", "place", "memo", "exp", "sos", "cfg", "info", "land"]);
+  const ok = new Set(["task", "pack", "doc", "book", "abl", "shop", "place", "memo", "exp", "sos", "cfg", "info", "land", "cash"]);
   items.forEach(it => { if (!it || !ok.has(it.kind) || !it.data || typeof it.data !== "object") throw new Error("Unbekannter Eintrag im Code"); });
   items.forEach(it => { if (it.kind === "land" && (typeof it.data.t !== "string" || !it.data.t.trim() || typeof it.data.body !== "string")) throw new Error("Länder-Info ohne Titel oder Text"); });
   const out = items.slice();
@@ -188,7 +188,7 @@ export function parseImport(text) {
 const target = items => items.trip ? tripScope(items.trip) : S.scope;
 export function describeImport(it, items) {
   const d = it.data || {}, ex = it.id && getIn(target(items || []), it.id);
-  const what = { task: "Aufgabe", pack: "Packstück", doc: "Dokument", book: "Buchung", abl: "Abflug-Schritt", shop: "Einkauf", place: "Ort", memo: "Notiz", exp: "Ausgabe", sos: "Notfallnummer", cfg: "Einstellung", info: "Länder-Info", land: "Länder-Info" }[it.kind];
+  const what = { task: "Aufgabe", pack: "Packstück", doc: "Dokument", book: "Buchung", abl: "Abflug-Schritt", shop: "Einkauf", place: "Ort", memo: "Notiz", exp: "Ausgabe", sos: "Notfallnummer", cfg: "Einstellung", info: "Länder-Info", land: "Länder-Info", cash: "Bargeld-Abhebung" }[it.kind];
   return `${ex ? "Ändern" : "Neu"}: ${what}${d.t ? " · " + d.t : d.note ? " · " + d.note : ""}`;
 }
 const landsIn = s => allIn(s, "land").filter(x => !x.off);

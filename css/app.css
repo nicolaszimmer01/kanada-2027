@@ -668,3 +668,40 @@ a.srch{color:var(--mut);height:40px}
 /* Hinweis mit „Rückgängig“ nicht über offenen Fenstern: dann oben zeigen */
 body:has(.scrim.in) .toast{bottom:auto;top:calc(var(--safe-t) + 10px);transition:opacity .25s}
 body:has(.scrim.in) .toast:not(.in){opacity:0;pointer-events:none}
+
+/* ---------- Geld-Paket: Prognose, Tagesvergleich, Diagramme, Bargeld-Kasse, Chips (Q13, R7, R8, R11) ---------- */
+.fcl{display:flex;align-items:center;gap:8px;margin:12px 0 0;padding-top:12px;border-top:.5px solid var(--line)}
+.fcl .ico{color:var(--acc);flex:none}
+.fcc .minis b{white-space:nowrap}
+.ghv{display:flex;align-items:baseline;gap:8px}
+.dref{font-size:12px;font-weight:600;color:var(--mut);background:var(--fill);border-radius:8px;padding:2px 7px}
+.dref.over{color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}
+.ringc{display:flex;align-items:center;gap:16px}
+.ring{width:150px;height:150px;flex:none}
+.ring .rtrk{stroke:var(--fill)}
+.ring circle{transition:stroke-dasharray .4s var(--ease, ease)}
+.ring .rv{font-size:19px;font-weight:700;fill:var(--ink);letter-spacing:-.3px}
+.ring .rl{font-size:11px;font-weight:600;fill:var(--mut)}
+.rleg{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
+.rleg span{display:flex;align-items:center;gap:8px;font-size:14px;min-width:0}
+.rleg i{width:10px;height:10px;border-radius:3px;flex:none}
+.rleg b{margin-left:auto;font-weight:600;color:var(--mut);font-variant-numeric:tabular-nums}
+.pathc h3{display:flex;justify-content:space-between;align-items:baseline}
+.path{width:100%;height:auto;display:block;overflow:visible}
+.path .pax{stroke:var(--line);stroke-width:1}
+.path .pln{fill:none;stroke:var(--acc);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.path .pfc{fill:none;stroke:var(--acc);stroke-width:2;stroke-dasharray:4 5;opacity:.6}
+.path .pdot{fill:var(--acc);stroke:var(--card);stroke-width:2}
+.path .pbud{stroke:var(--warn);stroke-width:1.5;stroke-dasharray:6 5}
+.path .pbt{font-size:10px;font-weight:600;fill:var(--warn)}
+.path .ptx{font-size:10px;font-weight:600;fill:var(--mut)}
+.path .pgs0{stop-color:var(--acc);stop-opacity:.28}
+.path .pgs1{stop-color:var(--acc);stop-opacity:0}
+.cashbar{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:10px 16px;margin-bottom:12px;border-radius:var(--rad);background:var(--card);color:inherit;text-align:left}
+.cashbar .sp{flex:1;font-size:17px}
+.cashbar b{font-size:17px;font-weight:650}
+.cashc .sum2 small{color:var(--mut)}
+.num.red,.cashbar .red{color:var(--red)}
+/* Chips in Karten und Listen: im Schlicht-Look sonst gleiche Farbe wie die Karte */
+.schlicht .card .chip:not(.on),.schlicht .list .chip:not(.on){background:var(--fill)}
+@media (max-width:360px){.ringc{flex-direction:column;align-items:stretch}.ring{margin:0 auto}}

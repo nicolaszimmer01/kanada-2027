@@ -1,8 +1,8 @@
 /* Geld: Summen, Budget, Ausgleich, Trinkgeld, Kategorien, Ausgaben */
-import { esc, ic, fD, nf, eur, eur2, cad, cad2, money as fmt, parseAmt, todayISO, wd, CAT_ICON, BT, haptic, FX, isFx, curSym, btc } from "../core.js";
+import { esc, ic, fD, fDs, nf, eur, eur2, cad, cad2, money as fmt, parseAmt, todayISO, wd, dd, CAT_ICON, BT, haptic, FX, isFx, curSym, btc } from "../core.js";
 import { get, patch, add, remove, restore, cfg, setCfg } from "../store.js";
-import { trip, ME, NAME, PERS, persMe, gp, splitOf, money, nets, transfers, costItems, effOn, pays, legacyPay, rate, books, exps, expE, bookE, phase, main } from "../model.js";
-import { A, UI, head, seg, sq, filesBlock, onUpload } from "./common.js";
+import { trip, ME, NAME, PERS, persMe, gp, splitOf, money, nets, transfers, costItems, effOn, pays, legacyPay, rate, books, exps, expE, bookE, phase, main, depAmt, restAmt, forecast, dayRef, moneyPath, cashs, cashBal } from "../model.js";
+import { A, UI, head, seg, sq, filesBlock, onUpload, saveUI } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, closeSheet, actionSheet } from "../ui.js";
 import { exportExcel } from "../export.js";
 import { addFile } from "../store.js";
@@ -18,36 +18,121 @@ export function vMoney() {
   const tot = Math.max(mo.plan, mo.budget || 0) || 1, open = Math.max(0, mo.plan - mo.paid), free = mo.budget ? Math.max(0, mo.budget - mo.plan) : 0;
   h += `<div class="card"><span class="sm muted">Eingeplant</span><div class="sum2"><span class="big gbig">${eur2(mo.plan)}</span>${isFx(FX.code) ? `<small>${cad2(mo.plan * r)}</small>` : ""}</div>
   <div class="stk"><i style="width:${mo.paid / tot * 100}%"></i><i style="width:${open / tot * 100}%"></i></div>
-  <div class="lgd"><span><i></i>Bezahlt <b>${eur(mo.paid)}</b></span><span><i></i>Offen <b>${eur(open)}</b></span>${mo.budget ? `<span><i></i>${mo.rest >= 0 ? "Frei" : "Über Budget"} <b>${eur(mo.rest >= 0 ? free : -mo.rest)}</b></span>` : `<button class="lnk" data-a="budget">Budget festlegen</button>`}</div></div>`;
+  <div class="lgd"><span><i></i>Bezahlt <b>${eur(mo.paid)}</b></span><span><i></i>Offen <b>${eur(open)}</b></span>${mo.budget ? `<span><i></i>${mo.rest >= 0 ? "Frei" : "Über Budget"} <b>${eur(mo.rest >= 0 ? free : -mo.rest)}</b></span>` : `<button class="lnk" data-a="budget">Budget festlegen</button>`}</div>${fcLine(forecast())}</div>${cashCard(true)}`;
   const n = nets(), tr = transfers(n);
   h += `<div class="card"><h3>Ausgleich</h3>${!tr.length ? `<p class="bal">Ihr seid ausgeglichen.</p>` : tr.map(x => `<div class="trf"><div class="row" style="gap:12px;align-items:flex-start"><span class="avs avt"><i>${ini(x.from)}</i><i>${ini(x.to)}</i></span><p class="sp bal">${esc(NAME(x.from))} überweist ${esc(NAME(x.to))} <b>${eur2(x.amt)}</b>${isFx(FX.code) ? `<span class="sm muted" style="display:block;margin-top:2px;font-weight:500">${cad2(x.amt * r)}</span>` : ""}</p></div><button class="btn t" style="margin-top:10px" data-a="payadd" data-from="${esc(x.from)}" data-to="${esc(x.to)}" data-amt="${x.amt}">${ic("check")}Als bezahlt eintragen</button></div>`).join("")}
   ${tr.length > 1 ? `<p class="xs muted" style="margin-top:8px">So braucht es die wenigsten Überweisungen.</p>` : ""}${balDetail(n)}</div>`;
   if (TIP_CUR.has(FX.code)) h += `<div class="card"><h3>Trinkgeld-Rechner</h3><div class="inl"><input class="i" id="tipA" inputmode="decimal" placeholder="Rechnung in ${FX.sym} vor Steuer" style="font-size:20px;font-weight:650" data-live="tip"></div><div class="minis" id="tipR">${tipCells(0)}</div>
   <p class="xs muted" style="margin-top:10px">${tipTax() ? "In Alberta kommt nur die GST von 5 % dazu, keine Provinzsteuer. " : "Gesamt ohne Steuern. "}Trinkgeld rechnet man vom Betrag vor Steuer, üblich sind 15 bis 20 %.</p></div>`;
   const cats = Object.keys(mo.byCat).filter(c => mo.byCat[c].p).sort((a, b) => mo.byCat[b].p - mo.byCat[a].p);
-  if (cats.length) h += `<div class="sec">Nach Kategorie</div><div class="list">${cats.map(c => { const x = mo.byCat[c]; return `<div class="cell catr" style="--c:${catC(c)}">${sq(CAT_ICON[c] || "tag", catC(c))}<span class="sp">${esc(c)}<span class="bar"><i style="width:${x.p ? Math.min(100, x.b / x.p * 100) : 0}%"></i></span></span><span class="v"><b>${eur(x.p)}</b><span class="xs muted">${eur(x.b)} bezahlt</span></span></div>`; }).join("")}</div>`;
+  if (cats.length) h += `<div class="sec">Nach Kategorie</div>${ringCard(cats.map(c => [c, mo.byCat[c].p]), mo.plan)}<div class="list">${cats.map(c => { const x = mo.byCat[c]; return `<div class="cell catr" style="--c:${catC(c)}">${sq(CAT_ICON[c] || "tag", catC(c))}<span class="sp">${esc(c)}<span class="bar"><i style="width:${x.p ? Math.min(100, x.b / x.p * 100) : 0}%"></i></span></span><span class="v"><b>${eur(x.p)}</b><span class="xs muted">${eur(x.b)} bezahlt</span></span></div>`; }).join("")}</div>`;
   } else if (gv === "bud") {
+  h += cashCard(false);
   h += `<div class="card"><span class="sm muted">Eingeplant und Budget</span><div class="sum2"><span class="big">${eur2(mo.plan)}</span><small>${cad2(mo.plan * r)}</small></div>
   <div class="minis"><div><b>${eur(mo.paid)}</b><span>bezahlt</span></div><div><b>${eur(mo.plan - mo.paid)}</b><span>noch offen</span></div><button data-a="budget" style="text-align:left;background:var(--fill);border-radius:14px;padding:10px 12px"><b>${mo.budget ? eur(mo.budget) : "–"}</b><span style="font-size:12px;color:var(--mut);font-weight:600">Budget ${ic("pencil", "s")}</span></button></div>
   ${mo.budget ? `<div class="track" style="margin-top:14px"><i class="p" style="width:${Math.min(100, mo.plan / mo.budget * 100)}%"></i><i class="b" style="width:${Math.min(100, mo.paid / mo.budget * 100)}%"></i></div>
   <p class="sm" style="margin-top:10px">${mo.rest >= 0 ? `Tagesbudget <b>${eur(mo.daily)}</b> <span class="muted">${isFx(FX.code) ? `(${cad(mo.daily * r)}) ` : ""}für ${mo.days} Tage</span>` : `<span class="red">${eur(-mo.rest)} über dem Budget</span>`}</p>` : ""}</div>`;
+  h += fcCard(forecast()) + pathCard();
   const bs = books().filter(b => !b.ph && b.price);
-  if (bs.length) h += `<div class="sec">Buchungen</div><div class="list">${bs.map(b => `<a class="it" href="#buchung/${esc(b.id)}" style="color:inherit"><span class="badge" style="background:${btc(b.ty)}">${ic(BT[b.ty].icon)}</span><div class="tx"><div class="t">${esc(b.t)}</div><div class="s">${esc(b.pay || "offen")}${b.vorOrt && b.pay !== "bezahlt" ? " · vor Ort" : ""}${b.who && b.pay === "bezahlt" ? " · " + esc(NAME(b.who)) : ""}</div></div><div style="text-align:right"><div class="num">${fmt(b.price, b.cur)}</div>${isFx(b.cur) ? `<div class="s num">${eur2(bookE(b))}</div>` : ""}</div></a>`).join("")}</div>`;
+  if (bs.length) h += `<div class="sec">Buchungen</div><div class="list">${bs.map(b => `<a class="it" href="#buchung/${esc(b.id)}" style="color:inherit"><span class="badge" style="background:${btc(b.ty)}">${ic(BT[b.ty].icon)}</span><div class="tx"><div class="t">${esc(b.t)}</div><div class="s">${esc(b.pay || "offen")}${b.pay === "Anzahlung" && depAmt(b) ? " · Rest " + fmt(restAmt(b), b.cur) + (b.restDue ? " bis " + fDs(b.restDue) : "") : ""}${b.vorOrt && b.pay !== "bezahlt" ? " · vor Ort" : ""}${b.who && (b.pay === "bezahlt" || depAmt(b)) ? " · " + esc(NAME(b.who)) : ""}</div></div><div style="text-align:right"><div class="num">${fmt(b.price, b.cur)}</div>${isFx(b.cur) ? `<div class="s num">${eur2(bookE(b))}</div>` : ""}</div></a>`).join("")}</div>`;
   } else {
-  const all = exps();
-  h += `<div class="sec">Ausgaben <small>${all.length}</small></div>`;
+  const all = exps(), t0 = trip(), dr = dayRef();
+  h += cashCard(false) + `<div class="sec">Ausgaben <small>${all.length}</small></div>`;
   if (!all.length) h += `<div class="empty">${ic("receipt")}Noch keine Ausgaben. Mit dem Plus-Knopf geht’s los.</div>`;
   const by = {};
   all.forEach(x => (by[x.date || ""] = by[x.date || ""] || []).push(x));
   Object.keys(by).sort().reverse().forEach(d => {
     const s = by[d].reduce((a, x) => a + expE(x), 0);
-    h += `<div class="gh"><b>${d ? wd(d) + " " + fD(d) : "Ohne Datum"}</b><span>${eur2(s)}</span></div><div class="list">${by[d].map(x => `<div class="it" data-a="exp" data-id="${esc(x.id)}" data-lp="exp" role="button"><span class="badge">${ic(CAT_ICON[x.cat] || "tag")}</span><div class="tx"><div class="t">${esc(x.note || x.cat)}</div><div class="s">${esc(NAME(x.who))}${x.pm ? " · " + esc(x.pm) : ""}${notAll(splitOf(x)) ? " · " + esc(forText(splitOf(x))) : ""}${(x.files || []).length ? " · Beleg" : ""}</div></div><div style="text-align:right"><div class="num" style="font-weight:600">${fmt(x.amt, x.cur)}</div>${isFx(x.cur) ? `<div class="s num">${eur2(expE(x))}${x.ccEur ? " ✓" : ""}</div>` : ""}</div></div>`).join("")}</div>`;
+    const cmp = dr && d && d >= t0.d0 && d <= t0.d1 ? `<small class="dref${s > dr.ref + 0.005 ? " over" : ""}">${dr.kind === "budget" ? "von " + eur(dr.ref) : "Ø " + eur(dr.ref)}</small>` : "";
+    h += `<div class="gh"><b>${d ? wd(d) + " " + fD(d) : "Ohne Datum"}</b><span class="ghv">${eur2(s)}${cmp}</span></div><div class="list">${by[d].map(x => `<div class="it" data-a="exp" data-id="${esc(x.id)}" data-lp="exp" role="button"><span class="badge">${ic(CAT_ICON[x.cat] || "tag")}</span><div class="tx"><div class="t">${esc(x.note || x.cat)}</div><div class="s">${esc(NAME(x.who))}${x.pm ? " · " + esc(x.pm) : ""}${notAll(splitOf(x)) ? " · " + esc(forText(splitOf(x))) : ""}${x.bar ? " · bar" : ""}${(x.files || []).length ? " · Beleg" : ""}</div></div><div style="text-align:right"><div class="num" style="font-weight:600">${fmt(x.amt, x.cur)}</div>${isFx(x.cur) ? `<div class="s num">${eur2(expE(x))}${x.ccEur ? " ✓" : ""}</div>` : ""}</div></div>`).join("")}</div>`;
   });
   h += `<button class="btn g" style="margin-top:22px" data-a="xlsx">${ic("share")}Als Excel-Tabelle exportieren</button>`;
 
   }
   return { title: "Geld", html: h, fab: () => expSheet() };
 }
+/* ---------- Prognose (Q13): nur aus den Ausgaben hochgerechnet ---------- */
+const budTxt = d => d < 0 ? `<span class="warn">${eur(-d)} über dem Budget</span>` : `<span class="okc">${eur(d)} unter dem Budget</span>`;
+function fcLine(f) {
+  if (f.pre) return `<p class="fcl sm muted">${ic("timeline", "s")}Prognose ab dem ersten Reisetag</p>`;
+  return `<p class="fcl sm">${ic("timeline", "s")}<span>${f.done ? "Endstand" : "Prognose"} <b>${eur(f.prog)}</b>${f.budget ? " · " + budTxt(f.diff) : ""}</span></p>`;
+}
+function fcCard(f) {
+  if (f.pre) return `<div class="card fcc"><h3>Prognose</h3><p class="sm muted" style="margin:0">Prognose ab dem ersten Reisetag. Dann rechnet die App aus euren Ausgaben vor Ort hoch: Buchungen plus bisherige Ausgaben plus Tagesschnitt mal verbleibende Tage.</p>
+  <div class="minis" style="margin-top:12px"><div><b>${eur(f.B)}</b><span>Buchungen</span></div><div><b>${eur(f.spent)}</b><span>Ausgaben bisher</span></div><div><b>${f.tripDays}</b><span>Reisetage</span></div></div></div>`;
+  return `<div class="card fcc"><h3>${f.done ? "Endstand" : "Prognose"}</h3><div class="sum2"><span class="big">${eur(f.prog)}</span>${isFx(FX.code) ? `<small>${cad(f.prog * rate())}</small>` : ""}</div>
+  ${f.budget ? `<p class="sm" style="margin:4px 0 0">Budget ${eur(f.budget)} · ${budTxt(f.diff)}</p>` : ""}
+  <div class="minis" style="margin-top:12px"><div><b>${eur(f.B)}</b><span>Buchungen</span></div><div><b>${eur(f.spent)}</b><span>Ausgaben bisher</span></div><div><b>${eur(f.avg)}</b><span>Ø pro Tag</span></div></div>
+  <p class="xs muted" style="margin-top:10px">Nur aus den Ausgaben hochgerechnet: Tagesschnitt der ersten ${f.elapsed} ${f.elapsed === 1 ? "Tags" : "Tage"} mal ${f.rest} verbleibende ${f.rest === 1 ? "Tag" : "Tage"}.</p></div>`;
+}
+
+/* ---------- Diagramme (R8): eigenes SVG, Farben aus dem Erscheinungsbild ---------- */
+function ringCard(parts, total) {
+  const R0 = 62, C = 2 * Math.PI * R0, sum = parts.reduce((a, [, v]) => a + v, 0) || 1, gap = parts.length > 1 ? 2.2 : 0;
+  let off = 0;
+  const segs = parts.map(([c, v]) => { const L = Math.max(0, v / sum * C - gap); const el = `<circle r="${R0}" cx="80" cy="80" fill="none" stroke="${catC(c)}" stroke-width="20" stroke-dasharray="${L.toFixed(2)} ${(C - L).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"><title>${esc(c)}: ${eur(v)}</title></circle>`; off += v / sum * C; return el; }).join("");
+  return `<div class="card ringc"><svg class="ring" viewBox="0 0 160 160" role="img" aria-label="Kosten nach Kategorie, gesamt ${eur(total)}"><circle r="${R0}" cx="80" cy="80" fill="none" class="rtrk" stroke-width="20"/><g transform="rotate(-90 80 80)">${segs}</g><text x="80" y="78" text-anchor="middle" class="rv">${eur(total)}</text><text x="80" y="98" text-anchor="middle" class="rl">eingeplant</text></svg>
+  <div class="rleg">${parts.slice(0, 6).map(([c, v]) => `<span><i style="background:${catC(c)}"></i>${esc(c)}<b>${Math.round(v / sum * 100)} %</b></span>`).join("")}</div></div>`;
+}
+function pathCard() {
+  const f = forecast(), P = moneyPath(), t = trip(), N = P.days.length;
+  if (f.pre || !P.pts.length) return "";
+  const W = 320, H = 150, L = 8, Rr = 8, T = 14, B = 22;
+  const top = Math.max(f.budget || 0, f.prog || 0, P.pts[P.pts.length - 1][1]) * 1.08 || 1;
+  const x = i => L + (N > 1 ? i / (N - 1) : 0) * (W - L - Rr), y = v => T + (1 - v / top) * (H - T - B);
+  const pts = P.pts.map(([, v], i) => [x(i), y(v)]);
+  const line = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+  const area = line + ` L${pts[pts.length - 1][0].toFixed(1)} ${H - B} L${pts[0][0].toFixed(1)} ${H - B} Z`;
+  const last = pts[pts.length - 1];
+  const fc = !f.done && f.rest ? `<path d="M${last[0].toFixed(1)} ${last[1].toFixed(1)} L${x(N - 1).toFixed(1)} ${y(f.prog).toFixed(1)}" class="pfc"/>` : "";
+  const bud = f.budget ? `<line x1="${L}" x2="${W - Rr}" y1="${y(f.budget).toFixed(1)}" y2="${y(f.budget).toFixed(1)}" class="pbud"/><text x="${W - Rr}" y="${(y(f.budget) - 5).toFixed(1)}" text-anchor="end" class="pbt">Budget ${eur(f.budget)}</text>` : "";
+  return `<div class="card pathc"><h3>Verlauf<span class="sm">${eur(last ? P.pts[P.pts.length - 1][1] : 0)}</span></h3>
+  <svg class="path" viewBox="0 0 ${W} ${H}" role="img" aria-label="Kosten kumuliert über die Reisetage"><defs><linearGradient id="pg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="pgs0"/><stop offset="1" class="pgs1"/></linearGradient></defs>
+  <line x1="${L}" x2="${W - Rr}" y1="${H - B}" y2="${H - B}" class="pax"/>${bud}<path d="${area}" fill="url(#pg1)"/><path d="${line}" class="pln"/>${fc}<circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4" class="pdot"/>
+  <text x="${L}" y="${H - 6}" class="ptx">${fDs(t.d0)}</text><text x="${W - Rr}" y="${H - 6}" text-anchor="end" class="ptx">${fDs(t.d1)}</text></svg>
+  <p class="xs muted" style="margin-top:6px">Buchungen und Ausgaben zusammengezählt, Tag für Tag.${fc ? " Gestrichelt: Prognose bis Reiseende." : ""}</p></div>`;
+}
+
+/* ---------- Bargeld-Kasse (R11): eine gemeinsame Kasse in Reisewährung ---------- */
+const fxc = () => isFx(FX.code) ? FX.code : "EUR";
+function cashCard(full) {
+  const c = cashBal(), bal = `<b class="num${c.bal < -0.005 ? " red" : ""}">${fmt(c.bal, fxc())}</b>`;
+  if (!full) return `<button class="cashbar" data-a="gvcash">${sq("wallet", "#30B05A")}<span class="sp">Bargeld-Kasse</span>${bal}${ic("right", "s chev")}</button>`;
+  const L = cashs();
+  return `<div class="card cashc" id="cashC"><h3>Bargeld-Kasse</h3><div class="sum2"><span class="big">${fmt(c.bal, fxc())}</span><small>Bestand</small></div>
+  <p class="xs muted" style="margin:2px 0 10px">${fmt(c.inn, fxc())} abgehoben · ${fmt(c.out, fxc())} bar ausgegeben</p>
+  ${L.length ? `<div class="list" style="background:var(--fill)">${L.slice(0, UI.cashAll ? 999 : 4).map(x => `<div class="it" style="background:none" data-a="cash" data-id="${esc(x.id)}" data-lp="cash" role="button"><span class="badge">${ic("wallet")}</span><div class="tx"><div class="t">${esc(x.note || "Abhebung")}</div><div class="s">${x.date ? fD(x.date) : "ohne Datum"}${x.who ? " · " + esc(NAME(x.who)) : ""}</div></div><b class="num">${fmt(x.amt, x.cur)}</b></div>`).join("")}</div>${L.length > 4 ? `<button class="lnk" data-a="cashall" style="margin-top:8px">${UI.cashAll ? "Weniger zeigen" : "Alle " + L.length + " Abhebungen"}</button>` : ""}` : `<p class="sm muted" style="margin:0">Noch keine Abhebung. Ausgaben mit „Bar bezahlt“ werden vom Bestand abgezogen.</p>`}
+  <button class="btn t" style="margin-top:12px" data-a="cashadd">${ic("plus")}Abhebung eintragen</button></div>`;
+}
+A.gvcash = () => { UI.gv = "ueb"; saveUI(); haptic(); setTimeout(() => document.getElementById("cashC")?.scrollIntoView({ block: "center", behavior: "smooth" }), 120); };
+A.cashall = () => { UI.cashAll = !UI.cashAll; haptic(); };
+A.cashadd = () => cashSheet();
+A.cash = (el, id) => cashSheet(id);
+A.cashdel = async (el, id) => { closeSheet(true); if (!(await confirmDel("Diese Abhebung löschen?"))) return; remove(id); toast("Abhebung gelöscht", { undo: () => restore(id) }); };
+export function cashSheet(id) {
+  const me = ME() || PERS()[0];
+  const x = id ? get(id) : { amt: "", cur: fxc(), date: todayISO(), who: me, note: "" };
+  if (!x) return;
+  const curs = [...new Set([fxc(), isFx(x.cur) ? x.cur : "EUR", "EUR"])];
+  sheet({
+    title: id ? "Abhebung" : "Bargeld abgehoben",
+    body: `<div class="amt"><input name="amt" inputmode="decimal" placeholder="0" value="${id ? nf(x.amt) : ""}" autofocus aria-label="Betrag" autocomplete="off"><span class="cu" id="cuC">${esc(curSym(x.cur))}</span></div>
+    <input type="hidden" name="cur" value="${esc(x.cur)}">${curs.length > 1 ? `<div class="seg" style="max-width:220px;margin:8px auto 14px">${curs.map(c => `<button type="button" class="${x.cur === c ? "on" : ""}" data-a="pick" data-n="cur" data-v="${esc(c)}">${esc(curSym(c))}</button>`).join("")}</div>` : ""}
+    <span class="f"><span>Abgehoben von</span></span>${picks("who", whoList(x.who), x.who, v => NAME(v) + (v === me ? " (ich)" : ""))}
+    <div class="two"><label class="f"><span>Datum</span><input class="i" type="date" name="date" value="${esc(x.date || todayISO())}"></label><label class="f"><span>Notiz oder Ort</span><input class="i" name="note" value="${esc(x.note || "")}" maxlength="60" placeholder="z. B. Automat Banff"></label></div>
+    <p class="xs muted" style="margin:10px 4px 0">Das Geld kommt in die gemeinsame Kasse. Ausgaben mit „Bar bezahlt“ werden davon abgezogen.</p>
+    ${id ? `<button type="button" class="btn d" style="margin-top:16px" data-a="cashdel" data-id="${esc(id)}">${ic("trash")}Abhebung löschen</button>` : ""}`,
+    onOpen: r => r.addEventListener("k27:pick", () => { r.querySelector("#cuC").textContent = curSym(fv(r, "cur")); }),
+    save: r => {
+      const amt = parseAmt(fv(r, "amt"));
+      if (!(amt > 0)) { toast("Bitte einen Betrag eingeben"); return false; }
+      const o = { amt, cur: fv(r, "cur"), who: fv(r, "who"), date: fv(r, "date") || todayISO(), note: fv(r, "note") };
+      if (id) patch(id, o); else add("cash", o);
+      toast(id ? "Gespeichert" : "Abhebung eingetragen");
+    }
+  });
+}
+
 /** Für wen ein Posten ist, als Text */
 const notAll = parts => { const ps = PERS(); return parts.length !== ps.length || !ps.every(q => parts.includes(q)); };
 function forText(parts) {
@@ -65,7 +150,7 @@ function balDetail(n) {
   const you = me === ME() ? "dich" : NAME(me);
   h += `<div class="bdet"><p class="xs muted" style="padding:8px 0 4px">Rechts steht, was der Posten für ${esc(you)} bedeutet: + bekommst du zurück, − zahlst du.</p>`;
   items.sort((x, y) => (x.date || "").localeCompare(y.date || "")).forEach(o => {
-    const paid = `${esc(NAME(o.who))} bezahlt ${fmt(o.amt, o.cur)}${isFx(o.cur) ? ` (${eur2(o.v)})` : ""}`;
+    const paid = `${esc(NAME(o.who))} ${o.dep ? "Anzahlung" : "bezahlt"} ${fmt(o.amt, o.cur)}${isFx(o.cur) ? ` (${eur2(o.v)})` : ""}`;
     const inner = `<div class="tx"><div class="t">${esc(o.t || (o.kind === "book" ? "Buchung" : "Ausgabe"))}</div><div class="s">${paid} · ${esc(forText(o.parts))}</div></div><div class="v"><b>${sg(effOn(o, me))}</b></div>`;
     h += o.kind === "book" ? `<a class="bi" href="#buchung/${esc(o.id)}">${inner}</a>` : `<div class="bi" data-a="exp" data-id="${esc(o.id)}" role="button">${inner}</div>`;
   });
@@ -96,6 +181,7 @@ export function expSheet(id, pre = {}) {
   <span class="f"><span>Kategorie</span></span><input type="hidden" name="cat" value="${esc(x.cat)}"><div class="catg" data-pick="cat">${cats.map(c => `<button type="button" class="${c === x.cat ? "on" : ""}" data-a="pick" data-n="cat" data-v="${esc(c)}">${ic(CAT_ICON[c] || "tag")}${esc(c)}</button>`).join("")}</div>
   <span class="f"><span>Bezahlt von</span></span>${picks("who", whoList(x.who), x.who, v => NAME(v) + (v === me ? " (ich)" : ""))}
   <span class="f"><span>Zahlungsmittel</span></span>${picks("pm", t.lists.pms, x.pm)}
+  <label class="row" style="margin-top:14px"><span class="sp">Bar bezahlt <span class="xs muted">(aus der Bargeld-Kasse)</span></span><input type="checkbox" name="bar" ${(x.bar != null ? x.bar : /^bar\b/i.test(x.pm || "")) ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--acc)"></label>
   <span class="f"><span>Für wen</span></span>${splitPicks(splitOf(x))}
   <div class="two"><label class="f"><span>Datum</span><input class="i" type="date" name="date" value="${esc(x.date || todayISO())}"></label><label class="f"><span>Notiz oder Ort</span><input class="i" name="note" value="${esc(x.note || "")}" maxlength="80" placeholder="optional"></label></div>
   <label class="f" id="ccW"${isFx(x.cur) ? "" : " hidden"}><span>Echter Betrag laut Kreditkarte in €</span><input class="i" name="ccEur" inputmode="decimal" value="${x.ccEur ? nf(x.ccEur) : ""}" placeholder="optional, überschreibt den Kurs"></label>
@@ -106,6 +192,8 @@ export function expSheet(id, pre = {}) {
     onOpen: r => {
       const upd = () => { const v = parseAmt(fv(r, "amt")), cur = fv(r, "cur"); r.querySelector("#cuL").textContent = curSym(cur); r.querySelector("#ccW").hidden = !isFx(cur); r.querySelector("#conv").textContent = v > 0 && isFx(FX.code) ? (isFx(cur) ? "≈ " + eur2(v / rate()) : "≈ " + cad2(v * rate())) : ""; };
       r.addEventListener("input", upd); r.addEventListener("k27:pick", upd); upd();
+      // Zahlungsmittel „Bar …“ schaltet „Bar bezahlt“ mit um
+      r.addEventListener("k27:pick", e => { if (e.detail && e.detail.n === "pm") { const c = r.querySelector('[name="bar"]'); if (c) c.checked = /^bar\b/i.test(e.detail.v || ""); } });
       const bl = r.querySelector('[name="beleg"]'); if (bl) bl.onchange = () => { r.querySelector("#belegL").textContent = bl.files.length ? "Foto ausgewählt ✓" : "Belegfoto aufnehmen"; };
     },
     save: async r => {
@@ -114,7 +202,7 @@ export function expSheet(id, pre = {}) {
       const cur = fv(r, "cur");
       const parts = fv(r, "split").split(",").filter(Boolean);
       if (!parts.length) { toast("Bitte wählen, für wen die Ausgabe ist"); return false; }
-      const o = { amt, cur, cat: fv(r, "cat"), who: fv(r, "who"), pm: fv(r, "pm"), split: splitVal(parts), date: fv(r, "date") || todayISO(), note: fv(r, "note") };
+      const o = { amt, cur, cat: fv(r, "cat"), who: fv(r, "who"), pm: fv(r, "pm"), split: splitVal(parts), date: fv(r, "date") || todayISO(), note: fv(r, "note"), bar: !!fv(r, "bar") };
       if (!id || !x.rate) o.rate = rate();
       const cc = parseAmt(fv(r, "ccEur")); o.ccEur = isFx(cur) && cc > 0 ? cc : null;
       const bl = r.querySelector('[name="beleg"]');
@@ -131,7 +219,7 @@ A.pick = el => {
   const r = el.closest(".sh-b") || document; const n = el.dataset.n;
   const inp = r.querySelector(`input[name="${n}"]`); if (inp) inp.value = el.dataset.v;
   el.parentElement.querySelectorAll("[data-a=pick]").forEach(b => b.classList.toggle("on", b === el));
-  r.dispatchEvent(new CustomEvent("k27:pick"));
+  r.dispatchEvent(new CustomEvent("k27:pick", { detail: { n, v: el.dataset.v } }));
   haptic();
 };
 /** Wer bezahlt haben kann: ich zuerst, dazu eine ehemalige Person, falls sie schon eingetragen ist */

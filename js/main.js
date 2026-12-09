@@ -244,7 +244,7 @@ window.addEventListener("offline", () => schedule());
 
 /* Langes Drücken und Wischen */
 const editDel = (edit, del) => row => contextMenu(row, [{ label: "Bearbeiten", icon: "pencil", act: () => A[edit](row, row.dataset.id) }, { label: "Löschen", icon: "trash", danger: true, act: () => A[del](row, row.dataset.id) }]);
-const LP = { task: taskMenu, pack: packMenu, exp: expMenu, shop: shopMenu, place: placeMenu, sos: sosMenu, memo: memoMenu, abl: editDel("abledit", "abldel"), doc: editDel("docedit", "docdel") };
+const LP = { task: taskMenu, pack: packMenu, exp: expMenu, shop: shopMenu, place: placeMenu, sos: sosMenu, memo: memoMenu, abl: editDel("abledit", "abldel"), doc: editDel("docedit", "docdel"), cash: editDel("cash", "cashdel") };
 let gestOn = false;
 function wireGestures() {
   if (gestOn) return; gestOn = true;

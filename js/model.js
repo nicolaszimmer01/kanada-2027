@@ -1,5 +1,5 @@
 /* Reisen · abgeleitete Werte der geöffneten Reise: Reise, Geld, Lücken, Tage */
-import { todayISO, dd, addDays, fDs, fD, fT, eur2, money as fmtM, BT, DEF_LISTS, isFx, tzOffsetH } from "./core.js";
+import { todayISO, dd, addDays, fDs, fD, fT, eur2, money as fmtM, BT, DEF_LISTS, isFx, tzOffsetH, FX } from "./core.js";
 import { all, cfg, get, tripOf } from "./store.js";
 
 export function trip() {
@@ -126,6 +126,53 @@ export function money() {
   const t = trip(), d = todayISO();
   let nd = days().length; if (d >= t.d0 && d <= t.d1) nd = dd(d, t.d1) + 1;
   return { plan, paid, byCat, budget, rest, daily: budget ? Math.max(rest, 0) / nd : 0, days: nd };
+}
+/* ---------- Prognose, Tagesbudget, Verlauf (Q13, R7, R8) ---------- */
+const sumE = a => a.reduce((v, x) => v + expE(x), 0);
+/** Summe aller Buchungen in Euro (ohne Platzhalter) */
+export const booksE = () => books().reduce((v, b) => v + (b.ph || !b.price ? 0 : bookE(b)), 0);
+/**
+ * Prognose nur aus den Ausgaben hochgerechnet: Buchungen + bisherige Ausgaben + Tagesschnitt der Ausgaben
+ * auf der Reise mal verbleibende Tage. Vor dem ersten Reisetag ohne Hochrechnung (pre: true).
+ */
+export function forecast(today = todayISO()) {
+  const t = trip(), all = exps(), B = booksE(), budget = +main().budget || 0;
+  const pre = all.filter(x => !x.date || x.date < t.d0), on = all.filter(x => x.date && x.date >= t.d0 && x.date <= t.d1);
+  const tripDays = dd(t.d0, t.d1) + 1, spent = sumE(all);
+  const o = { B, budget, spent, tripDays, pre: today < t.d0, done: today > t.d1, avg: 0, rest: 0, elapsed: 0, prog: B + spent };
+  if (o.pre) return Object.assign(o, { prog: null, diff: null });
+  const last = today > t.d1 ? t.d1 : today;
+  o.elapsed = dd(t.d0, last) + 1;
+  const sofar = on.filter(x => x.date <= last);
+  o.avg = sumE(sofar) / o.elapsed;
+  o.rest = Math.max(0, dd(last, t.d1));
+  o.prog = B + spent + o.avg * o.rest;
+  o.diff = budget ? budget - o.prog : null;
+  return o;
+}
+/** Tagesbudget (R7): (Budget minus Buchungen) / Reisetage; ohne Budget der bisherige Tagesschnitt. ref = Vergleichswert, kind = "budget" | "avg" */
+export function dayRef(today = todayISO()) {
+  const f = forecast(today);
+  if (f.budget) return { ref: Math.max(0, f.budget - f.B) / f.tripDays, kind: "budget" };
+  return f.avg > 0 ? { ref: f.avg, kind: "avg" } : null;
+}
+/** Kumulierter Verlauf je Reisetag bis heute (R8): Start = Buchungen + Ausgaben vor der Reise */
+export function moneyPath(today = todayISO()) {
+  const t = trip(), all = exps(), ds = days();
+  let cum = booksE() + sumE(all.filter(x => !x.date || x.date < t.d0));
+  const start = cum, pts = [];
+  ds.forEach(d => { if (d > today) return; cum += sumE(all.filter(x => x.date === d)); pts.push([d, cum]); });
+  return { start, pts, days: ds };
+}
+
+/* ---------- Bargeld-Kasse (R11) ---------- */
+export const cashs = () => all("cash").slice().sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.id || "").localeCompare(a.id || ""));
+/** Betrag in die Reisewährung umrechnen (Euro über den Kurs) */
+export function toFx(amt, cur) { const v = +amt || 0; if (!isFx(FX.code)) return isFx(cur) ? v / rate() : v; if (cur === FX.code) return v; return isFx(cur) ? v : v * rate(); }
+/** Bestand der gemeinsamen Kasse in Reisewährung: Abhebungen minus bar bezahlte Ausgaben */
+export function cashBal() {
+  const inn = cashs().reduce((v, c) => v + toFx(c.amt, c.cur), 0), out = exps().filter(x => x.bar).reduce((v, x) => v + toFx(x.amt, x.cur), 0);
+  return { inn, out, bal: inn - out };
 }
 /** Bezahlte Posten, die zwischen Personen aufgeteilt werden: v in Euro, who zahlte, parts teilen sich den Betrag */
 export function costItems() {
