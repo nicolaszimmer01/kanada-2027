@@ -4,6 +4,7 @@
 import { ic } from "./core.js";
 import { S, cloudReady } from "./store.js";
 import { toast } from "./ui.js";
+import { logErr } from "./errlog.js";
 import { A } from "./views/common.js";
 
 export const PS = { state: "", busy: false };
@@ -36,7 +37,7 @@ export async function pushRefresh() {
     if ((await pushCheck()) !== "on" || !cloudReady() || !navigator.onLine) return;
     const r = await reg(); const sub = await r.pushManager.getSubscription();
     if (sub) await save(sub);
-  } catch (e) { /* später erneut */ }
+  } catch (e) { logErr("push-anmelden", e); /* später erneut */ }
 }
 
 export function pushCard() {
@@ -63,7 +64,7 @@ A.pushon = async () => {
     if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(conf().vapid) });
     await save(sub);
     toast("Mitteilungen eingeschaltet");
-  } catch (e) { toast("Einschalten fehlgeschlagen: " + (e.message || e)); }
+  } catch (e) { logErr("push-ein", e); toast("Einschalten fehlgeschlagen: " + (e.message || e)); }
   PS.busy = false;
   await pushCheck();
 };
@@ -72,12 +73,12 @@ A.pushoff = async () => {
     const r = await reg(); const sub = r && (await r.pushManager.getSubscription());
     if (sub) { const ep = sub.endpoint; await sub.unsubscribe(); if (cloudReady()) await S.sb.rpc("k27_push_unsub", { p_endpoint: ep }); }
     toast("Mitteilungen ausgeschaltet");
-  } catch (e) { toast("Ausschalten fehlgeschlagen"); }
+  } catch (e) { logErr("push-aus", e); toast("Ausschalten fehlgeschlagen"); }
   await pushCheck();
 };
 A.pushtest = async () => {
   try {
     const r = await navigator.serviceWorker.ready;
     await r.showNotification("Reisen", { body: "So sieht eine Erinnerung aus.", icon: "icons/icon-192.png", tag: "k27-test", data: { url: "#aufgaben" } });
-  } catch (e) { toast("Probe nicht möglich"); }
+  } catch (e) { logErr("push-probe", e); toast("Probe nicht möglich"); }
 };
