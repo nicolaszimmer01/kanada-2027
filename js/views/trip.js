@@ -8,6 +8,7 @@ import { bookEvents, toCalendar, shareFile, parseBooking, fileText } from "../ex
 import { geocode, loadLeaflet } from "../live.js";
 import { expSheet } from "./money.js";
 import { go } from "../nav.js";
+import { cmtBlock, histBlock } from "./social.js";
 
 const AIRPORTS = { YYC: [51.1315, -114.0106, "Flughafen Calgary (YYC)"], YEG: [53.3097, -113.58, "Flughafen Edmonton (YEG)"], YVR: [49.1947, -123.1792, "Flughafen Vancouver (YVR)"] };
 const TZK = [["+02:00", "Mitteleuropa (Sommerzeit)"], ["-06:00", "Calgary (Alberta)"], ["-07:00", "Vancouver (BC)"]];
@@ -298,7 +299,7 @@ export function vBook(id) {
   <label class="f"><span>Notizen</span><textarea class="i" data-f="notes" data-id="${esc(id)}" placeholder="Notizen">${esc(b.notes || "")}</textarea></label></div>`;
   if (isStay(b)) h += stayCard(b, id);
   if (b.ty === "Mietwagen") h += carCard(b, id);
-  h += `<div class="card"><h3>Dateien und Fotos</h3>${filesBlock(b)}</div>
+  h += `<div class="card"><h3>Dateien und Fotos</h3>${filesBlock(b)}</div>${cmtBlock(b, "book")}${histBlock(b)}
   <button class="btn g" data-a="bedit" data-id="${esc(id)}">${ic("pencil")}Angaben bearbeiten</button>
   <button class="btn d" style="margin-top:12px" data-a="bdel" data-id="${esc(id)}">${ic("trash")}Buchung löschen</button>`;
   return { title: b.t, html: h };

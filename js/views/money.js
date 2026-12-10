@@ -169,10 +169,13 @@ const TIP_CUR = new Set(["CAD", "USD"]);
 const tipTax = () => FX.code === "CAD" && trip().awayTz === "America/Edmonton" ? 0.05 : 0;
 /* F19: Steuersätze zur Auswahl (Kanada nach Provinz, USA je nach Ort), Standard aus der Zeitzone des Reiseziels */
 function taxOpts() {
-  if (FX.code === "CAD") {
-    return [["5", "5 % GST (Alberta)"], ["5", "5 % GST (BC im Restaurant)"], ["12", "12 % GST + PST (BC im Laden)"], ["13", "13 % HST (Ontario)"], ["15", "15 % HST (Atlantik)"], ["14.975", "14,975 % (Québec)"], ["0", "Keine Steuer"]];
-  }
-  return [["0", "Keine Steuer"], ["6", "6 %"], ["7", "7 %"], ["8", "8 %"], ["9", "9 %"], ["10", "10 %"]];
+  const L = FX.code === "CAD"
+    ? [["5", "5 % GST (Alberta)"], ["5", "5 % GST (BC im Restaurant)"], ["12", "12 % GST + PST (BC im Laden)"], ["13", "13 % HST (Ontario)"], ["14", "14 % HST (Nova Scotia)"], ["15", "15 % HST (NB, NL, PEI)"], ["14.975", "14,975 % (Québec)"], ["0", "Keine Steuer"]]
+    : [["0", "Keine Steuer"], ["6", "6 %"], ["7", "7 %"], ["8", "8 %"], ["9", "9 %"], ["10", "10 %"]];
+  // F28: Steuer aus den Reise-Einstellungen zuerst
+  const tx = trip().tax;
+  if (tx != null) { const i = L.findIndex(([v]) => +v === tx); if (i > 0) L.unshift(L.splice(i, 1)[0]); else if (i < 0) L.unshift([String(tx), String(tx).replace(".", ",") + " % (Reise)"]); }
+  return L;
 }
 const eurOf = v => isFx(FX.code) ? v / rate() : v;
 function taxLine(v, tx) { const t = v * (+tx || 0) / 100; return `<p class="sm pcl"><span>Preis mit Steuer</span><b class="num">${nf(v + t)} ${esc(FX.sym)}</b><span class="muted">≈ ${eur2(eurOf(v + t))}</span></p>`; }

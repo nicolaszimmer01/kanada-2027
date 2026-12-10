@@ -705,6 +705,18 @@ body:has(.scrim.in) .toast:not(.in){opacity:0;pointer-events:none}
 /* Chips in Karten und Listen: im Schlicht-Look sonst gleiche Farbe wie die Karte */
 .schlicht .card .chip:not(.on),.schlicht .list .chip:not(.on){background:var(--fill)}
 @media (max-width:360px){.ringc{flex-direction:column;align-items:stretch}.ring{margin:0 auto}}
+/* Fortschritt (D3): drei kleine Ringe mit Zahl statt eines Rings mit Legende */
+.prog3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:16px 6px 14px}
+.pr3{display:flex;flex-direction:column;align-items:center;gap:5px;color:inherit;text-align:center;min-width:0;-webkit-tap-highlight-color:transparent}
+.pr3:active{opacity:.6}
+.pr3r{position:relative;width:72px;height:72px}
+.pr3r svg{display:block}
+.pr3r svg circle{transition:stroke-dashoffset 1.2s var(--ease)}
+.pr3r b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.pr3r b small{font-size:12px;font-weight:600;color:var(--mut);margin-left:1px}
+.pr3l{font-size:15px;font-weight:600;margin-top:2px}
+.pr3s{font-size:12px;color:var(--mut);margin-top:-3px}
+.pr3s.ok{color:var(--ok);font-weight:600}
 /* ---------- Paket A (D4, D8, F8, F2, F7, F19, D17, D18) ---------- */
 /* D4: Mietwagen als durchgehender Balken am Rand, offene Nächte als ein Hinweis oben */
 .day.cr{position:relative}
@@ -766,6 +778,15 @@ body:has(.scrim.in) .toast:not(.in){opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){#splash img{animation:none}#splash{transition:none}}
 .pcalc .minis .tipd{margin-top:2px;font-size:12px;opacity:.85}
 .pcalc .minis span{display:block}
+/* Statistik über alle Reisen (F27): Weltkarte */
+.stat .wmap{display:block;width:100%;height:auto}
+.wmap path{fill:var(--fill2);stroke:var(--card);stroke-width:.35;stroke-linejoin:round}
+.wmap path.b{fill:var(--acc)}
+.wmap path.p{fill:color-mix(in srgb,var(--acc) 38%,transparent)}
+.wmap circle{fill:none;stroke:var(--acc);stroke-width:1.2}
+.wmap circle.b{fill:var(--acc)}
+.stat .lg{width:10px;height:10px;border-radius:3px;display:inline-block;background:var(--acc)}
+.stat .lg.p{background:color-mix(in srgb,var(--acc) 38%,transparent)}
 /* ---------- Paket B ---------- */
 /* F10: Umfragen */
 .poll .pq{font-size:19px;font-weight:700;letter-spacing:-.2px;line-height:1.25}
@@ -854,3 +875,20 @@ body:has(.scrim.in) .toast:not(.in){opacity:0;pointer-events:none}
 .dp-f .sp{flex:1}
 .dp-up{transform:rotate(180deg)}
 .f[hidden]{display:none!important}
+/* Kommentare (F22) und Verlauf (F23) */
+.cmts h3 .sm,.hist h3 .sm{margin-left:8px;color:var(--mut);font-weight:500}
+.cmtl{display:flex;flex-direction:column;gap:12px;margin:4px 0 12px}
+.cmt{display:flex;gap:10px;align-items:flex-start;border-radius:12px}
+.cav{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc);font-weight:700;font-size:13px}
+.cbd{flex:1;min-width:0;background:var(--fill);border-radius:4px 16px 16px 16px;padding:8px 12px}
+.chd{display:flex;gap:8px;align-items:baseline;font-size:13px}.chd span{color:var(--mut);font-size:12px}
+.cbd p{margin:2px 0 0;font-size:15px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}
+.cmtin{display:flex;gap:8px;align-items:center}.cmtin .i{flex:1}
+.cmtin .gbtn.ic{width:40px;height:40px;border-radius:50%;background:var(--acc);color:var(--onacc);flex:none}
+details.hist summary{list-style:none;cursor:pointer}details.hist summary::-webkit-details-marker{display:none}
+details.hist summary h3::after{content:"›";margin-left:auto;transform:rotate(90deg);transition:transform .2s;color:var(--faint);font-size:20px}
+details.hist[open] summary h3::after{transform:rotate(-90deg)}
+details.hist[open] summary{margin-bottom:8px}
+.hrow{display:flex;gap:10px;align-items:center;padding:10px 2px;border-top:.5px solid var(--line)}
+.hrow .sp{flex:1;min-width:0}.hrow .gbtn{height:32px;font-size:14px;padding:0 12px;flex:none}
+.hlist .hrow{padding:12px 14px;border-top:.5px solid var(--line)}.hlist .hrow:first-child{border-top:0}

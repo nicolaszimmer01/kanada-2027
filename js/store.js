@@ -39,6 +39,8 @@ export const userScope = () => "u:" + (S.uid || "lokal");
 export const tripOf = (s = S.scope) => S.trips.find(t => tripScope(t.id) === s) || null;
 /** Reise öffnen: alle Ansichten lesen und schreiben ab jetzt dort */
 export function setScope(s) { if (S.scope === s) return; S.scope = s; memo.clear(); emit("scope"); }
+/** Kurz in einer anderen Reise rechnen (Statistik über alle Reisen), ohne sie zu öffnen */
+export function inScope(s, fn) { const o = S.scope; S.scope = s; try { return fn(); } finally { S.scope = o; } }
 
 /* ---------- Laden und Speichern ---------- */
 export function loadLocal() {
@@ -101,9 +103,28 @@ export const itemsIn = s => [...S.items.values()].filter(x => x.s === s && !x.de
 
 /* ---------- Schreiben ---------- */
 function queue(o) { o.seq = ++seq; S.outbox.push(o); saveSoon(); flushSoon(); }
+/* F23 Änderungsverlauf: je Eintrag die letzten 12 Änderungen in data._h (Zeit, Konto, Person, alt → neu).
+   Ohne Einstellungen, Kommentare und Umfragen; ohne interne Felder. Große Werte (Listen) nur als „…“, die lassen sich nicht zurücknehmen. */
+const H_KIND = new Set(["cfg", "cmt", "poll", "err"]), H_FIELD = new Set(["_h", "files", "ord", "at", "by", "rel", "seen"]);
+let histWho = () => "";
+/** Main setzt hier, wie das Kürzel der eigenen Person gefunden wird */
+export function setHistWho(f) { histWho = f; }
+function histEntry(cur, p) {
+  if (!cur || cur.del || H_KIND.has(cur.kind)) return null;
+  const c = {}, big = v => v != null && typeof v === "object" && JSON.stringify(v).length > 240;
+  for (const k of Object.keys(p)) {
+    if (H_FIELD.has(k) || k.startsWith("v_")) continue;
+    const o = cur.data[k] === undefined ? null : cur.data[k], n = p[k] === undefined ? null : p[k];
+    if (JSON.stringify(o) === JSON.stringify(n)) continue;
+    c[k] = [big(o) ? "…" : o, big(n) ? "…" : n];
+  }
+  return Object.keys(c).length ? { t: new Date().toISOString(), u: S.uid || "", w: histWho() || "", c } : null;
+}
 export function patchIn(s, id, p, kind) {
   if (!s) return;
   const k0 = key(s, id), cur = S.items.get(k0);
+  const he = histEntry(cur, p);
+  if (he) p = Object.assign({}, p, { _h: (cur.data._h || []).concat([he]).slice(-12) });
   const k = kind || (cur && cur.kind);
   if (!k) return;
   S.items.set(k0, { s, id, kind: k, data: Object.assign({}, cur ? cur.data : {}, p), del: cur ? cur.del : false, u: cur ? cur.u : "", b: S.uid || "" });
@@ -120,6 +141,8 @@ function setDel(s, id, del) {
 }
 export const remove = id => setDel(S.scope, id, true);
 export const restore = id => setDel(S.scope, id, false);
+export const removeIn = (s, id) => setDel(s, id, true);
+export const restoreIn = (s, id) => setDel(s, id, false);
 
 /* ---------- Abgleich mit Supabase ---------- */
 function tsISO(s) { const d = pdt(s); return d ? d.toISOString() : ""; }
@@ -232,7 +255,12 @@ async function pullAll(s) {
   memo.clear();
 }
 /** Bereiche, die dieses Konto sehen darf: eigene Reisen und das eigene Profil */
-export function scopes() { const a = S.trips.map(t => tripScope(t.id)); if (S.uid) a.push(userScope()); return a; }
+export function scopes() {
+  const a = S.trips.map(t => tripScope(t.id)); if (S.uid) a.push(userScope());
+  /* Verwalter sehen die Profil-Dokumente der anderen Verwalter (Antwort 14 B) */
+  if (S.uid && S.role === "admin") S.people.forEach(p => { if (p.role === "admin" && p.uid && p.uid !== S.uid) a.push("u:" + p.uid); });
+  return a;
+}
 async function pull() {
   for (const s of scopes()) if (!S.known.includes(s)) { await pullAll(s); S.known = S.known.concat(s); saveMeta(); }
   const since = S.cursor ? new Date(Date.parse(S.cursor) - 120000).toISOString() : "1970-01-01T00:00:00Z";

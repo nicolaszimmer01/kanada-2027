@@ -7,7 +7,7 @@ const SHELL = [
   "css/app.css",
   "js/main.js", "js/core.js", "js/store.js", "js/model.js", "js/ui.js", "js/nav.js", "js/live.js", "js/export.js", "js/content.js", "js/push.js",
   "js/views/common.js", "js/views/start.js", "js/views/tasks.js", "js/views/money.js", "js/views/pack.js", "js/views/trip.js", "js/views/more.js", "js/views/home.js",
-  "js/views/lists.js", "js/views/look.js", "js/errlog.js", "js/packtpl.js", "js/views/polls.js", "js/scan.js",
+  "js/views/lists.js", "js/views/look.js", "js/errlog.js", "js/packtpl.js", "js/lands.js", "js/worldmap.js", "js/views/polls.js", "js/scan.js", "js/views/social.js",
   "js/vendor/supabase.js", "js/vendor/leaflet.js", "js/vendor/leaflet.css", "js/vendor/jspdf.umd.min.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"
 ];

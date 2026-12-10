@@ -1,9 +1,10 @@
 /* Start: Begrüßung, Klappzahl-Countdown, Ringe, Kacheln, Heute, Rückblick */
-import { esc, ic, fD, fDs, nf, eur, cad, todayISO, dd, wd, tzTime, pdt, wmo, haptic, FX, lookGet, rel, btc, dev } from "../core.js";
+import { esc, ic, fD, fDs, nf, eur, cad, todayISO, dd, wd, tzTime, pdt, wmo, haptic, FX, isFx, lookGet, rel, btc, dev } from "../core.js";
 import { cfg, setCfg, S, changedIn, tripOf } from "../store.js";
-import { trip, ME, NAME, PERS, persWith, phase, taskStats, packStats, docStats, money, rate, lucken, stats, dayEvents, exps, expE, paidBy, days, jetlagStep, main, offsetH, tasks, sortTasks, forMe } from "../model.js";
+import { trip, ME, NAME, PERS, persWith, phase, taskStats, packStats, docStats, money, rate, lucken, stats, dayEvents, exps, expE, paidBy, days, jetlagStep, main, offsetH, tasks, sortTasks, forMe, kmDriven } from "../model.js";
 import { A, UI, head } from "./common.js";
 import { BT } from "../core.js";
+import { bpToday } from "./trip.js";
 
 export const TILES = { luecken: "Offene Lücken", wetter: "Wetter", stat: "Statistik", budget: "Budget", kurs: "Wechselkurs", uhren: "Uhren" };
 export function tileOrder() { const o = (main().tiles || []).filter(k => TILES[k]); Object.keys(TILES).forEach(k => { if (!o.includes(k)) o.push(k); }); return o; }
@@ -49,16 +50,18 @@ function nextUp() {
   return `<div class="sec">Als Nächstes</div><div class="list">${open.map(x => { const [s, c] = rel(x.due); return `<a class="cell" href="#aufgabe/${esc(x.id)}" style="color:inherit"><span class="sq" style="--c:#FF9500">${ic("checklist")}</span><span class="sp">${esc(x.t)}${s ? `<br><span class="xs ${c === "r" ? "red" : c === "w" ? "warn" : "muted"}">${esc(s)}</span>` : ""}</span>${ic("right", "s chev")}</a>`; }).join("")}</div>`;
 }
 
-/* ---------- Ringe ---------- */
-function rings(vals) {
-  const R = [54, 40.5, 27], cols = ["var(--r1)", "var(--r2)", "var(--r3)"];
-  let s = `<svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true" style="transform:rotate(-90deg)">`;
-  vals.forEach((v, i) => {
-    const r = R[i], c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, v));
-    s += `<circle cx="66" cy="66" r="${r}" fill="none" stroke="${cols[i]}" stroke-opacity=".18" stroke-width="11.5"/>`;
-    s += `<circle class="rg" cx="66" cy="66" r="${r}" fill="none" stroke="${cols[i]}" stroke-width="11.5" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-off="${c * (1 - p) + (p >= 1 ? 0 : 0)}"/>`;
-  });
-  return s + "</svg>";
+/* ---------- Fortschritt (D3): drei kleine Ringe, jeder mit seiner Zahl ---------- */
+function ring1(v, col) {
+  const r = 29, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, v));
+  return `<svg width="72" height="72" viewBox="0 0 72 72" aria-hidden="true" style="transform:rotate(-90deg)"><circle cx="36" cy="36" r="${r}" fill="none" stroke="${col}" stroke-opacity=".2" stroke-width="7.5"/><circle class="rg" cx="36" cy="36" r="${r}" fill="none" stroke="${col}" stroke-width="7.5" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-off="${c * (1 - p)}"/></svg>`;
+}
+function progCard(td, tt, pd, pt, dd2, dt) {
+  const one = (href, lab, a, b, col, pct) => {
+    const v = b ? a / b : 0, n = !b ? "–" : pct ? `${Math.round(v * 100)}<small>%</small>` : `${a}<small>/${b}</small>`;
+    const sub = !b ? "noch leer" : a >= b ? "fertig" : pct ? `${b - a} fehlen` : `${b - a} offen`;
+    return `<a class="pr3" href="${href}" aria-label="${lab}: ${!b ? "noch keine Einträge" : `${a} von ${b} erledigt`}"><span class="pr3r">${ring1(v, col)}<b>${n}</b></span><span class="pr3l">${lab}</span><span class="pr3s${b && a >= b ? " ok" : ""}">${sub}</span></a>`;
+  };
+  return `<div class="card prog3">${one("#aufgaben", "Aufgaben", td, tt, "var(--r1)")}${one("#packliste", "Packliste", pd, pt, "var(--r2)", true)}${one("#dokumente", "Dokumente", dd2, dt, "var(--r3)")}</div>`;
 }
 
 /* ---------- Kacheln ---------- */
@@ -101,17 +104,22 @@ function todayCard() {
   ${isNight ? `<div class="night${night ? "" : " open"}">${ic("bed", "s")}${night ? esc(night.t) : "Übernachtung noch offen"}</div>` : ""}
   ${ex.length ? `<a class="night" href="#geld">${ic("wallet", "s")}${ex.length} Ausgabe${ex.length > 1 ? "n" : ""} · ${eur(sum)}</a>` : ""}</div>`;
 }
+/* ---------- Rückblick nach der Reise (F12): Ausgaben gegen Budget, Kilometer, Nächte ---------- */
 function review() {
-  const mo = money(), pb = paidBy(), per = {};
+  const mo = money(), pb = paidBy(), per = {}, s = stats(), km = kmDriven(), tot = mo.plan;
   days().forEach(d => per[d] = 0);
   exps().forEach(x => { if (per[x.date] != null) per[x.date] += expE(x); });
   const mx = Math.max(1, ...Object.values(per));
-  const cats = Object.keys(mo.byCat).filter(c => mo.byCat[c].b).sort((a, b) => mo.byCat[b].b - mo.byCat[a].b);
-  return `<div class="card"><h3>Rückblick</h3><div class="sum2"><span class="big">${eur(mo.paid)}</span><small>${cad(mo.paid * rate())}</small></div>
-  <div class="minis">${persWith(Object.keys(pb)).filter(p => PERS().includes(p) || pb[p]).map(p => `<div><b>${eur(pb[p] || 0)}</b><span>${esc(NAME(p))}</span></div>`).join("")}<div><b>${eur(mo.paid / days().length)}</b><span>pro Tag</span></div></div>
+  const cats = Object.keys(mo.byCat).filter(c => mo.byCat[c].p).sort((a, b) => mo.byCat[b].p - mo.byCat[a].p);
+  const stay = (mo.byCat["Unterkunft"] || { p: 0 }).p, who = persWith(Object.keys(pb)).filter(p => PERS().includes(p) || pb[p]);
+  const bud = mo.budget ? `<div class="track" style="margin-top:12px"><i class="b" style="width:${Math.min(100, tot / mo.budget * 100)}%"></i></div><p class="sm" style="margin-top:8px">${tot <= mo.budget ? `<b class="okc">${eur(mo.budget - tot)} unter dem Budget</b>` : `<b class="red">${eur(tot - mo.budget)} über dem Budget</b>`}<span class="muted"> · Budget ${eur(mo.budget)}</span></p>` : `<p class="xs muted" style="margin-top:6px">Kein Budget festgelegt.</p>`;
+  return `<div class="card rvw"><h3>Rückblick</h3><span class="sm muted">Gesamtkosten</span><div class="sum2"><span class="big">${eur(tot)}</span>${isFx(FX.code) ? `<small>${cad(tot * rate())}</small>` : ""}</div>${bud}
+  <div class="minis"><div><b>${s.nights}</b><span>Nächte</span></div><div><b>${km ? nf(km, 0) : "–"}</b><span>Kilometer</span></div><div><b>${eur(tot / Math.max(1, s.days))}</b><span>pro Tag</span></div></div>
+  ${stay && s.booked ? `<p class="sm muted" style="margin-top:10px">Unterkunft im Schnitt <b style="color:var(--ink)">${eur(stay / s.booked)}</b> pro Nacht${s.car ? ` · ${s.car} Tage Mietwagen` : ""}</p>` : ""}
+  ${who.length ? `<h3 style="margin-top:16px">Bezahlt von</h3><div class="minis" style="margin-top:6px">${who.map(p => `<div><b>${eur(pb[p] || 0)}</b><span>${esc(NAME(p))}</span></div>`).join("")}</div>` : ""}
   <h3 style="margin-top:16px">Ausgaben pro Tag</h3><div style="display:flex;align-items:flex-end;gap:3px;height:74px">${days().map(d => `<div title="${fDs(d)} ${eur(per[d])}" style="flex:1;background:var(--acc);border-radius:4px 4px 2px 2px;height:${Math.max(3, per[d] / mx * 100)}%;opacity:${per[d] ? 1 : .25}"></div>`).join("")}</div>
   <div class="row xs muted" style="justify-content:space-between;margin-top:4px"><span>${fDs(trip().d0)}</span><span>${fDs(trip().d1)}</span></div>
-  <div class="bars">${cats.map(c => `<div class="br"><div class="bl"><span>${esc(c)}</span><b>${eur(mo.byCat[c].b)}</b></div><div class="track"><i class="b" style="width:${mo.byCat[c].b / mo.paid * 100}%"></i></div></div>`).join("")}</div></div>`;
+  ${cats.length ? `<h3 style="margin-top:16px">Nach Kategorie</h3><div class="bars">${cats.map(c => `<div class="br"><div class="bl"><span>${esc(c)}</span><b>${eur(mo.byCat[c].p)}</b></div><div class="track"><i class="b" style="width:${mo.byCat[c].p / Math.max(1, tot) * 100}%"></i></div></div>`).join("")}</div>` : ""}</div>`;
 }
 
 /* ---------- Neuigkeiten (R2): was die anderen seit deinem letzten Blick geändert haben ---------- */
@@ -121,7 +129,8 @@ const NK = {
   shop: ["Einkauf", "Einkäufe", "cart", "#FF2D55", "#einkauf"], doc: ["Dokument", "Dokumente", "idcard", "#8E8E93", "#dokumente"],
   memo: ["Notiz", "Notizen", "doc", "#E6A700", "#merk"], cash: ["Abhebung", "Abhebungen", "wallet", "#30B05A", "#geld"],
   pay: ["Ausgleich", "Ausgleiche", "wallet", "#30B05A", "#geld"], sos: ["Notfallnummer", "Notfallnummern", "phone", "#FF3B30", "#notfall"],
-  abl: ["Schritt am Abflugtag", "Schritte am Abflugtag", "plane", "#5856D6", "#abflug"], place: ["Ort", "Orte", "pin", "#34C759", "#reise"]
+  abl: ["Schritt am Abflugtag", "Schritte am Abflugtag", "plane", "#5856D6", "#abflug"], place: ["Ort", "Orte", "pin", "#34C759", "#reise"],
+  cmt: ["Kommentar", "Kommentare", "bubble", "#5856D6", ""], poll: ["Umfrage", "Umfragen", "list", "#FF9F0A", "#listen"]
 };
 const ago = u => { const m = Math.round((Date.now() - Date.parse(u)) / 60000); return m < 2 ? "gerade eben" : m < 60 ? `vor ${m} Min.` : m < 24 * 60 ? `vor ${Math.round(m / 60)} Std.` : fD(u.slice(0, 10)); };
 function newsCard() {
@@ -135,10 +144,12 @@ function newsCard() {
   ch.forEach(x => { const w = who(x.b); if (!by.has(w)) by.set(w, new Map()); const m = by.get(w); m.set(x.kind, (m.get(x.kind) || 0) + 1); });
   const lines = [...by].map(([w, m]) => `<p class="nw-l"><b>${esc(w)}</b> · ${[...m].map(([kd, n]) => n + " " + (n === 1 ? NK[kd][0] : NK[kd][1])).join(", ")}</p>`).join("");
   const rows = ch.slice(0, 3).map(x => {
-    const d = NK[x.kind], href = d[4].endsWith("/") ? d[4] + encodeURIComponent(x.id) : d[4], ttl = x.data.t || x.data.note || d[0];
+    const d = NK[x.kind], cm = x.kind === "cmt";
+    const href = cm ? (x.data.k === "task" ? "#aufgabe/" : "#buchung/") + encodeURIComponent(x.data.ref || "") : d[4].endsWith("/") ? d[4] + encodeURIComponent(x.id) : d[4];
+    const ttl = cm ? "„" + (x.data.txt || "") + "“" : x.data.t || x.data.note || x.data.q || d[0];
     return `<a class="cell" href="${esc(href)}" style="color:inherit"><span class="sq" style="--c:${d[3]}">${ic(d[2])}</span><span class="sp">${esc(String(ttl).slice(0, 60))}${x.del ? " (gelöscht)" : ""}<br><span class="xs muted">${esc(d[0])} · ${esc(who(x.b))} · ${esc(ago(x.u))}</span></span>${ic("right", "s chev")}</a>`;
   }).join("");
-  return `<div class="card news"><div class="row" style="margin-bottom:6px"><h3 style="margin:0;flex:1">Neuigkeiten</h3><button class="gbtn" data-a="newsok" style="height:32px;font-size:15px;padding:0 12px">Gesehen</button></div>${lines}<div class="list" style="background:var(--fill);margin-top:10px">${rows}</div>${ch.length > 3 ? `<p class="xs muted" style="margin-top:6px">und ${ch.length - 3} weitere Änderungen</p>` : ""}</div>`;
+  return `<div class="card news"><div class="row" style="margin-bottom:6px"><h3 style="margin:0;flex:1">Neuigkeiten</h3><button class="gbtn" data-a="newsok" style="height:32px;font-size:15px;padding:0 12px">Gesehen</button></div>${lines}<div class="list" style="background:var(--fill);margin-top:10px">${rows}</div><div class="row" style="justify-content:space-between;margin-top:6px"><span class="xs muted">${ch.length > 3 ? `und ${ch.length - 3} weitere Änderungen` : ""}</span><a class="xs" href="#verlauf">Ganzer Verlauf</a></div></div>`;
 }
 A.newsok = () => { const t = tripOf(); if (t) dev.set("news." + t.id, new Date().toISOString()); haptic(); };
 export function vStart() {
@@ -146,16 +157,14 @@ export function vStart() {
   const [td, tt] = taskStats(), [pd, pt] = packStats(), [dd2, dt] = docStats();
   const sch = lookGet().style !== "farbig";
   let h = sch ? head(t.title, `${longSpan(t.d0, t.d1)} · ${days().length} Tage${PERS().length ? " · " + esc(PERS().map(NAME).join(", ")) : ""}`) : `${head(t.title)}<p class="hello">${greet()}, ${esc(NAME(me) || "ihr zwei")}</p>`;
+  h += bpToday(); // F8: am Reisetag liegt die Bordkarte ganz oben
   if (ph === "vor") h += sch ? countCard() : `<div class="card" style="padding:20px 10px 16px">${flapHTML()}<p class="cd-sub">bis zum Abflug am ${fD(t.d0)}${t.departLabel ? ", " + esc(t.departLabel) : ""}</p></div>`;
   else if (ph === "reise") h += `<div class="card"><span class="muted sm">Reisetag</span><div class="big" style="font-size:48px">${dd(t.d0, todayISO()) + 1} <span class="muted" style="font-size:22px">von ${days().length}</span></div></div>` + todayCard();
   else h += review();
   h += newsCard();
   const js = jetlagStep();
   if (js) h += `<a class="card row" href="#abflug" style="color:inherit">${ic("moon", "l")}<span class="sp"><b>Jetlag-Plan heute</b><br><span class="sm muted">${js} Std. später schlafen gehen und aufstehen</span></span>${ic("right", "s faint")}</a>`;
-  h += `<div class="card rings">${rings([tt ? td / tt : 0, pt ? pd / pt : 0, dt ? dd2 / dt : 0])}<div class="leg">
-   <a href="#aufgaben" style="color:inherit"><div><i style="background:var(--r1)"></i><span class="sp">Aufgaben</span><b>${td}/${tt}</b></div></a>
-   <a href="#packliste" style="color:inherit"><div><i style="background:var(--r2)"></i><span class="sp">Packliste</span><b>${pt ? Math.round(pd / pt * 100) : 0} %</b></div></a>
-   <a href="#dokumente" style="color:inherit"><div><i style="background:var(--r3)"></i><span class="sp">Dokumente</span><b>${dd2}/${dt}</b></div></a></div></div>`;
+  h += progCard(td, tt, pd, pt, dd2, dt);
   if (ph !== "nach") h += nextUp();
   const hid = new Set(main().hidden || []), ord = tileOrder();
   h += `<div class="sec">Überblick <button data-a="tedit">${UI.edit ? "Fertig" : "Anpassen"}</button></div>`;
