@@ -1,7 +1,7 @@
 /* Mehr: Abflugtag, Einreise, Dokumente, Notfall, Merkzettel, Kurs, Einstellungen, Suche, Import */
-import { esc, ic, fD, fDs, nf, parseAmt, todayISO, THEMES, applyTheme, dev, haptic, VERSION, wd, FX, CUR, isFx, dd, plural } from "../core.js";
+import { esc, ic, fD, fDs, nf, parseAmt, todayISO, btc, THEMES, applyTheme, dev, haptic, VERSION, wd, FX, CUR, isFx, dd, plural } from "../core.js";
 import { S, get, patch, add, remove, restore, cfg, setCfg, FIRST, tripScope } from "../store.js";
-import { trip, ME, NAME, PERS, persWith, lands, abl, docs, docWarn, docStats, tripPdocs, pdocScopes, soss, memos, shops, packs, openNights, nights, rate, tasks, books, exps, main, offsetH } from "../model.js";
+import { trip, ME, NAME, PERS, persWith, lands, abl, docs, docWarn, docStats, tripPdocs, pdocScopes, soss, memos, shops, packs, openNights, nights, rate, tasks, books, exps, main, offsetH, places, stornoLight } from "../model.js";
 import { A, UI, head, seg, sq, ck, swRow, filesBlock, groupHead, isClosed, saveUI, emptyState } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, actionSheet, closeSheet } from "../ui.js";
 import { exportPdf, exportBackup, parseImport, describeImport, applyImport, landNote } from "../export.js";
@@ -19,9 +19,16 @@ const pbtn = (a, i, c, t, v, x = "") => `<button class="cell" data-a="${a}"${x} 
 function shortSpan(a, b) { return a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8, 10)}.–${fDs(b)}` : `${fDs(a)}–${fDs(b)}`; }
 export function vPlan() {
   const t = trip(), ns = nights(), on = openNights().length, [d, dt] = docStats(), A2 = abl(), bs = books(), so = soss().length;
-  let h = `${head("Reise")}<a class="srch" href="#suche">${ic("search", "s")}<span>In allem suchen</span></a>
-  <div class="ptiles"><button class="ptile" data-a="rvgo" data-v="zeit">${sq("cal", "var(--acc)")}<b>Tage</b><span>${shortSpan(t.d0, t.d1)} · ${dd(t.d0, t.d1) + 1} Tage</span></button><button class="ptile" data-a="rvgo" data-v="karte">${sq("pin", "#34A853")}<b>Karte</b><span>Orte und Unterkünfte</span></button></div>
-  <div class="sec">Planung</div><div class="list">${pbtn("rvgo", "plane", "#0A84FF", "Buchungen", bs.length || "", ' data-v="liste"')}${ns.length ? pbtn("rvgo", "bed", "#AF52DE", "Unterkünfte", `<span class="${on ? "warn" : ""}">${ns.length - on} von ${ns.length} Nächten</span>`, ' data-v="liste"') : ""}${pcell("#abflug", "clock", "#FF9500", "Abflugtag", A2.length ? `${A2.filter(x => x.done).length} von ${A2.length}` : "")}</div>
+  // Design 2.3: Wallet-Stapel je Buchungsart (Unterkünfte, Mietwagen, Flüge), Antippen öffnet alle Buchungen
+  const now = todayISO(), real = bs.filter(b => !b.ph), up = ty => real.filter(b => b.ty === ty).sort((a, c) => (a.start || "z").localeCompare(c.start || "z")), nx = a => a.find(b => (b.start || "").slice(0, 10) >= now) || a[0];
+  const stack = [];
+  const hs = up("Hotel"); if (hs.length || ns.length) stack.push(["Hotel", "Unterkünfte", `${plural(hs.length, "Unterkunft", "Unterkünfte")} · ${ns.length - on} von ${ns.length} Nächten`, on ? `${on} offen` : ""]);
+  const cs = up("Mietwagen"); if (cs.length) { const c = nx(cs), sl = stornoLight(c); stack.push(["Mietwagen", "Mietwagen", c.start ? `Abholung ${fDs(c.start.slice(0, 10))}${c.start.length > 10 ? ", " + c.start.slice(11, 16) : ""}` : esc(c.t), sl && (sl.c === "w" || sl.c === "r") ? "Storno-Frist" : ""]); }
+  const fs = up("Flug"); if (fs.length) { const f = nx(fs), lg = (f.legs || [])[0]; stack.push(["Flug", "Flüge", lg && lg.from ? `${esc(lg.from)} → ${esc((f.legs[f.legs.length - 1] || {}).to || "")} · ${wd(f.start.slice(0, 10))}, ${fDs(f.start.slice(0, 10))}` : esc(f.t), ""]); }
+  const W = stack.length ? `<button class="wstack" data-a="rvgo" data-v="liste" aria-label="Alle Buchungen">${stack.map(([ty, l, sub, tag], i) => `<span class="ws-c" style="--c:${btc(ty)};--i:${i}"><b>${l}</b><span>${sub}</span>${tag ? `<em>${tag}</em>` : ""}</span>`).join("")}</button><div class="ws-more"><button data-a="rvgo" data-v="liste">Alle Buchungen${bs.length ? " (" + bs.length + ")" : ""}</button></div>` : "";
+  let h = `${head("Reise")}<a class="srch" href="#suche">${ic("search", "s")}<span>Buchungen, Orte, Dateien</span></a>${W}
+  <div class="ptiles"><a class="ptile" href="#tage" style="color:inherit">${sq("cal", "#FF3B30")}<b>Tage</b><span>${dd(t.d0, t.d1) + 1} Tage${on ? " · " + on + (on === 1 ? " Lücke" : " Lücken") : ""}</span></a><button class="ptile" data-a="rvgo" data-v="karte">${sq("pin", "#34A853")}<b>Karte</b><span>${places().length ? plural(places().length, "Ort", "Orte") : "Orte und Unterkünfte"}</span></button></div>
+  <div class="sec">Planung</div><div class="list">${stack.length ? "" : pbtn("rvgo", "plane", "#0A84FF", "Buchungen", "", ' data-v="liste"')}${pcell("#abflug", "clock", "#FF9500", "Abflugtag", A2.length ? `${A2.filter(x => x.done).length} von ${A2.length}` : "")}</div>
   <div class="sec">Unterwegs</div><div class="list">${pcell("#infos", "globe", "#30B05A", "Länder-Infos", lands().length || "")}${pcell("#notfall", "sos", "#FF3B30", "Notfall", so ? plural(so, "Nummer", "Nummern") : "")}${isFx(FX.code) ? pcell("#kurs", "fx", "#00A3B4", "Wechselkurs", `1 € = ${nf(rate(), 2)} ${esc(FX.sym)}`) : ""}</div>
   <div class="sec">Ablage</div><div class="list">${pcell("#dokumente", "idcard", "#8E8E93", "Dokumente", dt ? `<span class="${d < dt ? "warn" : ""}">${d} von ${dt}</span>` : "")}${pcell("#merk", "doc", "#E6A700", "Merkzettel", memos().length || "")}</div>
   <div class="sec">Mehr</div><div class="list">${pbtn("pdf", "share", "#5E5CE6", "Als PDF exportieren")}${pbtn("import", "paste", "#32ADE6", "Von Claude einfügen")}${pcell("#einstellungen", "gear", "#8E8E93", "Reise-Einstellungen", "")}${pbtn("gohome", "suitcase", "#636366", "Alle Reisen und Profil")}</div>

@@ -1,5 +1,5 @@
 /* Reisen · Übersicht aller Reisen, neue Reise, Reise-Einstellungen, Profil */
-import { esc, ic, fD, fDs, nf, todayISO, dd, addDays, wd, THEMES, applyTheme, dev, haptic, VERSION, CUR, curSym, isFx, tzOffsetH, plural, DEF_LISTS } from "../core.js";
+import { esc, ic, fD, fDs, nf, todayISO, dd, addDays, wd, THEMES, applyTheme, dev, haptic, VERSION, CUR, curSym, isFx, tzOffsetH, plural, DEF_LISTS, rel } from "../core.js";
 import { S, inScope, allIn, cfgIn, addIn, patch, patchIn, getIn, removeIn, restoreIn, userScope, scopes, cfg, setCfg, tripScope, tripOf, tripNew, tripSet, tripMember, setName, setNameOf, syncNow, cacheAllFiles, pendingUploads, logout } from "../store.js";
 import { trip, ME, NAME, main, exps, pays, books, PDOC_SUG, pdocsIn, pdocCheck, money, nights, kmDriven } from "../model.js";
 import { MAP_W, MAP_H, REST, SHAPES, DOTS, CEN } from "../worldmap.js";
@@ -158,15 +158,28 @@ export function vTrips() {
   const gone = S.trips.filter(t => t.deleted).map(tripInfo);
   let h = head("Reisen", S.name ? `Hallo ${esc(S.name)}` : "");
   if (!list.length) h += isAdmin() ? emptyState("suitcase", "Noch keine Reise", "Jede Reise bekommt ihre eigenen Buchungen, Listen und Ausgaben. Mitreisende ladet ihr pro Reise ein.", "Erste Reise anlegen", "tnew") : emptyState("suitcase", "Noch keine Reise", "Sobald du zu einer Reise eingeladen wirst, erscheint sie hier.", "", "");
-  if (now.length) h += `<div class="sec">Bevorstehend</div>` + now.map(x => {
+  // Design 2.3: die nächste Reise als große grüne Karte mit Tageszahl, Vorbereitung und nächster Aufgabe
+  if (now.length) h += now.map((x, i) => {
+    if (i || x.loading || !x.d0) return "";
+    const tk = allIn(tripScope(x.id), "task"), dn = tk.filter(q => q.done).length, pc = tk.length ? Math.round(dn / tk.length * 100) : 0;
+    const d = todayISO(), n = Math.max(0, dd(d, x.d0)), away = d >= x.d0, np = Object.keys(x.c.persons || {}).length;
+    const nx = tk.filter(q => !q.done && q.due).sort((a, b) => a.due.localeCompare(b.due))[0], [rs, rc] = nx ? rel(nx.due) : ["", ""];
+    return `<button class="pass nxt" data-a="topen" data-id="${esc(x.id)}" aria-label="${esc(x.title)} öffnen">
+      <span class="nx-h"><span class="nx-k">${away ? "Unterwegs" : "Nächste Reise"}</span>${ic("plane", "nx-ic")}<span class="nx-t">${esc(x.title || "Neue Reise")}</span><span class="nx-s">ab ${esc(fD(x.d0))}${np ? " · " + plural(np, "Person", "Personen") : ""}</span>
+      <span class="nx-n"><b class="cnt" data-n="${away ? dd(x.d0, d) + 1 : n}">${away ? dd(x.d0, d) + 1 : n}</b><span>${away ? "Reisetag" : n === 1 ? "Tag" : "Tage"}</span></span></span>
+      <span class="nx-f">${!x.t.person ? `<span class="warn sm" style="font-weight:600">Wer bist du?</span>` : tk.length ? `<span class="nx-p"><span><span>Vorbereitung</span><span>${pc} %</span></span><span class="bar"><i style="width:${pc}%"></i></span></span>${nx ? `<span class="nx-q"><em class="${rc === "r" ? "r" : ""}">${esc(rs.replace(" fällig", ""))}</em>${esc(nx.t)}</span>` : ""}` : `<span class="sm muted">Noch keine Aufgaben</span>`}</span>
+    </button>`;
+  }).join("") + (now.length > 1 || now[0].loading || !now[0].d0 ? `<div class="sec">Bevorstehend</div>` : "") + now.map((x, i) => {
+    if (!i && !x.loading && x.d0) return "";
     const tk = allIn(tripScope(x.id), "task"), dn = tk.filter(q => q.done).length, need = !x.t.person, pc = tk.length ? Math.round(dn / tk.length * 100) : 0;
     return `<button class="pass" data-a="topen" data-id="${esc(x.id)}">
       <span class="ps-h">${ic("plane", "ps-ic")}<span class="ps-b">${x.loading ? "wird geladen …" : esc(when(x))}</span><span class="ps-t">${esc(x.title || "Neue Reise")}</span><span class="ps-s">${esc(span(x))}</span></span>
       <span class="ps-f">${avatars(x.t)}${need ? `<span class="warn sm" style="font-weight:600">Wer bist du?</span>` : tk.length ? `<span class="ps-p"><span>Vorbereitung ${pc} %</span><span class="bar"><i style="width:${pc}%"></i></span></span>` : ""}${ic("right", "s chev")}</span>
     </button>`;
   }).join("");
+  if (isAdmin()) h += `<button class="btn nt" style="margin-top:6px" data-a="tnew">${ic("plus")}Neue Reise</button>`;
+  if (list.length && !past.length) h += `<div class="sec">Vergangen</div><div class="card pastE">${ic("globe")}<p>Abgeschlossene Reisen erscheinen hier, mit Kosten, Nächten und Rückblick.</p></div>`;
   if (past.length) h += `<div class="sec">Vergangen</div><div class="list">${past.map(x => `<button class="cell" data-a="topen" data-id="${esc(x.id)}" style="width:100%;text-align:left"><span class="badge">${ic("timeline")}</span><span class="sp">${esc(x.title)}<br><span class="xs muted">${esc(span(x))}</span></span>${ic("right", "s chev")}</button>`).join("")}</div>`;
-  if (isAdmin()) h += `<button class="btn nt" style="margin-top:18px" data-a="tnew">${ic("plus")}Neue Reise</button>`;
   h += statCard(list);
   if (gone.length && isAdmin()) h += `<div class="sec">Gelöscht</div><div class="list">${gone.map(x => `<div class="cell plain"><span class="sp">${esc(x.title || x.id)}<br><span class="xs muted">${esc(span(x))}</span></span><button class="gbtn" data-a="trestore" data-id="${esc(x.id)}">Wiederherstellen</button></div>`).join("")}</div>`;
   return { title: "Reisen", html: h, fab: isAdmin() ? () => newTripSheet() : null };

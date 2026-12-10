@@ -144,10 +144,10 @@ function bpSection(b) {
 
 /* ---------- Reise-Übersicht ---------- */
 export function vTrip() {
-  const t = trip(), on = openNights(), ns = nights();
-  const tt = { zeit: "Tage", liste: "Buchungen", karte: "Karte" }[UI.rv] || "Tage";
-  let h = head(tt, `${fD(t.d0)} – ${fD(t.d1)} · ${ns.length - on.length} von ${ns.length} Nächten gebucht`);
-  h += seg("rv", [["zeit", "Zeitstrahl"], ["liste", "Liste"], ["karte", "Karte"]], UI.rv);
+  if (UI.rv !== "liste" && UI.rv !== "karte") return vDays();
+  const on = openNights(), ns = nights();
+  const tt = { liste: "Buchungen", karte: "Karte" }[UI.rv];
+  let h = head(tt, UI.rv === "liste" ? `${books().length} Buchungen · ${ns.length - on.length} von ${ns.length} Nächten gebucht` : "Orte und Unterkünfte");
   if (UI.rv === "karte") return { title: tt, html: h + mapView(), fab: () => placeSheet(), fabT: "Ort auf der Karte", after: initMap };
   if (UI.rv === "liste") {
     const bs = books().slice().sort((a, b) => BTO.indexOf(a.ty) - BTO.indexOf(b.ty) || (a.start || "z").localeCompare(b.start || "z"));
@@ -159,10 +159,12 @@ export function vTrip() {
     });
     return { title: tt, html: h, fab: () => bookSheet() };
   }
-  const today = todayISO(), W = (cfg("weather").days) || {};
-  // D4: offene Nächte als ein Hinweis oben statt in jedem Tag
-  if (on.length) h += `<div class="card ohint">${ic("bed", "s")}<div class="sp"><b>${on.length} ${on.length === 1 ? "Nacht" : "Nächte"} noch ohne Unterkunft</b><div class="chips" style="margin:8px 0 0">${ranges(on).map(([a, z]) => `<button class="chip" data-a="newhotel" data-d="${a}">${ic("plus", "s")}${fDs(a)}${a === z ? "" : "–" + fDs(z)}</button>`).join("")}</div></div></div>`;
-  days().forEach(d => {
+  return vDays();
+}
+
+/** Inhalt eines Tages: Buchungen mit Uhrzeit, Bordkarten, Unterkunft, Ausgaben, Wetter */
+function dayInner(d, W = cfg("weather").days || {}) {
+  let h = ""; const today = todayISO();
     const { ev: ev0, night, isNight, car } = dayEvents(d), ev = ev0.filter(e => e.k !== "car");
     const cr = car[0], bp = bpOfDay(d);
     const ex = exps().filter(x => x.date === d), s = ex.reduce((a, x) => a + expE(x), 0), w = W[d];
@@ -176,9 +178,51 @@ export function vTrip() {
       ${w ? `<div class="night">${ic(wmo(w.code)[0], "s")}${Math.round(w.max)}° / ${Math.round(w.min)}° · ${esc(wmo(w.code)[1])}${w.place ? " · " + esc(w.place) : ""}</div>` : ""}
       ${!ev.length && !(isNight && night) && !ex.length && !w ? `<div class="night">${cr ? `${ic("car", "s")}Mietwagen-Tag ${cr.i} von ${cr.n}` : "Reisetag " + (dd(trip().d0, d) + 1)}</div>` : ""}
     </div></div>`;
-  });
-  return { title: tt, html: h, fab: () => bookSheet(), after: () => { if (today >= trip().d0 && today <= trip().d1 && !vTrip.scrolled) { vTrip.scrolled = true; document.getElementById("d" + today)?.scrollIntoView({ block: "center" }); } } };
+  return h;
 }
+/** Kurzbeschreibung eines Tages für Kalender und Liste */
+function daySum(d, on) {
+  const t = trip(), { ev, night, isNight } = dayEvents(d), n = dd(t.d0, d) + 1;
+  const ar = ev.filter(e => e.k !== "car").map(e => e.t).slice(0, 2);
+  const gap = isNight && !night && on.includes(d);
+  return { n, gap, any: ar.length > 0 || !!night, txt: [d === t.d0 ? "Anreise" : d === t.d1 ? "Abreise" : "", ...ar].filter(Boolean).join(" · ") || (night ? night.t : "") };
+}
+const WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+/* Design 2.3: Tage als Kalender plus Liste aller Tage, Tag-Detail mit Zeitleiste */
+export function vDays() {
+  const t = trip(), on = openNights(), ds = days(), today = todayISO();
+  let h = head("Tage", `${ds.length} Tage${on.length ? " · " + on.length + (on.length === 1 ? " Nacht" : " Nächte") + " ohne Unterkunft" : ""}`);
+  if (on.length) h += `<div class="card ohint">${ic("bed", "s")}<div class="sp"><b>${on.length} ${on.length === 1 ? "Nacht" : "Nächte"} noch ohne Unterkunft</b><div class="chips" style="margin:8px 0 0">${ranges(on).map(([a, z]) => `<button class="chip" data-a="newhotel" data-d="${a}">${ic("plus", "s")}${fDs(a)}${a === z ? "" : "–" + fDs(z)}</button>`).join("")}</div></div></div>`;
+  const MON = ["Jänner", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+  let mo = "";
+  ds.forEach(d => {
+    if (d.slice(0, 7) !== mo) {
+      if (mo) h += `</div></div>`;
+      mo = d.slice(0, 7);
+      const wi = (new Date(d + "T12:00:00").getDay() + 6) % 7;
+      h += `<div class="card cal"><div class="cal-m">${MON[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}</div><div class="cal-g">${WD.map(w => `<span class="cal-w">${w}</span>`).join("")}${"<span></span>".repeat(wi)}`;
+    }
+    const s = daySum(d, on);
+    h += `<a class="cal-d${d === today ? " now" : ""}" href="#tag/${d}" aria-label="${wd(d)} ${fD(d)}, Tag ${s.n}${s.gap ? ", Unterkunft fehlt" : ""}"><b>${+d.slice(8)}</b><i class="${s.gap ? "gap" : s.any ? "ev" : ""}"></i></a>`;
+  });
+  if (mo) h += `</div></div>`;
+  h += `<p class="cal-k"><span><i class="ev"></i>mit Buchung</span><span><i class="gap"></i>Unterkunft fehlt</span></p>`;
+  h += `<div class="sec">Alle Tage</div><div class="list">${ds.map(d => { const s = daySum(d, on); return `<a class="cell" href="#tag/${d}" id="d${d}" style="color:inherit"><span class="sp">${wd(d)}, ${fDs(d)}${d === today ? ` <span class="xs acc">heute</span>` : ""}<br><span class="xs muted">Tag ${s.n}${s.txt ? " · " + esc(s.txt) : ""}</span></span>${s.gap ? `<span class="pill w">Lücke</span>` : ""}${ic("right", "s chev")}</a>`; }).join("")}</div>`;
+  return { title: "Tage", html: h, fab: () => bookSheet(), after: () => { if (today >= t.d0 && today <= t.d1 && !vDays.scrolled) { vDays.scrolled = true; document.getElementById("d" + today)?.scrollIntoView({ block: "center" }); } } };
+}
+export function vDay(d) {
+  const t = trip(), ds = days();
+  if (!ds.includes(d)) return vDays();
+  const s = daySum(d, openNights()), i = ds.indexOf(d);
+  let h = head(`Tag ${s.n}`, `${wd(d)} ${fD(d)}${d === t.d0 ? " · Anreise" : d === t.d1 ? " · Abreise" : ""}`);
+  const inner = dayInner(d);
+  const empty = !s.any && !/class="ev"|bpl|wallet/.test(inner);
+  if (empty) h += `<div class="card pastE">${ic("cal")}<p>Für diesen Tag ist noch nichts eingetragen.</p><button class="btn t" data-a="dayadd" data-d="${d}">${ic("plus")}Eintrag hinzufügen</button></div>`;
+  h += `<div class="dayone">${inner}</div>`;
+  h += `<div class="daynav">${i > 0 ? `<a class="gbtn" href="#tag/${ds[i - 1]}">${ic("left", "s")}Tag ${s.n - 1}</a>` : "<span></span>"}${i < ds.length - 1 ? `<a class="gbtn" href="#tag/${ds[i + 1]}">Tag ${s.n + 1}${ic("right", "s")}</a>` : ""}</div>`;
+  return { title: `Tag ${s.n}`, html: h, fab: () => bookSheet() };
+}
+A.dayadd = el => bookSheet(null, { start: el.dataset.d });
 
 /* ---------- Karte ---------- */
 function mapPts() {
