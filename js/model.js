@@ -1,5 +1,6 @@
 /* Reisen · abgeleitete Werte der geöffneten Reise: Reise, Geld, Lücken, Tage */
 import { todayISO, dd, addDays, fDs, fD, fT, eur2, money as fmtM, BT, DEF_LISTS, isFx, tzOffsetH, FX } from "./core.js";
+import { landOfTz } from "./lands.js";
 import { all, cfg, get, tripOf, allIn, S, scopes, userScope } from "./store.js";
 
 export function trip() {
@@ -14,6 +15,7 @@ export function trip() {
     homeTz: t.homeTz || "Europe/Vienna", homeLabel: t.homeLabel || "Zuhause",
     awayTz: t.awayTz || "America/Edmonton", awayLabel: t.awayLabel || "Kanada",
     cur: t.cur || "CAD", country: t.country || "",
+    land: t.land || landOfTz(t.awayTz || "America/Edmonton"), tax: t.tax != null && t.tax !== "" && !isNaN(+t.tax) ? +t.tax : null,
     jetlag: t.jetlag || {},
     weatherFrom: t.weatherFrom || addDays(d0, -7),
     lists: Object.assign({}, DEF_LISTS, t.lists || {}),

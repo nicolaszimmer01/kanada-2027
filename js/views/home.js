@@ -11,6 +11,7 @@ import { refreshRate } from "../live.js";
 import { pushCard } from "../push.js";
 import { shiftRel } from "./tasks.js";
 import { PACK_TPLS, packTpl, packTplCats } from "../packtpl.js";
+import { LANDS, landSuggest, landOfTz, landList, landName } from "../lands.js";
 
 /** Wird von main.js gesetzt: Reise öffnen und zur Übersicht wechseln */
 export const H = { open: () => { }, home: () => { } };
@@ -68,10 +69,34 @@ export const ZONES = [
 const zoneOf = tz => ZONES.find(z => z[0] === tz);
 const offStr = h => (h < 0 ? "−" : "+") + String(Math.abs(h)).replace(".", ",");
 function zoneOpts(sel, d) {
-  const list = zoneOf(sel) || !sel ? ZONES : ZONES.concat([[sel, sel, "EUR", sel]]);
+  const L = LANDS[landOfTz(sel)], list = zoneOf(sel) || !sel ? ZONES : ZONES.concat([[sel, L ? `${L[0]} (${L[3]})` : sel, L ? L[2] : "EUR", L ? L[3] : sel]]);
   return list.map(z => `<option value="${esc(z[0])}"${z[0] === sel ? " selected" : ""}>${esc(z[1])} · UTC${offStr(tzOffsetH(z[0], d))}</option>`).join("");
 }
 const curOpts = sel => Object.entries(CUR).map(([c, [s, n]]) => `<option value="${c}"${c === sel ? " selected" : ""}>${esc(n)}${c === "EUR" ? "" : " · " + esc(s)}</option>`).join("");
+
+/* ---------- Länder-Vorschläge (F28): Land wählen → Zeitzone, Währung, Uhr, Notruf, Steuer ---------- */
+const landOpts = sel => `<option value="">anderes Land</option>` + landList().map(c => `<option value="${c}"${c === sel ? " selected" : ""}>${esc(LANDS[c][0])}</option>`).join("");
+const pct = v => String(+v || 0).replace(".", ",");
+function landFields(c, tz, withSos) {
+  const g = landSuggest(c, tz) || { sos: "", tax: 0, hint: "" };
+  return `${withSos ? `<label class="f"><span>Notruf</span><input class="i" name="sos" value="${esc(g.sos)}" inputmode="tel" maxlength="14"></label>` : ""}<label class="f"><span>Steuer auf Preise in %</span><input class="i" name="tax" value="${pct(g.tax)}" inputmode="decimal" maxlength="6"></label>`;
+}
+/** Land/Zeitzone im Fenster verknüpfen: Land setzt alles, Zeitzone verfeinert die Steuer */
+function wireLand(r, d) {
+  const q = n => r.querySelector(`[name="${n}"]`), hint = r.querySelector(".lhint");
+  const put = (g, full) => {
+    if (!g) return;
+    if (full) {
+      const tz = q("tz"); if (![...tz.options].some(o => o.value === g.tz)) tz.insertAdjacentHTML("beforeend", zoneOpts(g.tz, d).split("</option>").find(o => o.includes(`value="${g.tz}"`)) + "</option>");
+      tz.value = g.tz; q("cur").value = g.cur; q("awayLabel").value = g.clock;
+      if (q("sos")) q("sos").value = g.sos;
+    }
+    q("tax").value = pct(g.tax); if (hint) hint.textContent = g.hint || "";
+  };
+  q("land").addEventListener("change", () => put(landSuggest(q("land").value), true));
+  q("tz").addEventListener("change", () => { const c = landOfTz(q("tz").value); if (c && c !== q("land").value) q("land").value = c; put(landSuggest(q("land").value, q("tz").value), false); });
+}
+const taxOf = r => { const v = parseFloat(String(fv(r, "tax")).replace(",", ".")); return isNaN(v) ? null : Math.max(0, Math.min(40, v)); };
 
 /* ---------- Helfer ---------- */
 const isAdmin = () => S.role === "admin";
@@ -127,8 +152,11 @@ export function newTripSheet() {
   const src = S.trips.filter(t => !t.deleted).map(tripInfo).filter(x => !x.loading);
   const body = `<label class="f" style="margin-top:0"><span>Name der Reise</span><input class="i" name="title" placeholder="z. B. Island 2028" autofocus maxlength="60"></label>
   <div class="two"><label class="f"><span>Anreise</span><input class="i" type="date" name="d0" value="${d0}"></label><label class="f"><span>Abreise</span><input class="i" type="date" name="d1" value="${addDays(d0, 13)}"></label></div>
+  <label class="f"><span>Land</span><select class="i" name="land">${landOpts("CA")}</select></label>
   <label class="f"><span>Reiseziel (Zeitzone)</span><select class="i" name="tz">${zoneOpts("America/Edmonton", d0)}</select></label>
   <div class="two"><label class="f"><span>Name für die Uhr</span><input class="i" name="awayLabel" value="Calgary" maxlength="24"></label><label class="f"><span>Währung</span><select class="i" name="cur">${curOpts("CAD")}</select></label></div>
+  <div class="two">${landFields("CA", "America/Edmonton", true)}</div>
+  <p class="xs muted lhint" style="margin:6px 4px 0">${esc(landSuggest("CA", "America/Edmonton").hint)}</p>
   ${others.length ? `<span class="f"><span>Mitreisende</span></span><div class="list" style="background:var(--fill)">${others.map(p => `<label class="cell plain" style="background:none"><span class="sp">${esc(p.name || p.email || "Konto")}</span><input type="checkbox" name="with_${esc(p.uid)}" checked style="width:22px;height:22px;accent-color:var(--acc)"></label>`).join("")}</div><p class="xs muted" style="margin:6px 4px 0">Freunde mit eigenem Login kommen in der nächsten Ausbaustufe dazu.</p>` : ""}
   <span class="f"><span>Inhalt</span></span><input type="hidden" name="tpl" value="${src.length ? "copy" : "empty"}">
   <div class="seg" style="margin-bottom:10px"><button type="button" class="${src.length ? "" : "on"}" data-a="tplmode" data-v="empty">Leer starten</button><button type="button" class="${src.length ? "on" : ""}" data-a="tplmode" data-v="copy"${src.length ? "" : " disabled"}>Vorlage übernehmen</button></div>
@@ -141,6 +169,7 @@ export function newTripSheet() {
     onOpen: r => {
       const tz = r.querySelector('[name="tz"]');
       tz.addEventListener("change", () => { const z = zoneOf(tz.value); if (!z) return; r.querySelector('[name="cur"]').value = z[2]; r.querySelector('[name="awayLabel"]').value = z[3]; });
+      wireLand(r, d0);
       r.querySelector('[name="d0"]').addEventListener("change", e => { const d1 = r.querySelector('[name="d1"]'); if (d1.value < e.target.value) d1.value = addDays(e.target.value, 13); });
     },
     save: async r => {
@@ -149,7 +178,7 @@ export function newTripSheet() {
       if (!d0v || !d1v || d1v < d0v) { toast("Bitte Anreise und Abreise prüfen"); return false; }
       if (S.mode === "cloud" && !navigator.onLine) { toast("Für eine neue Reise braucht es Internet"); return false; }
       const withU = others.filter(p => r.querySelector(`[name="with_${p.uid}"]`).checked).map(p => p.uid);
-      const o = { title, d0: d0v, d1: d1v, awayTz: fv(r, "tz"), awayLabel: fv(r, "awayLabel") || "Reiseziel", cur: fv(r, "cur") };
+      const o = { title, d0: d0v, d1: d1v, awayTz: fv(r, "tz"), awayLabel: fv(r, "awayLabel") || "Reiseziel", cur: fv(r, "cur"), land: fv(r, "land"), tax: taxOf(r), sos: fv(r, "sos") };
       const tpl = fv(r, "tpl") === "copy" ? { src: fv(r, "src"), pick: Object.fromEntries(TPL.map(([k]) => [k, fv(r, "tpl_" + k)])) } : fv(r, "packtpl") ? { pack: fv(r, "packtpl") } : null;
       try { const id = await createTrip(o, withU, tpl); toast("Reise angelegt"); setTimeout(() => H.open(id), 300); }
       catch (e) { toast("Anlegen fehlgeschlagen: " + (e.message || e)); return false; }
@@ -172,6 +201,7 @@ export async function createTrip(o, withU, tpl) {
   const c = {
     title: o.title, d0: o.d0, d1: o.d1, lastNight: addDays(o.d1, -1), depart: o.d0 + "T09:00:00" + homeOff(o.d0), departLabel: "",
     persons, homeTz: "Europe/Vienna", homeLabel: "Wien", awayTz: o.awayTz, awayLabel: o.awayLabel, cur: o.cur,
+    land: o.land || "", tax: o.tax == null ? null : o.tax,
     lists: { pms: isFx(o.cur) ? ["Karte", "Bar " + sym, "Bar €"] : ["Karte", "Bar"] }
   };
   if (tpl && tpl.src) {
@@ -193,6 +223,11 @@ export async function createTrip(o, withU, tpl) {
     if (tpl && tpl.pack) { const items = packTpl(tpl.pack); c.lists.packcats = [...new Set(DEF_LISTS.packcats.concat(packTplCats(tpl.pack)))]; items.forEach(x => addIn(s, "pack", x)); }
     addIn(s, "cfg", c, "cfg_trip");
   }
+  // F28: Notrufnummer des Landes gleich in die Notfall-Liste (ganz oben), wenn sie dort noch fehlt
+  if (o.sos && !allIn(s, "sos").some(x => String(x.v || "").replace(/\D/g, "") === o.sos.replace(/\D/g, ""))) {
+    const g = landSuggest(o.land) || {};
+    addIn(s, "sos", { t: "Notruf" + (g.n ? " " + g.n : ""), v: o.sos, s: g.sosx || "Polizei, Rettung, Feuerwehr", ord: -1 });
+  }
   addIn(s, "cfg", { round: 1 }, "cfg_main");
   return id;
 }
@@ -203,7 +238,8 @@ export function vTripSet() {
   const ppl = (me && me.people) || [];
   let h = `${head("Reise-Einstellungen", esc(t.title))}
   <div class="card"><h3>Reise</h3><dl class="kv"><dt>Zeitraum</dt><dd>${fD(t.d0)} – ${fD(t.d1)}</dd><dt>Letzte Nacht</dt><dd>${fD(t.lastNight)}</dd><dt>Abflug</dt><dd>${c.depart ? fD(c.depart.slice(0, 10)) + " " + esc(c.depart.slice(11, 16)) + " Uhr" : "–"}${t.departLabel ? " · " + esc(t.departLabel) : ""}</dd>
-  <dt>Reiseziel</dt><dd>${esc(t.awayLabel)} · ${esc(z ? z[1] : t.awayTz)}</dd><dt>Währung</dt><dd>${esc((CUR[t.cur] || ["", t.cur])[1])}</dd></dl>
+  <dt>Reiseziel</dt><dd>${esc(t.awayLabel)} · ${esc(z ? z[1] : t.awayTz)}</dd>${t.land ? `<dt>Land</dt><dd>${esc(landName(t.land))}</dd>` : ""}<dt>Währung</dt><dd>${esc((CUR[t.cur] || ["", t.cur])[1])}</dd>
+  <dt>Steuer</dt><dd>${(() => { const tx = t.tax != null ? t.tax : (landSuggest(t.land, t.awayTz) || { tax: 0 }).tax; return tx ? `${pct(tx)} % kommen auf Preise dazu` : "im Preis enthalten"; })()}</dd></dl>
   <button class="btn t" style="margin-top:12px" data-a="tripedit">${ic("pencil")}Bearbeiten</button></div>
   ${pplCard(t, ppl)}
   <div class="list"><button class="cell" data-a="budget" style="width:100%;text-align:left"><span class="badge">${ic("wallet")}</span><span class="sp">Gesamtbudget</span><span class="v">${main().budget ? nf(main().budget, 0) + " €" : "festlegen"}</span></button><button class="cell" data-a="startedit" style="width:100%;text-align:left"><span class="badge">${ic("house")}</span><span class="sp">Startseite anpassen</span><span class="v"></span></button><button class="cell" data-a="backup" style="width:100%;text-align:left"><span class="badge">${ic("download")}</span><span class="sp">Sicherung dieser Reise</span><span class="v"></span></button></div>`;
@@ -301,14 +337,17 @@ function tripSheet() {
   <div class="two"><label class="f"><span>Anreise</span><input class="i" type="date" name="d0" value="${esc(t.d0)}"></label><label class="f"><span>Abreise</span><input class="i" type="date" name="d1" value="${esc(t.d1)}"></label></div>
   <label class="f"><span>Letzte Übernachtung</span><input class="i" type="date" name="lastNight" value="${esc(t.lastNight)}"></label>
   <div class="two"><label class="f"><span>Abflug (Wiener Zeit)</span><input class="i" type="datetime-local" name="depart" value="${esc(dep)}"></label><label class="f"><span>Abflug-Hinweis</span><input class="i" name="departLabel" value="${esc(t.departLabel)}" placeholder="z. B. ab München" maxlength="40"></label></div>
+  <label class="f"><span>Land</span><select class="i" name="land">${landOpts(t.land)}</select></label>
   <label class="f"><span>Reiseziel (Zeitzone)</span><select class="i" name="tz">${zoneOpts(t.awayTz, t.d0)}</select></label>
   <div class="two"><label class="f"><span>Name für die Uhr</span><input class="i" name="awayLabel" value="${esc(t.awayLabel)}" maxlength="24"></label><label class="f"><span>Währung</span><select class="i" name="cur">${curOpts(t.cur)}</select></label></div>
+  <label class="f"><span>Steuer auf Preise in %</span><input class="i" name="tax" value="${pct(t.tax != null ? t.tax : (landSuggest(t.land, t.awayTz) || { tax: 0 }).tax)}" inputmode="decimal" maxlength="6"></label>
+  <p class="xs muted lhint" style="margin:6px 4px 0">${esc((landSuggest(t.land, t.awayTz) || { hint: "" }).hint)}</p>
   <p class="xs muted" style="margin:8px 4px 0">Zuhause ist immer Wien. Schon erfasste Beträge behalten ihre Währung.</p>`;
   sheet({
     title: "Reise bearbeiten", body,
-    onOpen: r => { const tz = r.querySelector('[name="tz"]'); tz.addEventListener("change", () => { const z = zoneOf(tz.value); if (z) r.querySelector('[name="awayLabel"]').value = z[3]; }); },
+    onOpen: r => { const tz = r.querySelector('[name="tz"]'); tz.addEventListener("change", () => { const z = zoneOf(tz.value); if (z) r.querySelector('[name="awayLabel"]').value = z[3]; }); wireLand(r, t.d0); },
     save: r => {
-      const o = { title: fv(r, "title"), d0: fv(r, "d0"), d1: fv(r, "d1"), lastNight: fv(r, "lastNight"), departLabel: fv(r, "departLabel"), awayTz: fv(r, "tz"), awayLabel: fv(r, "awayLabel"), cur: fv(r, "cur") };
+      const o = { title: fv(r, "title"), d0: fv(r, "d0"), d1: fv(r, "d1"), lastNight: fv(r, "lastNight"), departLabel: fv(r, "departLabel"), awayTz: fv(r, "tz"), awayLabel: fv(r, "awayLabel"), cur: fv(r, "cur"), land: fv(r, "land"), tax: taxOf(r) };
       if (!o.title) { toast("Bitte einen Namen eingeben"); return false; }
       if (!o.d0 || !o.d1 || o.d1 < o.d0) { toast("Bitte Anreise und Abreise prüfen"); return false; }
       if (!o.lastNight || o.lastNight < o.d0 || o.lastNight > o.d1) o.lastNight = addDays(o.d1, -1);
