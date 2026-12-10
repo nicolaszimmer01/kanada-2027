@@ -6,6 +6,9 @@
 //    (Liste von Kürzeln in task.as), bekommen nur diese die Erinnerung; ohne Zuweisung alle Mitreisenden.
 // 3. Sonntagabend ab 18 Uhr (Ortszeit der Reise) ein Wochenüberblick: was nächste Woche (Mo bis So) fällig ist,
 //    ebenfalls nur an die Zugewiesenen.
+// 4. Neue Kommentare (F22) an die anderen Mitreisenden, gebündelt je Lauf (8 bis 22 Uhr Ortszeit, nachts gesammelt).
+//    Merker 'c:<Reise>' in push_log (Zeit des letzten gemeldeten Kommentars, Serverzeit). Ohne SQL-Update
+//    (k27_push_job liefert kein 'cmts') läuft der Job wie bisher, nur ohne Kommentar-Push.
 // Die Protokolle sind öffentlich sichtbar: Dieser Job gibt deshalb nur Zahlen aus, nie Inhalte oder Namen.
 import fs from "node:fs";
 
@@ -69,6 +72,29 @@ export function reminder(tasks, today) {
   return { title: `${due.length} Fristen`, body: groups.map(([n, a]) => `${label(n)}: ${a.join(", ")}`).join(" · "), url: "#aufgaben", tag: "k27-frist", badge };
 }
 
+/* ---------- Kommentare ---------- */
+const clip = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t; };
+/** Wer einen Kommentar geschrieben hat: Konto laut Server (updated_by), sonst laut App (uid) */
+export const cmtAuthor = c => String(c.author || c.uid || "");
+/** Name des Schreibers: Name aus den Reise-Einstellungen zum Kürzel, sonst das Kürzel */
+const cmtName = (c, cfg) => { const p = (cfg.persons || {})[c.by] || (cfg.former || {})[c.by]; return String(p || c.by || "Jemand"); };
+const cmtUrl = c => (c.k === "task" ? "#aufgabe/" : "#buchung/") + encodeURIComponent(String(c.ref || ""));
+/**
+ * Mitteilung für eine Person aus den Kommentaren der anderen. cmts nach Zeit sortiert.
+ * Einer: „Anna: „Zimmer mit Blick angefragt““ · Holiday Inn. Mehrere: „3 neue Kommentare“ mit den ersten drei.
+ */
+export function cmtMsg(cmts, cfg = {}) {
+  if (!cmts.length) return null;
+  if (cmts.length === 1) {
+    const c = cmts[0];
+    return { title: cmtName(c, cfg) + (c.rt ? " · " + clip(c.rt, 40) : ""), body: "„" + clip(c.txt, 140) + "“", url: cmtUrl(c), tag: "k27-cmt" };
+  }
+  const refs = new Set(cmts.map(c => c.ref));
+  const body = cmts.slice(-3).map(c => `${cmtName(c, cfg)}${c.rt && refs.size > 1 ? " zu " + clip(c.rt, 24) : ""}: „${clip(c.txt, 60)}“`).join(" · ") + (cmts.length > 3 ? ` · und ${cmts.length - 3} weitere` : "");
+  const one = refs.size === 1 ? cmts[0] : null;
+  return { title: `${cmts.length} neue Kommentare` + (one && one.rt ? " · " + clip(one.rt, 30) : ""), body, url: one ? cmtUrl(one) : "#start", tag: "k27-cmt" };
+}
+
 /** Ortszeit einer Reise: vor und nach der Reise Wien (Heimat), während der Reise das Reiseziel */
 export function tripClock(cfg, id, now = new Date()) {
   const homeTz = okTz(cfg.homeTz) ? cfg.homeTz : "Europe/Vienna";
@@ -89,7 +115,7 @@ export function plan(job, now = new Date(), force = false) {
   const v2 = !!(job.trips && job.trips.length);
   const trips = v2 ? job.trips
     : [{ id: FIRST, trip: job.trip || {}, tasks: job.tasks || [], members: null, sent: [] }]; // Datenbank noch Version 1
-  const info = { trips: trips.length, night: 0, already: 0, nosubs: 0, quiet: 0, due: 0, week: 0 };
+  const info = { trips: trips.length, night: 0, already: 0, nosubs: 0, quiet: 0, due: 0, week: 0, cmts: 0, cmtTrips: 0 };
   const sends = [], done = [];
   const ctx = trips.map(t => {
     const cfg = t.trip || {}, clk = tripClock(cfg, t.id, now);
@@ -118,6 +144,23 @@ export function plan(job, now = new Date(), force = false) {
     const { t, clk } = c;
     if ((clk.h < 8 || clk.h >= 22) && !force) { info.night++; continue; } // Nachtruhe
     const mine = mineOf(c);
+    // 4. Kommentare (nur wenn die Datenbank 'cmts' liefert): an alle Mitreisenden außer dem Schreiber
+    if (v2 && Array.isArray(t.cmts) && t.cmts.length) {
+      const L = t.cmts.filter(x => x && x.ts && String(x.txt || "").trim()).sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
+      if (L.length) {
+        const ckey = "c:" + t.id, last = L[L.length - 1].ts;
+        let any = false;
+        for (const { s, person } of mine) {
+          const others = L.filter(x => s.user_id ? cmtAuthor(x) !== s.user_id : !(person && x.by === person));
+          const msg = cmtMsg(others, c.cfg);
+          if (!msg) continue;
+          any = true;
+          sends.push({ sub: s, msg: dress(msg, c, s, "k27-cmt"), key: ckey, day: clk.today, at: last });
+        }
+        info.cmts += L.length; if (any) info.cmtTrips++;
+        else done.push({ key: ckey, day: clk.today, at: last });
+      }
+    }
     const tasks = t.tasks || [];
     // 1. Tägliche Fristen
     const sent = new Set([...(t.sent || []), ...(t.id === FIRST ? job.sent || [] : [])]);
@@ -160,26 +203,29 @@ async function main() {
   if (!TOKEN) { console.log("Datenbank wach gehalten. Ohne Push-Schlüssel keine Erinnerungen."); return; }
   const job = await rpc("k27_push_job", { p_token: TOKEN });
   const { sends, done, info } = plan(job, new Date(), FORCE);
-  console.log(`Datenbank wach gehalten. Reisen: ${info.trips}, Nachtruhe: ${info.night}, schon erinnert: ${info.already}, ohne iPhone: ${info.nosubs}, ohne Fristen: ${info.quiet}, mit Fristen: ${info.due}, Wochenüberblick: ${info.week}.`);
-  let sent = 0, failed = 0; const gone = new Set(), okKeys = new Map();
+  console.log(`Datenbank wach gehalten. Reisen: ${info.trips}, Nachtruhe: ${info.night}, schon erinnert: ${info.already}, ohne iPhone: ${info.nosubs}, ohne Fristen: ${info.quiet}, mit Fristen: ${info.due}, Wochenüberblick: ${info.week}, Kommentare: ${info.cmts} in ${info.cmtTrips} Reisen.`);
+  let sent = 0, failed = 0; const gone = new Set(), okKeys = new Map(), okAt = new Map();
   if (sends.length) {
     const { default: webpush } = await import("web-push");
     const v = job.vapid || {};
     webpush.setVapidDetails(v.vapid_subject || "https://github.com", v.vapid_public, v.vapid_private);
-    for (const { sub: s, msg, key, day } of sends) {
+    for (const { sub: s, msg, key, day, at } of sends) {
       if (gone.has(s.endpoint)) continue;
       try {
         await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: 8 * 3600, urgency: "normal" });
-        sent++; okKeys.set(key, day);
+        sent++; okKeys.set(key, day); if (at) okAt.set(key, at);
       } catch (e) {
-        if (e.statusCode === 404 || e.statusCode === 410) { gone.add(s.endpoint); okKeys.set(key, day); }
+        if (e.statusCode === 404 || e.statusCode === 410) { gone.add(s.endpoint); okKeys.set(key, day); if (at) okAt.set(key, at); }
         else { failed++; console.log("Senden fehlgeschlagen, Status", e.statusCode || "unbekannt"); }
       }
     }
   }
   // Tag als erledigt merken: Reisen ohne Fristen und Reisen, bei denen mindestens eine Mitteilung ankam
-  const marks = done.concat([...okKeys].map(([key, day]) => ({ key, day })));
-  const goneArr = [...gone];
+  // Kommentare: Merker auf die Zeit des letzten gemeldeten Kommentars (eigene Funktion, nicht pro Tag)
+  const cmarks = done.filter(m => m.at).concat([...okAt].map(([key, at]) => ({ key, at })));
+  let goneArr = [...gone];
+  for (const m of cmarks) { await rpc("k27_push_mark", { p_token: TOKEN, p_key: m.key, p_at: m.at, p_gone: goneArr }); goneArr = []; }
+  const marks = done.filter(m => !m.at).concat([...okKeys].filter(([key]) => !okAt.has(key)).map(([key, day]) => ({ key, day })));
   for (let i = 0; i < marks.length; i++) {
     const m = marks[i];
     const body = { p_token: TOKEN, p_day: m.day, p_gone: i === 0 ? goneArr : [] };

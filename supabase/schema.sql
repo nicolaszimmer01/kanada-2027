@@ -80,7 +80,7 @@ create table if not exists public.push_subs (
   created_at timestamptz not null default now()
 );
 
--- person: '*' = alter Job (Version 1), 't:<Reise>' = Erinnerung dieser Reise
+-- person: '*' = alter Job (Version 1), 't:<Reise>' = Erinnerung dieser Reise, 'w:<Reise>' Wochenüberblick, 'c:<Reise>' Kommentar-Merker (sent_at = letzter gemeldeter Kommentar)
 create table if not exists public.push_log (
   day date not null,
   person text not null default '*',
@@ -375,7 +375,18 @@ begin
         'tasks', coalesce((select jsonb_agg(jsonb_build_object('id', i.id) || i.data) from public.items i where i.scope = 't:' || t.id and i.kind = 'task' and not i.deleted), '[]'::jsonb),
         'members', coalesce((select jsonb_agg(jsonb_build_object('user_id', tm.user_id, 'person', tm.person)) from public.trip_members tm where tm.trip_id = t.id), '[]'::jsonb),
         'sent', coalesce((select jsonb_agg(to_char(l.day, 'YYYY-MM-DD')) from public.push_log l where l.day >= current_date - 5 and l.person = 't:' || t.id), '[]'::jsonb),
-        'wsent', coalesce((select jsonb_agg(to_char(l.day, 'YYYY-MM-DD')) from public.push_log l where l.day >= current_date - 5 and l.person = 'w:' || t.id), '[]'::jsonb)))
+        'wsent', coalesce((select jsonb_agg(to_char(l.day, 'YYYY-MM-DD')) from public.push_log l where l.day >= current_date - 5 and l.person = 'w:' || t.id), '[]'::jsonb),
+        -- Kommentare seit dem letzten gemeldeten (Merker 'c:<Reise>'), ohne Merker die letzten 26 Stunden, höchstens 7 Tage alt
+        'cmts', coalesce((select jsonb_agg(i.data || jsonb_build_object(
+              'id', i.id,
+              'ts', to_char(i.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+              'author', i.updated_by,
+              'rt', (select r.data->>'t' from public.items r where r.scope = i.scope and r.id = i.data->>'ref' and not r.deleted))
+            order by i.updated_at)
+          from public.items i
+          where i.scope = 't:' || t.id and i.kind = 'cmt' and not i.deleted
+            and i.updated_at > greatest(now() - interval '7 days',
+              coalesce((select max(l.sent_at) from public.push_log l where l.person = 'c:' || t.id), now() - interval '26 hours'))), '[]'::jsonb)))
       from public.trips t where not t.deleted), '[]'::jsonb)
   );
 end $$;
@@ -392,6 +403,21 @@ begin
   delete from public.push_log where day < current_date - 60;
 end $$;
 
+-- Kommentar-Push: Merker 'c:<Reise>' = Zeit des letzten gemeldeten Kommentars (Serverzeit), eine Zeile je Tag
+create or replace function public.k27_push_mark(p_token text, p_key text, p_at timestamptz, p_gone text[] default '{}')
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if p_token is null or not exists (select 1 from public.k27_private where k = 'push_token' and v = p_token) then
+    raise exception 'Kein Zugriff' using errcode = '42501';
+  end if;
+  if p_key is null or p_key !~ '^c:[A-Za-z0-9_-]{1,40}$' or p_at is null then
+    raise exception 'Ungültiger Merker' using errcode = '22023';
+  end if;
+  insert into public.push_log (day, person, sent_at) values (current_date, p_key, least(p_at, now()))
+    on conflict (day, person) do update set sent_at = greatest(public.push_log.sent_at, excluded.sent_at);
+  delete from public.push_subs where endpoint = any (coalesce(p_gone, '{}'));
+end $$;
+
 -- Ausführen nur für die passenden Rollen
 revoke execute on function public.k27_is_member(), public.k27_is_admin(), public.k27_in_trip(text), public.k27_scopes(),
   public.k27_can_write(text), public.k27_free_code(text, text, text), public.k27_trip_people(text),
@@ -399,14 +425,14 @@ revoke execute on function public.k27_is_member(), public.k27_is_admin(), public
   public.k27_claim(text, text), public.k27_set_person(text), public.k27_profile(text, uuid),
   public.k27_trip_new(text, uuid[]), public.k27_trip_member(text, uuid, text, boolean), public.k27_trip_set(text, boolean),
   public.k27_ping(), public.k27_push_sub(text, text, text, text, text), public.k27_push_unsub(text),
-  public.k27_push_job(text), public.k27_push_done(text, date, text[], text) from public, anon, authenticated;
+  public.k27_push_job(text), public.k27_push_done(text, date, text[], text), public.k27_push_mark(text, text, timestamptz, text[]) from public, anon, authenticated;
 grant execute on function public.k27_is_member(), public.k27_is_admin(), public.k27_in_trip(text), public.k27_scopes(),
   public.k27_can_write(text),
   public.k27_status(), public.k27_put(text, text, text, jsonb, boolean), public.k27_patch(text, text, jsonb, boolean),
   public.k27_claim(text, text), public.k27_set_person(text), public.k27_profile(text, uuid),
   public.k27_trip_new(text, uuid[]), public.k27_trip_member(text, uuid, text, boolean), public.k27_trip_set(text, boolean),
   public.k27_push_sub(text, text, text, text, text), public.k27_push_unsub(text) to authenticated;
-grant execute on function public.k27_ping(), public.k27_push_job(text), public.k27_push_done(text, date, text[], text) to anon, authenticated;
+grant execute on function public.k27_ping(), public.k27_push_job(text), public.k27_push_done(text, date, text[], text), public.k27_push_mark(text, text, timestamptz, text[]) to anon, authenticated;
 
 -- ---------- Dateien (privat, nur für Berechtigte) ----------
 -- f/…            Dateien der Kanada-Reise aus Version 1
