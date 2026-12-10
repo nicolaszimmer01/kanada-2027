@@ -5,7 +5,7 @@ import { trip, NAME, ME, PERS, persWith, gp, books, days, nights, openNights, ra
 import { A, UI, head, seg, filesBlock, saveUI, safeBlob } from "./common.js";
 import { sheet, fv, toast, confirmDel, contextMenu, closeSheet, viewImage } from "../ui.js";
 import { bookEvents, toCalendar, shareFile, parseBooking, fileText } from "../export.js";
-import { geocode, loadLeaflet } from "../live.js";
+import { geocode, loadLeaflet, loadMapLibre } from "../live.js";
 import { expSheet } from "./money.js";
 import { go } from "../nav.js";
 import { cmtBlock, histBlock } from "./social.js";
@@ -273,8 +273,40 @@ function drawnMap(P) {
   const pins = C.map(c => `<g><circle cx="${c.x}" cy="${c.y}" r="15" fill="var(--acc)" stroke="var(--card)" stroke-width="3"/><text x="${c.x}" y="${c.y + 5}" text-anchor="middle" font-size="14" font-weight="800" fill="var(--onacc)">${c.p.length > 1 ? c.p.length : (c.p[0].day || "•")}</text></g>`).join("");
   return `<div class="map"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gezeichnete Karte">${g}<polyline points="${mtn}" fill="none" stroke="var(--sand)" stroke-opacity=".18" stroke-width="34" stroke-linejoin="round" stroke-linecap="round"/><polyline points="${bp}" fill="none" stroke="var(--ink)" stroke-opacity=".25" stroke-width="1.5" stroke-dasharray="5 5"/>${lab("BRITISH COLUMBIA", 52.6, -119.6)}${lab("ALBERTA", 52.6, -113.6)}${pins}</svg></div>`;
 }
-let lmap = null;
+let lmap = null, gmap = null, noGL = false;
+const pinHtml = p => { const [pi, pc] = pinOf(p); return `<div class="lpin2" style="--c:${pc}">${ic(pi)}${p.day ? `<i>${p.day}</i>` : ""}</div>`; };
+const popHtml = p => `<b>${esc(p.t)}</b><br><a href="https://maps.apple.com/?ll=${p.lat},${p.lng}&q=${encodeURIComponent(p.q || p.t)}" target="_blank" rel="noopener">In Apple Karten öffnen</a>`;
+/* 2.5.2: Vektorkarte von OpenFreeMap (kostenlos, ohne Schlüssel), Stil „Positron“; dunkel per Filter auf der Leinwand.
+   Klappt MapLibre nicht (kein WebGL, Fehler), bleibt die bisherige Leaflet-Karte als Rückfall. */
+async function initGL(el, root) {
+  const ml = await loadMapLibre();
+  if (!document.body.contains(el)) return true;
+  const light = document.documentElement.classList.contains("light");
+  el.classList.toggle("lmdark", !light); el.classList.add("glmap");
+  const map = new ml.Map({ container: el, style: "https://tiles.openfreemap.org/styles/positron", center: [-115.6, 51.2], zoom: 6, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
+  map.touchZoomRotate.disableRotation();
+  gmap = map;
+  // Lädt der Kartenstil nicht (Dienst gestört), einmal auf die bisherige Karte wechseln
+  let ready = false; map.once("load", () => { ready = true; });
+  map.on("error", e => { if (ready || gmap !== map || !/style|fetch|load/i.test(String(e && e.error && e.error.message))) return; console.warn("Vektorkarte", e.error); noGL = true; gmap = null; try { map.remove(); } catch (x) { } el.classList.remove("glmap", "lmdark"); el.innerHTML = ""; initMap(root); });
+  const P = mapPts(), B = new ml.LngLatBounds();
+  P.forEach(p => {
+    const d = document.createElement("div"); d.innerHTML = pinHtml(p);
+    new ml.Marker({ element: d.firstChild, anchor: "bottom" }).setLngLat([p.lng, p.lat]).setPopup(new ml.Popup({ offset: 44, closeButton: false }).setHTML(popHtml(p))).addTo(map);
+    B.extend([p.lng, p.lat]);
+  });
+  if (P.length > 1) map.fitBounds(B, { padding: { top: 64, bottom: 40, left: 40, right: 60 }, maxZoom: 11, duration: 0 }); else if (P.length) map.jumpTo({ center: [P[0].lng, P[0].lat], zoom: 10 });
+  const wp = P.filter(p => p.day).map(p => [p.lng, p.lat]), acc = getComputedStyle(el).getPropertyValue("--acc").trim() || "#1f7a4d";
+  map.on("load", () => { if (wp.length > 1) { map.addSource("weg", { type: "geojson", data: { type: "Feature", geometry: { type: "LineString", coordinates: wp } } }); map.addLayer({ id: "weg", type: "line", source: "weg", layout: { "line-cap": "round" }, paint: { "line-color": acc, "line-width": 3, "line-opacity": .85, "line-dasharray": [0.1, 2.5] } }); } });
+  const btn = document.createElement("button"); btn.className = "gbtn ic glloc"; btn.innerHTML = ic("locate"); btn.setAttribute("aria-label", "Mein Standort");
+  btn.onclick = e => { e.stopPropagation(); if (!navigator.geolocation) return toast("Standort nicht verfügbar"); navigator.geolocation.getCurrentPosition(pos => { if (gmap !== map) return; const ll = [pos.coords.longitude, pos.coords.latitude]; if (locate.g) locate.g.remove(); const m = document.createElement("div"); m.className = "lme"; locate.g = new ml.Marker({ element: m }).setLngLat(ll).addTo(map); map.jumpTo({ center: ll, zoom: 12 }); }, () => toast("Standort nicht freigegeben"), { enableHighAccuracy: true, timeout: 10000 }); };
+  el.appendChild(btn);
+  return true;
+}
 async function initMap(root) {
+  const el0 = root.querySelector("#lmap");
+  if (gmap) { try { gmap.remove(); } catch (e) { } gmap = null; }
+  if (el0 && !noGL) { try { if (await initGL(el0, root)) return; } catch (e) { console.warn("Vektorkarte", e); el0.classList.remove("glmap", "lmdark"); el0.innerHTML = ""; } }
   const el = root.querySelector("#lmap");
   if (lmap) { try { lmap.remove(); } catch (e) { } lmap = null; }
   if (!el) return;

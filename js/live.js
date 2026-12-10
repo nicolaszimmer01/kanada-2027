@@ -67,6 +67,22 @@ export async function geocode(q) {
 }
 
 let lp = null;
+/** MapLibre (CSP-Fassung, Worker aus eigener Datei, damit worker-src 'self' reicht). Nur mit WebGL. */
+let mlp = null;
+export function loadMapLibre() {
+  if (window.maplibregl) return Promise.resolve(window.maplibregl);
+  if (mlp) return mlp;
+  const c = document.createElement("canvas");
+  if (!(c.getContext("webgl2") || c.getContext("webgl"))) return Promise.reject(new Error("kein WebGL"));
+  mlp = new Promise((ok, no) => {
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "js/vendor/maplibre-gl.css"; document.head.appendChild(css);
+    const s = document.createElement("script"); s.src = "js/vendor/maplibre-gl-csp.js";
+    s.onload = () => { try { window.maplibregl.setWorkerUrl("js/vendor/maplibre-gl-csp-worker.js"); ok(window.maplibregl); } catch (e) { no(e); } };
+    s.onerror = () => { mlp = null; no(new Error("Karte nicht geladen")); };
+    document.head.appendChild(s);
+  });
+  return mlp;
+}
 export function loadLeaflet() {
   if (window.L) return Promise.resolve(window.L);
   if (lp) return lp;

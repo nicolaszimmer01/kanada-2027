@@ -336,6 +336,14 @@ input[type=date].i,input[type=time].i,input[type=datetime-local].i{min-height:48
 .lmdark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.88) saturate(.55)}
 .lpin{width:30px;height:30px;border-radius:50%;background:var(--acc);color:var(--onacc);display:grid;place-items:center;font-weight:750;font-size:13px;
   box-shadow:0 0 0 3px var(--card),0 4px 12px rgba(0,0,0,.35)}
+/* 2.5.2 Vektorkarte (MapLibre + OpenFreeMap) */
+.glmap{position:relative}
+.glmap.lmdark .maplibregl-canvas{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5)}
+.glmap .glloc{position:absolute;top:10px;right:10px;z-index:2}
+.glmap .maplibregl-popup-content{background:var(--card);color:var(--ink);border-radius:12px;font:14px/1.4 var(--font);padding:10px 12px}
+.glmap .maplibregl-popup-tip{display:none}
+.glmap .maplibregl-ctrl-attrib{background:color-mix(in srgb,var(--card) 82%,transparent);color:var(--mut);font-size:10px}
+.glmap .maplibregl-ctrl-attrib a{color:var(--mut)}
 /* Änderung Design 2.5: ruhige helle Karte, Nadeln mit Symbol */
 .lmlight .leaflet-tile-pane{filter:saturate(.35) brightness(1.05) contrast(.9)}
 .lpin2{position:relative;width:36px;height:36px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;box-shadow:0 0 0 3px var(--card),0 4px 12px rgba(0,0,0,.3)}
