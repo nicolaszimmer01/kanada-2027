@@ -7,6 +7,7 @@ import { A, UI, chips, prog, ck, swRow, groupHead, isClosed, filesBlock, saveUI 
 import { sheet, fv, toast, contextMenu, confirmDel, celebrate } from "../ui.js";
 import { toCalendar } from "../export.js";
 import { go } from "../nav.js";
+import { cmtBlock, histBlock } from "./social.js";
 
 function row(x) {
   const [s0, c] = x.done ? ["erledigt" + (x.by ? " von " + NAME(x.by) : "") + (x.at ? " am " + fD(x.at) : ""), ""] : rel(x.due);
@@ -47,7 +48,7 @@ export function vTask(id) {
   ${asCard(x)}
   <div class="card"><label class="f" style="margin-top:0"><span>Notiz</span><textarea class="i" data-f="note" data-id="${esc(id)}" placeholder="Notiz">${esc(x.note || "")}</textarea></label>
   <label class="f"><span>Link</span><div class="inl"><input class="i" type="url" inputmode="url" placeholder="https://" data-f="link" data-id="${esc(id)}" value="${esc(x.link || "")}">${/^https?:\/\//.test(x.link || "") ? `<a class="gbtn ic" href="${esc(x.link)}" target="_blank" rel="noopener" aria-label="Link öffnen">${ic("link")}</a>` : ""}</div></label></div>
-  <div class="card"><h3>Anhänge</h3>${filesBlock(x)}</div>
+  <div class="card"><h3>Anhänge</h3>${filesBlock(x)}</div>${cmtBlock(x, "task")}${histBlock(x)}
   ${x.due ? `<button class="btn g" data-a="icsT" data-id="${esc(id)}">${ic("calplus")}In den Kalender</button><p class="foot">Ganztägig am ${fD(x.due)}, Erinnerung 1 Woche und 1 Tag vorher.</p>` : ""}
   <button class="btn d" style="margin-top:18px" data-a="tdel" data-id="${esc(id)}">${ic("trash")}Aufgabe löschen</button>`;
   return { title: x.t, html: h };

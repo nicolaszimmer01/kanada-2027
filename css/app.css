@@ -848,3 +848,20 @@ body:has(.scrim.in) .toast:not(.in){opacity:0;pointer-events:none}
 .rcpt .gbtn{font-size:14px;gap:6px}
 .rcpt .gbtn[disabled]{opacity:.7}
 .i.sugg,.amt input.sugg{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--acc) 60%,transparent);border-radius:10px}
+/* Kommentare (F22) und Verlauf (F23) */
+.cmts h3 .sm,.hist h3 .sm{margin-left:8px;color:var(--mut);font-weight:500}
+.cmtl{display:flex;flex-direction:column;gap:12px;margin:4px 0 12px}
+.cmt{display:flex;gap:10px;align-items:flex-start;border-radius:12px}
+.cav{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc);font-weight:700;font-size:13px}
+.cbd{flex:1;min-width:0;background:var(--fill);border-radius:4px 16px 16px 16px;padding:8px 12px}
+.chd{display:flex;gap:8px;align-items:baseline;font-size:13px}.chd span{color:var(--mut);font-size:12px}
+.cbd p{margin:2px 0 0;font-size:15px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}
+.cmtin{display:flex;gap:8px;align-items:center}.cmtin .i{flex:1}
+.cmtin .gbtn.ic{width:40px;height:40px;border-radius:50%;background:var(--acc);color:var(--onacc);flex:none}
+details.hist summary{list-style:none;cursor:pointer}details.hist summary::-webkit-details-marker{display:none}
+details.hist summary h3::after{content:"›";margin-left:auto;transform:rotate(90deg);transition:transform .2s;color:var(--faint);font-size:20px}
+details.hist[open] summary h3::after{transform:rotate(-90deg)}
+details.hist[open] summary{margin-bottom:8px}
+.hrow{display:flex;gap:10px;align-items:center;padding:10px 2px;border-top:.5px solid var(--line)}
+.hrow .sp{flex:1;min-width:0}.hrow .gbtn{height:32px;font-size:14px;padding:0 12px;flex:none}
+.hlist .hrow{padding:12px 14px;border-top:.5px solid var(--line)}.hlist .hrow:first-child{border-top:0}

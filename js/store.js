@@ -103,9 +103,28 @@ export const itemsIn = s => [...S.items.values()].filter(x => x.s === s && !x.de
 
 /* ---------- Schreiben ---------- */
 function queue(o) { o.seq = ++seq; S.outbox.push(o); saveSoon(); flushSoon(); }
+/* F23 Änderungsverlauf: je Eintrag die letzten 12 Änderungen in data._h (Zeit, Konto, Person, alt → neu).
+   Ohne Einstellungen, Kommentare und Umfragen; ohne interne Felder. Große Werte (Listen) nur als „…“, die lassen sich nicht zurücknehmen. */
+const H_KIND = new Set(["cfg", "cmt", "poll", "err"]), H_FIELD = new Set(["_h", "files", "ord", "at", "by", "rel", "seen"]);
+let histWho = () => "";
+/** Main setzt hier, wie das Kürzel der eigenen Person gefunden wird */
+export function setHistWho(f) { histWho = f; }
+function histEntry(cur, p) {
+  if (!cur || cur.del || H_KIND.has(cur.kind)) return null;
+  const c = {}, big = v => v != null && typeof v === "object" && JSON.stringify(v).length > 240;
+  for (const k of Object.keys(p)) {
+    if (H_FIELD.has(k) || k.startsWith("v_")) continue;
+    const o = cur.data[k] === undefined ? null : cur.data[k], n = p[k] === undefined ? null : p[k];
+    if (JSON.stringify(o) === JSON.stringify(n)) continue;
+    c[k] = [big(o) ? "…" : o, big(n) ? "…" : n];
+  }
+  return Object.keys(c).length ? { t: new Date().toISOString(), u: S.uid || "", w: histWho() || "", c } : null;
+}
 export function patchIn(s, id, p, kind) {
   if (!s) return;
   const k0 = key(s, id), cur = S.items.get(k0);
+  const he = histEntry(cur, p);
+  if (he) p = Object.assign({}, p, { _h: (cur.data._h || []).concat([he]).slice(-12) });
   const k = kind || (cur && cur.kind);
   if (!k) return;
   S.items.set(k0, { s, id, kind: k, data: Object.assign({}, cur ? cur.data : {}, p), del: cur ? cur.del : false, u: cur ? cur.u : "", b: S.uid || "" });

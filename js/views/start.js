@@ -129,7 +129,8 @@ const NK = {
   shop: ["Einkauf", "Einkäufe", "cart", "#FF2D55", "#einkauf"], doc: ["Dokument", "Dokumente", "idcard", "#8E8E93", "#dokumente"],
   memo: ["Notiz", "Notizen", "doc", "#E6A700", "#merk"], cash: ["Abhebung", "Abhebungen", "wallet", "#30B05A", "#geld"],
   pay: ["Ausgleich", "Ausgleiche", "wallet", "#30B05A", "#geld"], sos: ["Notfallnummer", "Notfallnummern", "phone", "#FF3B30", "#notfall"],
-  abl: ["Schritt am Abflugtag", "Schritte am Abflugtag", "plane", "#5856D6", "#abflug"], place: ["Ort", "Orte", "pin", "#34C759", "#reise"]
+  abl: ["Schritt am Abflugtag", "Schritte am Abflugtag", "plane", "#5856D6", "#abflug"], place: ["Ort", "Orte", "pin", "#34C759", "#reise"],
+  cmt: ["Kommentar", "Kommentare", "bubble", "#5856D6", ""], poll: ["Umfrage", "Umfragen", "list", "#FF9F0A", "#listen"]
 };
 const ago = u => { const m = Math.round((Date.now() - Date.parse(u)) / 60000); return m < 2 ? "gerade eben" : m < 60 ? `vor ${m} Min.` : m < 24 * 60 ? `vor ${Math.round(m / 60)} Std.` : fD(u.slice(0, 10)); };
 function newsCard() {
@@ -143,10 +144,12 @@ function newsCard() {
   ch.forEach(x => { const w = who(x.b); if (!by.has(w)) by.set(w, new Map()); const m = by.get(w); m.set(x.kind, (m.get(x.kind) || 0) + 1); });
   const lines = [...by].map(([w, m]) => `<p class="nw-l"><b>${esc(w)}</b> · ${[...m].map(([kd, n]) => n + " " + (n === 1 ? NK[kd][0] : NK[kd][1])).join(", ")}</p>`).join("");
   const rows = ch.slice(0, 3).map(x => {
-    const d = NK[x.kind], href = d[4].endsWith("/") ? d[4] + encodeURIComponent(x.id) : d[4], ttl = x.data.t || x.data.note || d[0];
+    const d = NK[x.kind], cm = x.kind === "cmt";
+    const href = cm ? (x.data.k === "task" ? "#aufgabe/" : "#buchung/") + encodeURIComponent(x.data.ref || "") : d[4].endsWith("/") ? d[4] + encodeURIComponent(x.id) : d[4];
+    const ttl = cm ? "„" + (x.data.txt || "") + "“" : x.data.t || x.data.note || x.data.q || d[0];
     return `<a class="cell" href="${esc(href)}" style="color:inherit"><span class="sq" style="--c:${d[3]}">${ic(d[2])}</span><span class="sp">${esc(String(ttl).slice(0, 60))}${x.del ? " (gelöscht)" : ""}<br><span class="xs muted">${esc(d[0])} · ${esc(who(x.b))} · ${esc(ago(x.u))}</span></span>${ic("right", "s chev")}</a>`;
   }).join("");
-  return `<div class="card news"><div class="row" style="margin-bottom:6px"><h3 style="margin:0;flex:1">Neuigkeiten</h3><button class="gbtn" data-a="newsok" style="height:32px;font-size:15px;padding:0 12px">Gesehen</button></div>${lines}<div class="list" style="background:var(--fill);margin-top:10px">${rows}</div>${ch.length > 3 ? `<p class="xs muted" style="margin-top:6px">und ${ch.length - 3} weitere Änderungen</p>` : ""}</div>`;
+  return `<div class="card news"><div class="row" style="margin-bottom:6px"><h3 style="margin:0;flex:1">Neuigkeiten</h3><button class="gbtn" data-a="newsok" style="height:32px;font-size:15px;padding:0 12px">Gesehen</button></div>${lines}<div class="list" style="background:var(--fill);margin-top:10px">${rows}</div><div class="row" style="justify-content:space-between;margin-top:6px"><span class="xs muted">${ch.length > 3 ? `und ${ch.length - 3} weitere Änderungen` : ""}</span><a class="xs" href="#verlauf">Ganzer Verlauf</a></div></div>`;
 }
 A.newsok = () => { const t = tripOf(); if (t) dev.set("news." + t.id, new Date().toISOString()); haptic(); };
 export function vStart() {

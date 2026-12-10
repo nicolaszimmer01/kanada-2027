@@ -13,6 +13,7 @@ import { vMoney, expSheet, expMenu, liveTip } from "./views/money.js";
 import { packSheet, packMenu, shopMenu, shopAdd, packDel } from "./views/pack.js";
 import { vLists } from "./views/lists.js";
 import { pollMenu } from "./views/polls.js";
+import { vHist, cmtMenu } from "./views/social.js";
 import { vLook, vErrs } from "./views/look.js";
 import { vTrip, vBook, bookSheet, placeMenu } from "./views/trip.js";
 import { vPlan, vAbl, vInfo, vDocs, vNotf, vMemo, vRate, vSearch, sosMenu, memoMenu, memoAdd, liveConv } from "./views/more.js";
@@ -29,7 +30,8 @@ const ROUTES = {
   aufgabe: { v: vTask, p: "#listen" }, reise: { v: vTrip, p: "#plan" }, buchung: { v: vBook, p: "#reise" },
   abflug: { v: vAbl, p: "#plan" }, infos: { v: vInfo, p: "#plan" }, dokumente: { v: vDocs, p: "#plan" },
   notfall: { v: vNotf, p: "#plan" }, merk: { v: vMemo, p: "#plan" },
-  kurs: { v: vRate, p: "#plan" }, einstellungen: { v: vTripSet, p: "#plan" }, suche: { v: vSearch, p: "#plan" }
+  kurs: { v: vRate, p: "#plan" }, einstellungen: { v: vTripSet, p: "#plan" }, suche: { v: vSearch, p: "#plan" },
+  verlauf: { v: vHist, p: "#plan" }
 };
 /* Adressen aus Version 2.0 (Lesezeichen, Mitteilungen, Links in Daten): Listen-Reiter wählen bzw. Reise-Übersicht */
 const LISTS = { "#aufgaben": "task", "#packliste": "pack", "#einkauf": "shop" };
@@ -247,7 +249,7 @@ window.addEventListener("offline", () => schedule());
 
 /* Langes Drücken und Wischen */
 const editDel = (edit, del) => row => contextMenu(row, [{ label: "Bearbeiten", icon: "pencil", act: () => A[edit](row, row.dataset.id) }, { label: "Löschen", icon: "trash", danger: true, act: () => A[del](row, row.dataset.id) }]);
-const LP = { task: taskMenu, pack: packMenu, exp: expMenu, shop: shopMenu, place: placeMenu, sos: sosMenu, memo: memoMenu, abl: editDel("abledit", "abldel"), doc: editDel("docedit", "docdel"), cash: editDel("cash", "cashdel"), pdoc: editDel("pdocedit", "pdocdel"), poll: pollMenu };
+const LP = { task: taskMenu, pack: packMenu, exp: expMenu, shop: shopMenu, place: placeMenu, sos: sosMenu, memo: memoMenu, abl: editDel("abledit", "abldel"), doc: editDel("docedit", "docdel"), cash: editDel("cash", "cashdel"), pdoc: editDel("pdocedit", "pdocdel"), poll: pollMenu, cmt: cmtMenu };
 let gestOn = false;
 function wireGestures() {
   if (gestOn) return; gestOn = true;
@@ -262,7 +264,7 @@ function wireGestures() {
   });
 }
 /* ---------- Wischen nach links: Löschen, danach ein paar Sekunden „Rückgängig“ ---------- */
-const DELN = { task: "Aufgabe", pack: "Packstück", shop: "Einkauf", exp: "Ausgabe", place: "Ort", sos: "Nummer", memo: "Notiz", abl: "Schritt", doc: "Dokument", cash: "Abhebung", pdoc: "Dokument", poll: "Umfrage" };
+const DELN = { task: "Aufgabe", pack: "Packstück", shop: "Einkauf", exp: "Ausgabe", place: "Ort", sos: "Nummer", memo: "Notiz", abl: "Schritt", doc: "Dokument", cash: "Abhebung", pdoc: "Dokument", poll: "Umfrage", cmt: "Kommentar" };
 async function delRow(row) {
   const kind = row.dataset.lp, id = row.dataset.id, sc = row.dataset.us;
   /* Einträge außerhalb der offenen Reise (Profil-Dokumente) */
