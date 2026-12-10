@@ -2,7 +2,7 @@
 import { esc, ic, fD, fDs, nf, eur, eur2, cad, cad2, money as fmt, parseAmt, todayISO, wd, dd, CAT_ICON, BT, haptic, FX, isFx, curSym, btc } from "../core.js";
 import { get, patch, add, remove, restore, cfg, setCfg } from "../store.js";
 import { trip, ME, NAME, PERS, persMe, gp, splitOf, money, nets, transfers, costItems, effOn, pays, legacyPay, rate, books, exps, expE, bookE, phase, main, depAmt, restAmt, forecast, dayRef, moneyPath, cashs, cashBal, catBudgets } from "../model.js";
-import { A, UI, head, seg, sq, filesBlock, onUpload, saveUI } from "./common.js";
+import { A, UI, head, seg, sq, filesBlock, onUpload, saveUI, emptyState } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, closeSheet, actionSheet, celebrate } from "../ui.js";
 import { exportExcel, findDates } from "../export.js";
 import { addFile } from "../store.js";
@@ -41,7 +41,7 @@ export function vMoney() {
   } else {
   const all = exps(), t0 = trip(), dr = dayRef();
   h += cashCard(false) + `<div class="sec">Ausgaben <small>${all.length}</small></div>`;
-  if (!all.length) h += `<div class="empty">${ic("receipt")}Noch keine Ausgaben. Mit dem Plus-Knopf geht’s los.</div>`;
+  if (!all.length) h += emptyState("receipt", "Noch keine Ausgaben", "Hier landet, was ihr unterwegs bezahlt, vom Kaffee bis zum Tanken. Wer was teilt und wer wem etwas schuldet, rechnet die App.", "Erste Ausgabe erfassen", "expnew");
   const by = {};
   all.forEach(x => (by[x.date || ""] = by[x.date || ""] || []).push(x));
   Object.keys(by).sort().reverse().forEach(d => {
@@ -396,3 +396,4 @@ export function expMenu(row) {
   ]);
 }
 export { onUpload };
+A.expnew = () => expSheet();

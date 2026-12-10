@@ -865,3 +865,9 @@ details.hist[open] summary{margin-bottom:8px}
 .hrow{display:flex;gap:10px;align-items:center;padding:10px 2px;border-top:.5px solid var(--line)}
 .hrow .sp{flex:1;min-width:0}.hrow .gbtn{height:32px;font-size:14px;padding:0 12px;flex:none}
 .hlist .hrow{padding:12px 14px;border-top:.5px solid var(--line)}.hlist .hrow:first-child{border-top:0}
+/* Leere Bereiche (D9): Satz, was hierher gehört, und Knopf für den ersten Eintrag */
+.empty2{display:flex;flex-direction:column;align-items:center;text-align:center;padding:30px 22px 26px;gap:8px;background:var(--card);border-radius:22px;margin:8px 0 14px}
+.empty2 .ico.l{width:38px;height:38px;color:var(--acc);margin-bottom:2px}
+.empty2 b{font-size:19px;font-weight:700}
+.empty2 p{margin:0;color:var(--mut);font-size:15px;line-height:1.4;max-width:300px}
+.empty2 .btn{margin-top:10px;width:auto;padding:0 22px;min-height:46px}

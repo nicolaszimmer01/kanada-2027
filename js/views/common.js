@@ -54,6 +54,8 @@ export async function onUpload(input) {
   patchIn(sc, id, { files: (x.files || []).concat(metas) });
   toast(metas.length > 1 ? "Dateien gesichert" : "Datei gesichert");
 }
+/** Leerer Bereich (D9): Symbol, kurzer Satz, was hierher gehört, und ein Knopf für den ersten Eintrag */
+export const emptyState = (icon, title, text, btn, act) => `<div class="empty2">${ic(icon, "l")}<b>${title}</b><p>${text}</p>${btn ? `<button class="btn" data-a="${act}">${ic("plus")}${btn}</button>` : ""}</div>`;
 /* F21: Scannen öffnet sofort die Kamera (kein await davor), das PDF kommt wie ein Upload dazu */
 A.fscan = (el, id) => {
   const sc = el.dataset.us || S.scope;

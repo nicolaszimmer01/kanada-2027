@@ -2,7 +2,7 @@
 import { esc, ic, fD, fDs, nf, parseAmt, todayISO, THEMES, applyTheme, dev, haptic, VERSION, wd, FX, CUR, isFx, dd, plural } from "../core.js";
 import { S, get, patch, add, remove, restore, cfg, setCfg, FIRST, tripScope } from "../store.js";
 import { trip, ME, NAME, PERS, persWith, lands, abl, docs, docWarn, docStats, tripPdocs, pdocScopes, soss, memos, shops, packs, openNights, nights, rate, tasks, books, exps, main, offsetH } from "../model.js";
-import { A, UI, head, seg, sq, ck, swRow, filesBlock, groupHead, isClosed, saveUI } from "./common.js";
+import { A, UI, head, seg, sq, ck, swRow, filesBlock, groupHead, isClosed, saveUI, emptyState } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, actionSheet, closeSheet } from "../ui.js";
 import { exportPdf, exportBackup, parseImport, describeImport, applyImport, landNote } from "../export.js";
 import { refreshRate } from "../live.js";
@@ -136,6 +136,7 @@ A.docdel = async (el, id) => { closeSheet(true); if (!(await confirmDel("Dieses 
 export function vNotf() {
   const list = soss(), hotels = books().filter(b => b.ty === "Hotel" && b.phone && !b.ph);
   let h = head("Notfall", "Antippen zum Anrufen");
+  if (!list.length) h += emptyState("sos", "Noch keine Notfallnummern", "Notruf, Versicherung, Kartensperre und Botschaft gehören hierher, damit ihr sie im Ernstfall ohne Suchen anruft.", "Erste Nummer anlegen", "sosnew");
   h += `<div class="list">${list.map(n => n.v ? `<a class="cell" href="tel:${esc(n.v.replace(/[^\d+]/g, ""))}" style="color:inherit" data-lp="sos" data-id="${esc(n.id)}"><span class="badge" style="background:${n.v === "911" ? "var(--red)" : "var(--acc)"}">${ic("phone")}</span><span class="sp"><b>${esc(n.t)}</b><br><span class="sm muted">${esc(n.v)}${n.s ? " · " + esc(n.s) : ""}</span></span></a>` : `<div class="cell" data-lp="sos" data-id="${esc(n.id)}"><span class="badge" style="background:var(--fill2);color:var(--mut)">${ic("phone")}</span><span class="sp"><b>${esc(n.t)}</b><br><span class="sm muted">${esc(n.s || "Nummer noch eintragen")}</span></span><button class="gbtn" data-a="sosedit" data-id="${esc(n.id)}" style="height:34px;font-size:14px">Eintragen</button></div>`).join("")}</div>`;
   if (hotels.length) h += `<div class="gh"><b>Unterkünfte</b></div><div class="list">${hotels.map(b => `<a class="cell" href="tel:${esc(b.phone.replace(/[^\d+]/g, ""))}" style="color:inherit"><span class="badge">${ic("bed")}</span><span class="sp"><b>${esc(b.t)}</b><br><span class="sm muted">${esc(b.phone)}</span></span></a>`).join("")}</div>`;
   h += `<p class="foot">Kreditkarte verloren: sofort sperren lassen und bei der Polizei melden. Versicherungsfall: zuerst die 24-Stunden-Nummer anrufen. Lange drücken zum Bearbeiten.</p>`;
@@ -158,7 +159,7 @@ export function vMemo() {
   const a = memos().filter(x => x.for === p).sort((x, y) => (y.at || "").localeCompare(x.at || ""));
   const h = `${head("Merkzettel", "Für eure eigenen Ideen und Notizen")}${seg("mv", persWith(memos().map(x => x.for)).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p)}
   <form data-form="memo" class="card" style="padding:10px"><textarea class="i" name="memot" placeholder="Neue Notiz" maxlength="1000" style="min-height:70px;background:none"></textarea><button class="btn" type="submit" style="margin-top:8px;min-height:44px">${ic("plus")}Notiz sichern</button></form>
-  ${a.length ? `<div class="list">${a.map(x => `<div class="it" data-lp="memo" data-id="${esc(x.id)}" data-a="memoedit"><div class="tx"><div class="t" style="white-space:pre-wrap">${esc(x.t)}</div><div class="s">${x.at ? fD(x.at) : ""}</div></div></div>`).join("")}</div>` : `<div class="empty">${ic("doc")}Noch keine Notizen.</div>`}`;
+  ${a.length ? `<div class="list">${a.map(x => `<div class="it" data-lp="memo" data-id="${esc(x.id)}" data-a="memoedit"><div class="tx"><div class="t" style="white-space:pre-wrap">${esc(x.t)}</div><div class="s">${x.at ? fD(x.at) : ""}</div></div></div>`).join("")}</div>` : emptyState("doc", "Noch keine Notizen", "Für alles, was sonst auf Zetteln landet: Restaurant-Tipps, Adressen, Fragen an die Vermieter.", "Erste Notiz schreiben", "memofocus")}`;
   return { title: "Merkzettel", html: h, fab: () => document.querySelector('[name="memot"]')?.focus() };
 }
 export function memoAdd(form) { const i = form.querySelector('[name="memot"]'), t = i.value.trim(); if (!t) return; add("memo", { t, for: UI.mv || ME() || PERS()[0], at: todayISO() }); i.value = ""; haptic(); toast("Notiz gesichert"); }
@@ -236,3 +237,5 @@ A.impclip = async el => {
   catch (e) { toast("Bitte den Code unten einfügen"); r.querySelector('[name="code"]').focus(); }
 };
 export { saveUI };
+A.memofocus = () => { const t = document.querySelector('[name="memot"]'); if (t) t.focus(); };
+A.sosnew = () => sosSheet();

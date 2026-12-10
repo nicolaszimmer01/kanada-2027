@@ -36,7 +36,7 @@ const ROUTES = {
 /* Adressen aus Version 2.0 (Lesezeichen, Mitteilungen, Links in Daten): Listen-Reiter wählen bzw. Reise-Übersicht */
 const LISTS = { "#aufgaben": "task", "#packliste": "pack", "#einkauf": "shop" };
 function alias(h) {
-  if (LISTS[h]) { if (UI.lv !== LISTS[h]) { UI.lv = LISTS[h]; saveUI(); } return "#listen"; }
+  if (LISTS[h]) { if (UI.lv !== LISTS[h]) { UI.lv = LISTS[h]; saveUI(); if (navReady && cur() === "#listen") setTimeout(() => render(""), 0); } return "#listen"; }
   return h === "#mehr" ? "#plan" : h;
 }
 /* Außerhalb der Reisen: Übersicht, Profil, Erscheinungsbild, Fehlerprotokoll (ohne Tab-Leiste) */

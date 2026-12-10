@@ -3,7 +3,7 @@ import { esc, ic, fD, fDs, nf, todayISO, dd, addDays, wd, THEMES, applyTheme, de
 import { S, inScope, allIn, cfgIn, addIn, patch, patchIn, getIn, removeIn, restoreIn, userScope, scopes, cfg, setCfg, tripScope, tripOf, tripNew, tripSet, tripMember, setName, setNameOf, syncNow, cacheAllFiles, pendingUploads, logout } from "../store.js";
 import { trip, ME, NAME, main, exps, pays, books, PDOC_SUG, pdocsIn, pdocCheck, money, nights, kmDriven } from "../model.js";
 import { MAP_W, MAP_H, REST, SHAPES, DOTS, CEN } from "../worldmap.js";
-import { A, UI, head, sq, filesBlock } from "./common.js";
+import { A, UI, head, sq, filesBlock, emptyState } from "./common.js";
 import { errList } from "../errlog.js";
 import { lookLabel } from "./look.js";
 import { sheet, fv, toast, actionSheet, closeSheet } from "../ui.js";
@@ -155,7 +155,7 @@ export function vTrips() {
   const past = list.filter(x => x.d1 && x.d1 < d).sort((a, b) => b.d0.localeCompare(a.d0));
   const gone = S.trips.filter(t => t.deleted).map(tripInfo);
   let h = head("Reisen", S.name ? `Hallo ${esc(S.name)}` : "");
-  if (!list.length) h += `<div class="empty">${ic("suitcase", "l")}<br>${isAdmin() ? "Noch keine Reise. Mit dem Plus legst du die erste an." : "Noch keine Reise. Sobald du zu einer Reise eingeladen wirst, erscheint sie hier."}</div>`;
+  if (!list.length) h += isAdmin() ? emptyState("suitcase", "Noch keine Reise", "Jede Reise bekommt ihre eigenen Buchungen, Listen und Ausgaben. Mitreisende ladet ihr pro Reise ein.", "Erste Reise anlegen", "tnew") : emptyState("suitcase", "Noch keine Reise", "Sobald du zu einer Reise eingeladen wirst, erscheint sie hier.", "", "");
   if (now.length) h += `<div class="sec">Bevorstehend</div>` + now.map(x => {
     const tk = allIn(tripScope(x.id), "task"), dn = tk.filter(q => q.done).length, need = !x.t.person, pc = tk.length ? Math.round(dn / tk.length * 100) : 0;
     return `<button class="pass" data-a="topen" data-id="${esc(x.id)}">

@@ -3,7 +3,7 @@ import { esc, ic, fD, rel, todayISO, haptic, eur2, dd, addDays } from "../core.j
 import { get, patch, add, remove, restore, S, cfg, setCfg } from "../store.js";
 import { tasks, sortTasks, taskStats, ME, NAME, trip, PERS, persWith, taskAs, forMe, expE, relOf, relText } from "../model.js";
 import { expSheet } from "./money.js";
-import { A, UI, chips, prog, ck, swRow, groupHead, isClosed, filesBlock, saveUI } from "./common.js";
+import { A, UI, chips, prog, ck, swRow, groupHead, isClosed, filesBlock, saveUI, emptyState } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, celebrate } from "../ui.js";
 import { toCalendar } from "../export.js";
 import { go } from "../nav.js";
@@ -29,7 +29,8 @@ export function vTasks() {
   const gs = trip().lists.groups.slice();
   list.forEach(x => { if (!gs.includes(x.g || "Sonstiges")) gs.push(x.g || "Sonstiges"); });
   gs.forEach(g => { const a = sortTasks(list.filter(x => !x.star && (x.g || "Sonstiges") === g)); if (a.length) h += grp(g, g, a); });
-  if (!list.length) h += `<div class="empty">${ic("checklist")}Alles erledigt. Stark!</div>`;
+  if (!tasks().length) h += emptyState("checklist", "Noch keine Aufgaben", "Hier kommt rein, was vor der Reise zu erledigen ist, etwa Versicherung, Einreise oder Online-Check-in. Mit Frist erinnert euch die App.", "Erste Aufgabe anlegen", "tasknew");
+  else if (!list.length) h += `<div class="empty">${ic("checklist")}Alles erledigt. Stark!</div>`;
   h += `<p class="foot">Nach rechts wischen hakt ab, lange drücken öffnet das Menü.</p>`;
   return { title: "Aufgaben", html: h, fab: newTask };
 }
@@ -120,3 +121,4 @@ export function taskMenu(row) {
     { label: "Löschen", icon: "trash", danger: true, act: () => { remove(id); toast("Aufgabe gelöscht", { undo: () => restore(id) }); } }
   ]);
 }
+A.tasknew = () => newTask();

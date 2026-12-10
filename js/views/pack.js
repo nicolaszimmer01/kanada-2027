@@ -3,7 +3,7 @@ import { esc, ic, haptic } from "../core.js";
 import { get, patch, add, remove, restore, setCfg, cfg } from "../store.js";
 import { PACK_TPLS, packTpl, packTplCats } from "../packtpl.js";
 import { trip, ME, NAME, PERS, persWith, packs, chk, packStats, shops, main, packHas, packFor } from "../model.js";
-import { A, UI, chips, prog, ck, swRow, groupHead, isClosed, saveUI } from "./common.js";
+import { A, UI, chips, prog, ck, swRow, groupHead, isClosed, saveUI, emptyState } from "./common.js";
 import { sheet, fv, toast, contextMenu, actionSheet, celebrate } from "../ui.js";
 
 const who = () => UI.pv || ME() || PERS()[0];
@@ -34,7 +34,7 @@ export function vPack() {
     h += groupHead("p" + c, c, `${dn}/${a.length}`) + (isClosed("p" + c) ? "" : `<div class="list">${a.map(x => packRow(x, p)).join("")}</div>`);
   });
   if (!all.length) h += `<div class="empty">${ic("suitcase")}Noch nichts auf der Liste.<br><span class="sm">Eine Vorlage nach Reiseart füllt sie mit üblichen Packstücken. Danach könnt ihr alles ändern.</span></div><button class="btn" data-a="ptpl">${ic("list")}Aus Vorlage füllen</button>`;
-  else if (!mine.length) h += `<div class="empty">${ic("suitcase")}Noch nichts auf der Liste.</div>`;
+  else if (!mine.length) h += emptyState("suitcase", "Diese Liste ist noch leer", "Hier steht, was eingepackt wird. Gemeinsames wie Ladekabel oder Reiseapotheke kommt in die gemeinsame Liste.", "Erstes Packstück anlegen", "packnew");
   if (all.length) h += `<button class="btn t" style="margin-top:22px" data-a="ptpl">${ic("list")}Vorlage ergänzen</button><p class="foot">Fügt aus einer Vorlage nur Packstücke hinzu, die noch fehlen.</p>`;
   if (all.length) h += `<button class="btn g" style="margin-top:22px" data-a="preset">${ic("refresh")}Fürs Rückpacken zurücksetzen</button><p class="foot">Entfernt nur die Häkchen bei beiden, die Liste bleibt.</p>`;
   return { title: "Packliste", html: h, fab: () => packSheet() };
@@ -129,7 +129,7 @@ export function vShop() {
   const open = own.filter(x => !x.done), dn = own.filter(x => x.done);
   let h = chips("sv", order(shops()).map(k => [k, NAME(k) + (k === me ? " (ich)" : "")]), p);
   h += `<form class="srch" data-form="shop" style="padding-right:4px">${ic("plus", "s muted")}<input class="i" name="shopt" placeholder="Was muss ${p === me ? "ich" : esc(NAME(p))} kaufen?" maxlength="80" autocomplete="off" enterkeyhint="done"><button class="gbtn ic acc" type="submit" aria-label="Hinzufügen" style="height:36px;min-width:36px;width:36px">${ic("check", "s")}</button></form>`;
-  if (!open.length && !fromP.length && !dn.length) h += `<div class="empty">${ic("cart")}Noch nichts auf der Liste. Oben eintippen oder in der Packliste ein Teil als „noch kaufen“ markieren.</div>`;
+  if (!open.length && !fromP.length && !dn.length) h += emptyState("cart", "Noch nichts zu kaufen", "Was ihr vor der Reise oder vor Ort noch besorgen wollt. Packstücke mit „noch kaufen“ erscheinen hier von selbst.", "Ersten Einkauf eintragen", "shopfocus");
   if (open.length || fromP.length) h += `<div class="list">${open.map(x => swRow(`<div class="it" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="shopdone" data-lp="shop">${ck(false, "shopdone", x.id)}<div class="tx"><div class="t">${esc(x.t)}</div></div></div>`)).join("")}${fromP.map(x => swRow(`<div class="it" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="bought">${ck(false, "bought", x.id)}<div class="tx"><div class="t">${esc(x.t)}</div><div class="s">aus der Packliste · ${esc(x.cat)}</div></div></div>`)).join("")}</div>`;
   if (dn.length) h += `<div class="gh"><b>Gekauft</b><button class="sm" style="color:var(--acc);font-weight:600" data-a="shopclear" data-p="${p}">Entfernen</button></div><div class="list">${dn.map(x => `<div class="it dn" data-k="${esc(x.id)}">${ck(true, "shopdone", x.id)}<div class="tx"><div class="t">${esc(x.t)}</div></div></div>`).join("")}</div>`;
   return { title: "Einkaufsliste", html: h, fab: () => document.querySelector('[name="shopt"]')?.focus() };
@@ -147,3 +147,5 @@ export function shopMenu(row) {
   contextMenu(row, [{ label: "Löschen", icon: "trash", danger: true, act: () => { remove(id); toast("Einkauf gelöscht", { undo: () => restore(id) }); } }]);
 }
 export { saveUI };
+A.packnew = () => packSheet();
+A.shopfocus = () => { const t = document.querySelector('[name="shopt"]'); if (t) t.focus(); };
