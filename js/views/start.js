@@ -5,6 +5,7 @@ import { trip, ME, NAME, PERS, persWith, phase, taskStats, packStats, docStats, 
 import { A, UI, head } from "./common.js";
 import { BT } from "../core.js";
 import { bpToday, ticket } from "./trip.js";
+import { setupCard, welcomeCard, milestoneCard, startAfter } from "./newtrip.js";
 
 export const TILES = { luecken: "Offene Lücken", wetter: "Wetter", stat: "Statistik", budget: "Budget", kurs: "Wechselkurs", uhren: "Uhren" };
 export function tileOrder() { const o = (main().tiles || []).filter(k => TILES[k]); Object.keys(TILES).forEach(k => { if (!o.includes(k)) o.push(k); }); return o; }
@@ -210,12 +211,15 @@ export function vStart() {
   const sch = lookGet().style !== "farbig";
   let h = sch ? head(t.title, `${longSpan(t.d0, t.d1)} · ${days().length} Tage${PERS().length ? " · " + esc(PERS().map(NAME).join(", ")) : ""}`) : `${head(t.title)}<p class="hello">${greet()}, ${esc(NAME(me) || "ihr zwei")}</p>`;
   h += bpToday(); // F8: am Reisetag liegt die Bordkarte ganz oben
+  h += welcomeCard(); // C6: Begrüßung für neu Hinzugefügte
+  if (ph === "vor") h += milestoneCard(); // C8: Countdown-Meilensteine
   if (ph === "vor") h += sch ? widgets() : `<div class="card" style="padding:20px 10px 16px">${flapHTML()}<p class="cd-sub">bis zum Abflug am ${fD(t.d0)}${t.departLabel ? ", " + esc(t.departLabel) : ""}</p></div>`;
   else if (ph === "reise") h += `<div class="card"><span class="muted sm">Reisetag</span><div class="big" style="font-size:48px">${dd(t.d0, todayISO()) + 1} <span class="muted" style="font-size:22px">von ${days().length}</span></div></div>` + todayCard();
   else h += review();
   h += sch ? "" : newsCard();
   const js = jetlagStep();
   if (js) h += `<a class="card row" href="#abflug" style="color:inherit">${ic("moon", "l")}<span class="sp"><b>Jetlag-Plan heute</b><br><span class="sm muted">${js} Std. später schlafen gehen und aufstehen</span></span>${ic("right", "s faint")}</a>`;
+  if (ph === "vor") h += setupCard(); // C5: Einrichten bis 100 %
   if (sch) { h += rings(td, tt, pd, pt, dd2, dt) + newsLine(); if (ph !== "nach") h += nextLine() + nextBook(); }
   else { h += progCard(td, tt, pd, pt, dd2, dt); if (ph !== "nach") h += nextUp(); }
   const hid = new Set(main().hidden || []), ord = tileOrder();
@@ -224,7 +228,7 @@ export function vStart() {
     if (hid.has(k) && !UI.edit) return;
     h += `<div class="card tile${hid.has(k) ? " off" : ""}"><h3>${TILES[k]}${UI.edit ? `<span class="ed"><button class="gbtn ic" data-a="tmove" data-k="${k}" data-d="-1" aria-label="Nach oben"${i === 0 ? " disabled" : ""}>${ic("up", "s")}</button><button class="gbtn ic" data-a="tmove" data-k="${k}" data-d="1" aria-label="Nach unten"${i === ord.length - 1 ? " disabled" : ""}>${ic("down", "s")}</button><button class="gbtn ic" data-a="thide" data-k="${k}" aria-label="${hid.has(k) ? "Einblenden" : "Ausblenden"}">${ic(hid.has(k) ? "eyeoff" : "eye", "s")}</button></span>` : ""}</h3>${UI.edit && hid.has(k) ? `<p class="sm muted">Ausgeblendet</p>` : tile(k)}</div>`;
   });
-  return { title: t.title, html: h, after: el => { requestAnimationFrame(() => el.querySelectorAll(".rg").forEach(c => c.style.strokeDashoffset = c.dataset.off)); countUp(el); } };
+  return { title: t.title, html: h, after: el => { requestAnimationFrame(() => el.querySelectorAll(".rg").forEach(c => c.style.strokeDashoffset = c.dataset.off)); countUp(el); startAfter(el); } };
 }
 
 A.tedit = () => { UI.edit = !UI.edit; };

@@ -5,12 +5,13 @@
 import { esc, ic, fD, fDs, todayISO, dd, addDays, dev, haptic, CUR, tzOffsetH, plural } from "../core.js";
 import { S, allIn, cfgIn, addIn, tripScope, userScope } from "../store.js";
 import { A } from "./common.js";
-import { sheet, toast, closeSheet, celebrate } from "../ui.js";
+import { sheet, toast, closeSheet, celebrate, actionSheet } from "../ui.js";
 import { fileText, parseBooking } from "../export.js";
 import { PACK_TPLS, packTpl } from "../packtpl.js";
 import { LANDS, landSuggest, landOfTz, landName } from "../lands.js";
 import { ZONES, H, createTrip, tripInfo } from "./home.js";
 import * as TV from "./trip.js";
+import { trip, PERS, books, packs, lands } from "../model.js";
 
 /* ---------- Ziele zum Suchen: Stadt|Land|Zeitzone|Flughafen ---------- */
 const CITY = `Wien|AT|Europe/Vienna|VIE;Salzburg|AT|Europe/Vienna|SZG;Innsbruck|AT|Europe/Vienna|INN;Graz|AT|Europe/Vienna|GRZ;Berlin|DE|Europe/Berlin|BER;München|DE|Europe/Berlin|MUC;Hamburg|DE|Europe/Berlin|HAM;Frankfurt|DE|Europe/Berlin|FRA;Zürich|CH|Europe/Zurich|ZRH;Genf|CH|Europe/Zurich|GVA;Rom|IT|Europe/Rome|FCO;Mailand|IT|Europe/Rome|MXP;Venedig|IT|Europe/Rome|VCE;Florenz|IT|Europe/Rome|FLR;Neapel|IT|Europe/Rome|NAP;Sizilien|IT|Europe/Rome|CTA;Sardinien|IT|Europe/Rome|OLB;Paris|FR|Europe/Paris|CDG;Nizza|FR|Europe/Paris|NCE;Korsika|FR|Europe/Paris|AJA;Barcelona|ES|Europe/Madrid|BCN;Madrid|ES|Europe/Madrid|MAD;Mallorca|ES|Europe/Madrid|PMI;Ibiza|ES|Europe/Madrid|IBZ;Málaga|ES|Europe/Madrid|AGP;Teneriffa|ES|Atlantic/Canary|TFS;Gran Canaria|ES|Atlantic/Canary|LPA;Lanzarote|ES|Atlantic/Canary|ACE;Fuerteventura|ES|Atlantic/Canary|FUE;Lissabon|PT|Europe/Lisbon|LIS;Porto|PT|Europe/Lisbon|OPO;Faro|PT|Europe/Lisbon|FAO;Madeira|PT|Atlantic/Madeira|FNC;Azoren|PT|Atlantic/Azores|PDL;Athen|GR|Europe/Athens|ATH;Kreta|GR|Europe/Athens|HER;Rhodos|GR|Europe/Athens|RHO;Korfu|GR|Europe/Athens|CFU;Santorini|GR|Europe/Athens|JTR;Split|HR|Europe/Zagreb|SPU;Dubrovnik|HR|Europe/Zagreb|DBV;Zagreb|HR|Europe/Zagreb|ZAG;Ljubljana|SI|Europe/Ljubljana|LJU;Budapest|HU|Europe/Budapest|BUD;Prag|CZ|Europe/Prague|PRG;Bratislava|SK|Europe/Bratislava|BTS;Krakau|PL|Europe/Warsaw|KRK;Warschau|PL|Europe/Warsaw|WAW;Amsterdam|NL|Europe/Amsterdam|AMS;Brüssel|BE|Europe/Brussels|BRU;Kopenhagen|DK|Europe/Copenhagen|CPH;Stockholm|SE|Europe/Stockholm|ARN;Oslo|NO|Europe/Oslo|OSL;Bergen|NO|Europe/Oslo|BGO;Tromsø|NO|Europe/Oslo|TOS;Helsinki|FI|Europe/Helsinki|HEL;Lappland|FI|Europe/Helsinki|RVN;Tallinn|EE|Europe/Tallinn|TLL;Riga|LV|Europe/Riga|RIX;Vilnius|LT|Europe/Vilnius|VNO;Reykjavík|IS|Atlantic/Reykjavik|KEF;Dublin|IE|Europe/Dublin|DUB;London|GB|Europe/London|LHR;Edinburgh|GB|Europe/London|EDI;Schottland|GB|Europe/London|GLA;Malta|MT|Europe/Malta|MLA;Zypern|CY|Asia/Nicosia|LCA;Bukarest|RO|Europe/Bucharest|OTP;Sofia|BG|Europe/Sofia|SOF;Kotor|ME|Europe/Podgorica|TGD;Istanbul|TR|Europe/Istanbul|IST;Antalya|TR|Europe/Istanbul|AYT;New York|US|America/New_York|JFK;Boston|US|America/New_York|BOS;Washington|US|America/New_York|IAD;Miami|US|America/New_York|MIA;Orlando|US|America/New_York|MCO;Chicago|US|America/Chicago|ORD;New Orleans|US|America/Chicago|MSY;Texas|US|America/Chicago|DFW;Denver|US|America/Denver|DEN;Las Vegas|US|America/Los_Angeles|LAS;Phoenix|US|America/Phoenix|PHX;Los Angeles|US|America/Los_Angeles|LAX;San Francisco|US|America/Los_Angeles|SFO;Seattle|US|America/Los_Angeles|SEA;Kalifornien|US|America/Los_Angeles|LAX;Alaska|US|America/Anchorage|ANC;Hawaii|US|Pacific/Honolulu|HNL;Calgary|CA|America/Edmonton|YYC;Banff|CA|America/Edmonton|YYC;Jasper|CA|America/Edmonton|YEG;Edmonton|CA|America/Edmonton|YEG;Vancouver|CA|America/Vancouver|YVR;Victoria|CA|America/Vancouver|YYJ;Whistler|CA|America/Vancouver|YVR;Kelowna|CA|America/Vancouver|YLW;Toronto|CA|America/Toronto|YYZ;Montréal|CA|America/Toronto|YUL;Québec|CA|America/Toronto|YQB;Ottawa|CA|America/Toronto|YOW;Halifax|CA|America/Halifax|YHZ;Mexiko-Stadt|MX|America/Mexico_City|MEX;Cancún|MX|America/Cancun|CUN;Havanna|CU|America/Havana|HAV;Punta Cana|DO|America/Santo_Domingo|PUJ;San José|CR|America/Costa_Rica|SJO;Rio de Janeiro|BR|America/Sao_Paulo|GIG;São Paulo|BR|America/Sao_Paulo|GRU;Buenos Aires|AR|America/Argentina/Buenos_Aires|EZE;Santiago de Chile|CL|America/Santiago|SCL;Lima|PE|America/Lima|LIM;Cusco|PE|America/Lima|CUZ;Tokio|JP|Asia/Tokyo|HND;Osaka|JP|Asia/Tokyo|KIX;Kyoto|JP|Asia/Tokyo|KIX;Seoul|KR|Asia/Seoul|ICN;Peking|CN|Asia/Shanghai|PEK;Shanghai|CN|Asia/Shanghai|PVG;Hongkong|HK|Asia/Hong_Kong|HKG;Taipeh|TW|Asia/Taipei|TPE;Singapur|SG|Asia/Singapore|SIN;Kuala Lumpur|MY|Asia/Kuala_Lumpur|KUL;Bangkok|TH|Asia/Bangkok|BKK;Phuket|TH|Asia/Bangkok|HKT;Koh Samui|TH|Asia/Bangkok|USM;Hanoi|VN|Asia/Ho_Chi_Minh|HAN;Saigon|VN|Asia/Ho_Chi_Minh|SGN;Bali|ID|Asia/Makassar|DPS;Manila|PH|Asia/Manila|MNL;Delhi|IN|Asia/Kolkata|DEL;Mumbai|IN|Asia/Kolkata|BOM;Goa|IN|Asia/Kolkata|GOI;Colombo|LK|Asia/Colombo|CMB;Malé|MV|Indian/Maldives|MLE;Dubai|AE|Asia/Dubai|DXB;Abu Dhabi|AE|Asia/Dubai|AUH;Maskat|OM|Asia/Muscat|MCT;Tel Aviv|IL|Asia/Jerusalem|TLV;Amman|JO|Asia/Amman|AMM;Hurghada|EG|Africa/Cairo|HRG;Kairo|EG|Africa/Cairo|CAI;Marrakesch|MA|Africa/Casablanca|RAK;Tunis|TN|Africa/Tunis|TUN;Djerba|TN|Africa/Tunis|DJE;Kapstadt|ZA|Africa/Johannesburg|CPT;Johannesburg|ZA|Africa/Johannesburg|JNB;Windhoek|NA|Africa/Windhoek|WDH;Nairobi|KE|Africa/Nairobi|NBO;Sansibar|TZ|Africa/Dar_es_Salaam|ZNZ;Mauritius|MU|Indian/Mauritius|MRU;Seychellen|SC|Indian/Mahe|SEZ;Sydney|AU|Australia/Sydney|SYD;Melbourne|AU|Australia/Melbourne|MEL;Brisbane|AU|Australia/Brisbane|BNE;Cairns|AU|Australia/Brisbane|CNS;Perth|AU|Australia/Perth|PER;Auckland|NZ|Pacific/Auckland|AKL;Christchurch|NZ|Pacific/Auckland|CHC;Queenstown|NZ|Pacific/Auckland|ZQN`
@@ -283,7 +284,7 @@ A.ntmake = async () => {
   const btn = box().querySelector('[data-a="ntmake"]'); if (btn) btn.disabled = true;
   try {
     const id = await createTrip(o, D.with.slice(), tpl, tasks);
-    D.id = id; D.busy = false;
+    D.id = id; D.busy = false; markSeen(id);
     D.madeTasks = tasks.length + (tpl && tpl.src && D.pick.task ? allIn(tripScope(D.src), "task").length : 0);
     D.madePack = allIn(tripScope(id), "pack").length;
     dropDraft(); D.step = 4; draw(); celebrate();
@@ -339,6 +340,69 @@ export function memories(list, past) {
   if (!past.length) return list.length ? `<div class="sec">Erinnerungen</div><div class="card pastE">${ic("globe")}<p>Abgeschlossene Reisen erscheinen hier als Erinnerungen, mit Jahr, Tagen und Land.</p></div>` : "";
   return `<details class="nt-mem"><summary><span class="sec">Erinnerungen</span><span class="nt-memn">${past.length}</span>${ic("down", "s nt-memc")}</summary><div class="list">${past.map(x => { const L = lookOf(x.c), n = dd(x.d0, x.d1) + 1; return `<button class="cell" data-a="topen" data-id="${esc(x.id)}" data-lp="trip" style="width:100%;text-align:left"><span class="sq" style="--c:${L.col || "var(--acc)"}">${ic(L.icn)}</span><span class="sp">${esc(x.title)}<br><span class="xs muted">${esc([x.d0.slice(0, 4), plural(n, "Tag", "Tage"), x.c.land ? landName(x.c.land) : ""].filter(Boolean).join(" · "))}</span></span>${ic("right", "s chev")}</button>`; }).join("")}</div></details>`;
 }
+
+
+/* ---------- Teil C5–C8: Startseite (Einrichten-Ring, Begrüßung, Reisewechsel, Countdown) ---------- */
+/** C5: Einrichten bis 100 %: Mitreisende, Buchungen, Länder-Infos, Packliste. Verschwindet, wenn alles da ist. */
+export function setupSteps() {
+  return [
+    ["people", "Mitreisende", PERS().length > 1, "#einstellungen"],
+    ["ticket", "Erste Buchung", books().length > 0, "#reise"],
+    ["globe", "Länder-Infos", lands().length > 0, "#infos"],
+    ["suitcase", "Packliste", packs().length > 0, "#packliste"]
+  ];
+}
+export function setupCard() {
+  css();
+  const st = setupSteps(), n = st.filter(x => x[2]).length, pc = Math.round(n / st.length * 100);
+  if (n === st.length) return "";
+  const R = 26, C = 2 * Math.PI * R;
+  return `<div class="card nt-setup"><div class="row" style="gap:14px"><svg class="nt-ring" viewBox="0 0 64 64" role="img" aria-label="Eingerichtet ${pc} %"><circle cx="32" cy="32" r="${R}" class="bg"/><circle cx="32" cy="32" r="${R}" class="rg" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" data-off="${(C * (1 - n / st.length)).toFixed(1)}"/><text x="32" y="37" text-anchor="middle">${pc}%</text></svg><span class="sp"><b>Reise einrichten</b><br><span class="sm muted">${plural(st.length - n, "Schritt fehlt", "Schritte fehlen")} noch</span></span></div>
+  <div class="list nt-steps">${st.map(([icn, l, done, href]) => done ? `<div class="cell plain on"><span class="nt-ck">${ic("check", "s")}</span><span class="sp">${esc(l)}</span></div>` : `<a class="cell" href="${href}" style="color:inherit"><span class="sq">${ic(icn)}</span><span class="sp">${esc(l)}</span>${ic("right", "s chev")}</a>`).join("")}</div></div>`;
+}
+/** C6: Begrüßung einmal pro Reise, wenn jemand anderes dich hinzugefügt hat. Reisen beim ersten Start gelten als bekannt. */
+const seenTrips = () => {
+  let v = dev.get("ntseen", null);
+  if (!v && (S.mode !== "cloud" || S.statusAt)) { v = S.trips.map(t => t.id); dev.set("ntseen", v); }
+  return v;
+};
+export function welcomeCard() {
+  css();
+  const t = S.trips.find(x => tripScope(x.id) === S.scope), v = seenTrips();
+  if (!t || !v || v.includes(t.id) || t.mine) return "";
+  const c = trip(), L = lookOf(c), others = (t.people || []).filter(p => p.uid !== S.uid).map(p => p.name || p.person).filter(Boolean);
+  return `<div class="nt-hi"${L.bg}><span class="nt-pi">${ic(L.icn)}</span><span class="nt-k">Du bist dabei</span><b>${esc(c.title || "Neue Reise")}</b><span>${others.length ? "mit " + esc(others.join(", ")) : ""}${c.d0 ? (others.length ? " · " : "") + "ab " + esc(fD(c.d0)) : ""}</span><button type="button" class="btn" data-a="nthi" data-id="${esc(t.id)}">Los geht's</button></div>`;
+}
+A.nthi = (el, id) => { const v = seenTrips() || []; if (!v.includes(id)) dev.set("ntseen", v.concat(id)); haptic(); celebrate(); };
+/** Selbst angelegte Reisen gelten sofort als bekannt */
+export function markSeen(id) { const v = seenTrips(); if (v && !v.includes(id)) dev.set("ntseen", v.concat(id)); }
+/** C8: Countdown-Meilensteine 100, 30, 7 Tage: einmal feiern, Karte bleibt für diesen Tag */
+const MS = [100, 30, 7];
+export function milestoneCard() {
+  css();
+  const c = trip(), t = S.trips.find(x => tripScope(x.id) === S.scope); if (!t || !c.d0) return "";
+  const n = dd(todayISO(), c.d0); if (n <= 0) return "";
+  const m = MS.filter(x => n <= x).pop(); if (!m) return "";
+  const k = "ms." + t.id + "." + m, seen = dev.get(k, "");
+  if (seen && seen !== todayISO()) return "";
+  if (!seen) { dev.set(k, todayISO()); setTimeout(() => celebrate(), 500); }
+  return `<div class="card nt-ms"><span class="nt-msn">${n}</span><span class="sp"><b>${n === 1 ? "Morgen geht's los!" : `Nur noch ${n} Tage!`}</b><br><span class="sm muted">${m === 7 ? "Die letzte Woche vor der Abreise" : m === 30 ? "Ein Monat bis zur Abreise" : "Der Countdown läuft"}</span></span></div>`;
+}
+/** C7: Reisenamen auf Start antippen → kleine Liste aller Reisen */
+export function startAfter(el) {
+  const h = el && el.querySelector("h1.lt"); const list = S.trips.filter(t => !t.deleted);
+  if (!h || list.length < 2 || h.dataset.a) return;
+  h.dataset.a = "ntswitch"; h.setAttribute("role", "button"); h.setAttribute("tabindex", "0"); h.setAttribute("aria-label", h.textContent + ", Reise wechseln");
+  h.classList.add("nt-sw"); h.insertAdjacentHTML("beforeend", ic("down", "s nt-swc"));
+}
+A.ntswitch = async () => {
+  const L = S.trips.filter(t => !t.deleted).map(tripInfo).filter(x => !x.loading);
+  const cur = S.trips.find(x => tripScope(x.id) === S.scope);
+  const v = await actionSheet("Reise wechseln", L.map(x => ({ label: (cur && x.id === cur.id ? "✓ " : "") + x.title, value: x.id })).concat([{ label: "Alle Reisen", value: "*" }]));
+  if (!v || (cur && v === cur.id)) return;
+  if (v === "*") return H.home();
+  H.open(v);
+};
 
 /* ---------- Aussehen (nur in dieser Datei, damit app.css unberührt bleibt) ---------- */
 function css() {
@@ -408,6 +472,19 @@ function css() {
 .nt-mem .sq{background:var(--c)}
 :root:not(.schlicht) .nt-mem .sq,:root:not(.schlicht) .nt-arr .sq{background:var(--c);color:#fff}
 @media (prefers-reduced-motion:reduce){.nt-memc,.nt-inv{transition:none}}
+.nt-setup .nt-ring{width:64px;height:64px;flex:none}
+.nt-ring circle{fill:none;stroke-width:7}.nt-ring .bg{stroke:var(--fill)}.nt-ring .rg{stroke:var(--acc);stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset .9s var(--ease)}
+.nt-ring text{font-size:15px;font-weight:700;fill:var(--ink)}
+.nt-steps{margin-top:12px;background:var(--fill)}.nt-steps .cell{background:none}
+.nt-steps .on{color:var(--mut)}.nt-ck{width:29px;height:29px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--acc) 25%,transparent);color:var(--acc);flex:none}
+.nt-hi{position:relative;display:flex;flex-direction:column;gap:2px;padding:18px;margin-bottom:12px;border-radius:var(--rad,24px);color:#fff;background:linear-gradient(160deg,#2E8B57,#1B5E3B);animation:ntIn .5s var(--ease) both}
+.nt-hi .nt-k{font-size:13px;font-weight:650;letter-spacing:.6px;text-transform:uppercase;opacity:.9}
+.nt-hi b{font-size:24px}.nt-hi>span:not(.nt-pi):not(.nt-k){opacity:.9;font-size:15px}
+.nt-hi .btn{margin-top:12px;background:rgba(255,255,255,.22);color:#fff}
+.nt-ms{display:flex;align-items:center;gap:14px}
+.nt-msn{min-width:56px;height:56px;padding:0 8px;border-radius:16px;display:grid;place-items:center;background:var(--acc);color:var(--onacc);font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.nt-sw{cursor:pointer;display:flex;align-items:center;gap:6px}.nt-swc{color:var(--faint);flex:none}
+@media (prefers-reduced-motion:reduce){.nt-hi{animation:none}.nt-ring .rg{transition:none}}
 @media (prefers-reduced-motion:reduce){.nt-in,.nt-back,.nt-spin{animation:none}.nt-dots i,.nt-pp .av{transition:none}}`;
   document.head.appendChild(s);
 }

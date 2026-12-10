@@ -58,6 +58,15 @@ export function weekly(tasks, today) {
 export const overdue = (tasks, today) => tasks.filter(x => !x.done && /^\d{4}-\d{2}-\d{2}$/.test(x.due || "") && dd(today, x.due) <= 0).length;
 
 /** Welche Erinnerung ist heute fällig? Gibt null zurück, wenn nichts ansteht. */
+/** C8: Meilenstein vor der Abreise (100, 30, 7 Tage), sonst null. Zählt nach Heimat-Kalendertag. */
+export const MILESTONES = [100, 30, 7];
+export function milestone(cfg, today) {
+  if (!cfg || !/^\d{4}-\d{2}-\d{2}$/.test(cfg.d0 || "")) return null;
+  const n = dd(today, cfg.d0);
+  if (!MILESTONES.includes(n)) return null;
+  const t = String(cfg.title || "die Reise").slice(0, 40);
+  return { title: `Noch ${n} Tage!`, body: n === 7 ? `In einer Woche geht's los: ${t}` : `${n} Tage bis ${t}`, url: "#start", tag: "k27-meilenstein" };
+}
 export function reminder(tasks, today) {
   const open = tasks.filter(x => !x.done && /^\d{4}-\d{2}-\d{2}$/.test(x.due || ""));
   const due = open.map(x => ({ x, n: dd(today, x.due) })).filter(o => o.n === 0 || o.n === 1 || o.n === 7)
@@ -169,8 +178,11 @@ export function plan(job, now = new Date(), force = false) {
     else if (!mine.length) info.nosubs++;
     else {
       let any = false;
+      const ms = milestone(c.cfg, clk.today);
       for (const { s, person } of mine) {
-        const msg = reminder(forPerson(tasks, person), clk.today);
+        let msg = reminder(forPerson(tasks, person), clk.today);
+        // C8: Countdown-Meilenstein (100, 30, 7 Tage) einmal am Tag zusammen mit den Fristen bzw. allein
+        if (ms) msg = msg ? Object.assign({}, msg, { title: ms.title + " · " + msg.title }) : Object.assign({}, ms);
         if (!msg) continue;
         any = true;
         const m = dress(msg, c, s, "k27-frist");
