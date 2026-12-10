@@ -276,7 +276,7 @@ function wireGestures() {
     back: () => { if (MODE === "home") return openHome(HV === "profil" ? "reisen" : "profil", ""); if (canBack()) back(true); else openHome("reisen", ""); },
     swipe: row => { const f = A[row.dataset.sw]; if (f) { f(row, row.dataset.id); schedule(); } },
     longPress: row => { const f = LP[row.dataset.lp]; if (f) f(row); },
-    canDel: row => !!(row.dataset.id && DELN[row.dataset.lp]),
+    canDel: row => !!(row.dataset.id && DELN[row.dataset.lp]) && !row.classList.contains("dtile"),
     del: row => { delRow(row).catch(e => logErr(e)).finally(() => schedule()); }
   });
 }
