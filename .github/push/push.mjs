@@ -81,7 +81,7 @@ const cmtName = (c, cfg) => { const p = (cfg.persons || {})[c.by] || (cfg.former
 const cmtUrl = c => (c.k === "task" ? "#aufgabe/" : "#buchung/") + encodeURIComponent(String(c.ref || ""));
 /**
  * Mitteilung für eine Person aus den Kommentaren der anderen. cmts nach Zeit sortiert.
- * Einer: „Anna: „Zimmer mit Blick angefragt““ · Holiday Inn. Mehrere: „3 neue Kommentare“ mit den ersten drei.
+ * Einer: „<Name>: „<Text>““ · <Titel der Buchung>. Mehrere: „3 neue Kommentare“ mit den letzten drei.
  */
 export function cmtMsg(cmts, cfg = {}) {
   if (!cmts.length) return null;
