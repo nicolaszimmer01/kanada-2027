@@ -23,6 +23,8 @@ export function closeSheet(force) {
   const c = current; if (!c) return;
   if (!force && c.onClose && c.onClose() === false) return;
   current = null;
+  /* Offene Datumsauswahl gehört zum Fenster: mit schließen (z. B. Zurück-Wischen, Mitteilung öffnet eine andere Seite) */
+  document.querySelectorAll(".dpop, .dp-scrim").forEach(e => e.remove());
   const ae = document.activeElement; if (ae && c.el.contains(ae) && ae.blur) ae.blur();
   c.el.classList.remove("in"); c.scrim.classList.remove("in");
   window.visualViewport && window.visualViewport.removeEventListener("resize", c.vv);

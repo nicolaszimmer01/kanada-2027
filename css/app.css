@@ -91,6 +91,8 @@ h1,h2,h3,p{margin:0}
 .cell:active,.it:active{background:color-mix(in srgb,var(--card) 80%,var(--ink) 8%)}
 .cell .v{color:var(--mut);font-size:16px;text-align:right}
 .cell .chev{color:var(--faint)}
+/* Zeile mit Bezeichnung + langem Wert (Profil, Erscheinungsbild): Bezeichnung bleibt ganz, der Wert wird mit … gekürzt */
+.cell>.sp.kf{flex:1 0 auto}.cell>.v.vt{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .badge{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--acc);color:var(--onacc);flex:none}
 .badge .ico{width:19px;height:19px;stroke-width:2.1}
 .it{position:relative;display:flex;align-items:center;gap:12px;min-height:52px;padding:9px 14px;background:var(--card);touch-action:pan-y}
@@ -665,6 +667,8 @@ a.srch{color:var(--mut);height:40px}
 .steps{margin:4px 0 0;padding-left:22px;font-size:15px;line-height:1.45}
 .steps li{margin:10px 0}
 .steps pre.inv{white-space:pre-wrap;margin:8px 0;font-size:12.5px;padding:12px;background:var(--fill);line-height:1.45;border-radius:12px}
+/* SQL-Befehle: an Leerzeichen umbrechen, nicht mitten im Wort (farbig ist die Schrift breiter) */
+pre.code{word-break:normal;overflow-wrap:anywhere}
 /* Hinweis mit „Rückgängig“ nicht über offenen Fenstern: dann oben zeigen */
 body:has(.scrim.in) .toast{bottom:auto;top:calc(var(--safe-t) + 10px);transition:opacity .25s}
 body:has(.scrim.in) .toast:not(.in){opacity:0;pointer-events:none}
