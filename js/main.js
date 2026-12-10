@@ -17,7 +17,7 @@ import { vHist, cmtMenu } from "./views/social.js";
 import { vLook, vErrs } from "./views/look.js";
 import { vTrip, vDays, vDay, vBook, bookSheet, placeMenu } from "./views/trip.js";
 import { vPlan, vAbl, vInfo, vDocs, vNotf, vMemo, vRate, vSearch, sosMenu, memoMenu, memoAdd, liveConv } from "./views/more.js";
-import { vTrips, vProfile, vTripSet, H } from "./views/home.js";
+import { vTrips, vProfile, vTripSet, H, tripMenu } from "./views/home.js";
 import { pushCheck, pushRefresh } from "./push.js";
 
 const $ = s => document.querySelector(s);
@@ -266,7 +266,7 @@ window.addEventListener("offline", () => schedule());
 
 /* Langes Drücken und Wischen */
 const editDel = (edit, del) => row => contextMenu(row, [{ label: "Bearbeiten", icon: "pencil", act: () => A[edit](row, row.dataset.id) }, { label: "Löschen", icon: "trash", danger: true, act: () => A[del](row, row.dataset.id) }]);
-const LP = { task: taskMenu, pack: packMenu, exp: expMenu, shop: shopMenu, place: placeMenu, sos: sosMenu, memo: memoMenu, abl: editDel("abledit", "abldel"), doc: editDel("docedit", "docdel"), cash: editDel("cash", "cashdel"), pdoc: editDel("pdocedit", "pdocdel"), poll: pollMenu, cmt: cmtMenu };
+const LP = { task: taskMenu, pack: packMenu, exp: expMenu, shop: shopMenu, place: placeMenu, sos: sosMenu, memo: memoMenu, abl: editDel("abledit", "abldel"), doc: editDel("docedit", "docdel"), cash: editDel("cash", "cashdel"), pdoc: editDel("pdocedit", "pdocdel"), poll: pollMenu, cmt: cmtMenu, trip: tripMenu };
 let gestOn = false;
 function wireGestures() {
   if (gestOn) return; gestOn = true;

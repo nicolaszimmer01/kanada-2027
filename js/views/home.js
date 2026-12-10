@@ -6,7 +6,7 @@ import { MAP_W, MAP_H, REST, SHAPES, DOTS, CEN } from "../worldmap.js";
 import { A, UI, head, sq, filesBlock, emptyState, installBlock } from "./common.js";
 import { errList } from "../errlog.js";
 import { lookLabel } from "./look.js";
-import { sheet, fv, toast, actionSheet, closeSheet } from "../ui.js";
+import { sheet, fv, toast, actionSheet, closeSheet, contextMenu } from "../ui.js";
 import { exportBackup } from "../export.js";
 import { refreshRate } from "../live.js";
 import { pushCard } from "../push.js";
@@ -164,7 +164,7 @@ export function vTrips() {
     const tk = allIn(tripScope(x.id), "task"), dn = tk.filter(q => q.done).length, pc = tk.length ? Math.round(dn / tk.length * 100) : 0;
     const d = todayISO(), n = Math.max(0, dd(d, x.d0)), away = d >= x.d0, np = Object.keys(x.c.persons || {}).length;
     const nx = tk.filter(q => !q.done && q.due).sort((a, b) => a.due.localeCompare(b.due))[0], [rs, rc] = nx ? rel(nx.due) : ["", ""];
-    return `<button class="pass nxt" data-a="topen" data-id="${esc(x.id)}" aria-label="${esc(x.title)} öffnen">
+    return `<button class="pass nxt" data-a="topen" data-id="${esc(x.id)}" data-lp="trip" aria-label="${esc(x.title)} öffnen">
       <span class="nx-h"><span class="nx-k">${away ? "Unterwegs" : "Nächste Reise"}</span>${ic("plane", "nx-ic")}<span class="nx-t">${esc(x.title || "Neue Reise")}</span><span class="nx-s">ab ${esc(fD(x.d0))}${np ? " · " + plural(np, "Person", "Personen") : ""}</span>
       <span class="nx-n"><b class="cnt" data-n="${away ? dd(x.d0, d) + 1 : n}">${away ? dd(x.d0, d) + 1 : n}</b><span>${away ? "Reisetag" : n === 1 ? "Tag" : "Tage"}</span></span></span>
       <span class="nx-f">${!x.t.person ? `<span class="warn sm" style="font-weight:600">Wer bist du?</span>` : tk.length ? `<span class="nx-p"><span><span>Vorbereitung</span><span>${pc} %</span></span><span class="bar"><i style="width:${pc}%"></i></span></span>${nx ? `<span class="nx-q"><em class="${rc === "r" ? "r" : ""}">${esc(rs.replace(" fällig", ""))}</em>${esc(nx.t)}</span>` : ""}` : `<span class="sm muted">Noch keine Aufgaben</span>`}</span>
@@ -172,14 +172,14 @@ export function vTrips() {
   }).join("") + (now.length > 1 || now[0].loading || !now[0].d0 ? `<div class="sec">Bevorstehend</div>` : "") + now.map((x, i) => {
     if (!i && !x.loading && x.d0) return "";
     const tk = allIn(tripScope(x.id), "task"), dn = tk.filter(q => q.done).length, need = !x.t.person, pc = tk.length ? Math.round(dn / tk.length * 100) : 0;
-    return `<button class="pass" data-a="topen" data-id="${esc(x.id)}">
+    return `<button class="pass" data-a="topen" data-id="${esc(x.id)}" data-lp="trip">
       <span class="ps-h">${ic("plane", "ps-ic")}<span class="ps-b">${x.loading ? "wird geladen …" : esc(when(x))}</span><span class="ps-t">${esc(x.title || "Neue Reise")}</span><span class="ps-s">${esc(span(x))}</span></span>
       <span class="ps-f">${avatars(x.t)}${need ? `<span class="warn sm" style="font-weight:600">Wer bist du?</span>` : tk.length ? `<span class="ps-p"><span>Vorbereitung ${pc} %</span><span class="bar"><i style="width:${pc}%"></i></span></span>` : ""}${ic("right", "s chev")}</span>
     </button>`;
   }).join("");
   if (isAdmin()) h += `<button class="btn nt" style="margin-top:6px" data-a="tnew">${ic("plus")}Neue Reise</button>`;
   if (list.length && !past.length) h += `<div class="sec">Vergangen</div><div class="card pastE">${ic("globe")}<p>Abgeschlossene Reisen erscheinen hier, mit Kosten, Nächten und Rückblick.</p></div>`;
-  if (past.length) h += `<div class="sec">Vergangen</div><div class="list">${past.map(x => `<button class="cell" data-a="topen" data-id="${esc(x.id)}" style="width:100%;text-align:left"><span class="badge">${ic("timeline")}</span><span class="sp">${esc(x.title)}<br><span class="xs muted">${esc(span(x))}</span></span>${ic("right", "s chev")}</button>`).join("")}</div>`;
+  if (past.length) h += `<div class="sec">Vergangen</div><div class="list">${past.map(x => `<button class="cell" data-a="topen" data-id="${esc(x.id)}" data-lp="trip" style="width:100%;text-align:left"><span class="badge">${ic("timeline")}</span><span class="sp">${esc(x.title)}<br><span class="xs muted">${esc(span(x))}</span></span>${ic("right", "s chev")}</button>`).join("")}</div>`;
   h += statCard(list);
   if (gone.length && isAdmin()) h += `<div class="sec">Gelöscht</div><div class="list">${gone.map(x => `<div class="cell plain"><span class="sp">${esc(x.title || x.id)}<br><span class="xs muted">${esc(span(x))}</span></span><button class="gbtn" data-a="trestore" data-id="${esc(x.id)}">Wiederherstellen</button></div>`).join("")}</div>`;
   return { title: "Reisen", html: h, fab: isAdmin() ? () => newTripSheet() : null };
@@ -369,6 +369,18 @@ A.tmopt = async el => {
 };
 A.tripedit = () => tripSheet();
 A.backup = () => exportBackup();
+/** Lange drücken auf eine Reise in der Übersicht: öffnen oder löschen (auch Test-Reisen, ohne sie erst zu öffnen) */
+export function tripMenu(row) {
+  const id = row.dataset.id, x = S.trips.find(t => t.id === id); if (!x) return;
+  const title = tripInfo(x).title || "Neue Reise";
+  const items = [{ label: "Öffnen", icon: "right", act: () => H.open(id) }];
+  if (isAdmin()) items.push({ label: "Reise löschen", icon: "trash", danger: true, act: async () => {
+    const c = await actionSheet(`„${title}“ löschen? Ihr könnt sie in der Übersicht unter „Gelöscht“ wiederherstellen.`, [{ label: "Reise löschen", danger: true, value: true }]);
+    if (!c) return;
+    try { await tripSet(id, true); toast("Reise gelöscht"); } catch (e) { toast("Geht gerade nicht: " + (e.message || e)); }
+  } });
+  contextMenu(row, items);
+}
 A.tripdel = async () => {
   const t = tripOf(); if (!t) return;
   const c = await actionSheet(`„${trip().title}“ löschen? Ihr könnt sie in der Übersicht unter „Gelöscht“ wiederherstellen.`, [{ label: "Reise löschen", danger: true, value: true }]);
