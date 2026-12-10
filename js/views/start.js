@@ -84,7 +84,7 @@ function tile(k) {
   if (k === "luecken") {
     const L = lucken();
     if (!L.length) return `<div class="row">${ic("check", "okc")}<span>Alles gebucht und bezahlt.</span></div>`;
-    return L.slice(0, 6).map(l => `<a class="gap" href="${l.h}"><span class="dot${l.r ? " r" : ""}"></span><span class="sp">${esc(l.t)}${l.s ? `<br><span class="sm muted">${esc(l.s)}</span>` : ""}</span>${ic("right", "s faint")}</a>`).join("") + (L.length > 6 ? `<p class="sm muted" style="margin-top:6px">und ${L.length - 6} weitere</p>` : "");
+    return L.slice(0, 6).map(l => `<a class="gap" href="${esc(l.h)}"><span class="dot${l.r ? " r" : ""}"></span><span class="sp">${esc(l.t)}${l.s ? `<br><span class="sm muted">${esc(l.s)}</span>` : ""}</span>${ic("right", "s faint")}</a>`).join("") + (L.length > 6 ? `<p class="sm muted" style="margin-top:6px">und ${L.length - 6} weitere</p>` : "");
   }
   if (k === "wetter") return wxStrip(todayISO()) || `<p class="sm muted">Ab ${fD(t.weatherFrom)} steht hier täglich das Wetter für euren Übernachtungsort.</p>`;
   if (k === "stat") { const s = stats(); return `<div class="minis" style="margin-top:0"><div><b>${s.days}</b><span>Reisetage</span></div><div><b>${s.booked}/${s.nights}</b><span>Nächte gebucht</span></div><div><b>${s.car}</b><span>Mietwagen-Tage</span></div></div>`; }

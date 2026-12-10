@@ -75,6 +75,15 @@ A.fopen = async (el, id) => {
   if (!b) return toast("Datei ist offline nicht verfügbar");
   if (choice === "share") return shareFile(f.name, b, f.type || b.type);
   if (/^image\//.test(f.type)) return viewImage(URL.createObjectURL(b), f.name, () => shareFile(f.name, b, f.type));
-  const u = URL.createObjectURL(b); const w = window.open(u, "_blank"); if (!w) shareFile(f.name, b, f.type || b.type);
+  const sb = safeBlob(b, f); if (!sb) return shareFile(f.name, b, "application/octet-stream");
+  const u = URL.createObjectURL(sb); const w = window.open(u, "_blank"); if (!w) shareFile(f.name, b, f.type || b.type);
 };
+/* Dateien von Mitreisenden nur als harmlose Typen in einem neuen Fenster öffnen. Eine Blob-Adresse gehört zur App:
+   HTML, SVG oder XML könnten dort Skripte mit Zugriff auf die Anmeldung ausführen. Der Typ kommt aus einer festen Liste
+   (nicht aus der Datei), alles andere geht über das Teilen-Menü. */
+const OPEN_OK = { "application/pdf": 1, "text/plain": 1, "image/jpeg": 1, "image/png": 1, "image/gif": 1, "image/webp": 1, "image/heic": 1, "image/heif": 1 };
+export function safeBlob(b, f) {
+  const t = String((f && f.type) || (b && b.type) || "").toLowerCase().split(";")[0].trim();
+  return b && OPEN_OK[t] ? new Blob([b], { type: t }) : null;
+}
 export { esc, ic };

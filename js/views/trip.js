@@ -2,7 +2,7 @@
 import { esc, ic, fD, fDs, fT, wd, dd, nf, eur2, cad2, money as fmt, parseAmt, todayISO, tzTime, wmo, BT, BTO, CARPH, haptic, FX, isFx, curSym, tzOffsetH, btc } from "../core.js";
 import { get, patch, add, remove, restore, cfg, S, FIRST, tripScope, addFile, fileBlob, tempLink } from "../store.js";
 import { trip, NAME, ME, PERS, persWith, gp, books, days, nights, openNights, rangeText, ranges, dayEvents, exps, expE, bookE, rate, places, isStay, STAY_F, stornoLight, depAmt, restAmt } from "../model.js";
-import { A, UI, head, seg, filesBlock, saveUI } from "./common.js";
+import { A, UI, head, seg, filesBlock, saveUI, safeBlob } from "./common.js";
 import { sheet, fv, toast, confirmDel, contextMenu, closeSheet, viewImage } from "../ui.js";
 import { bookEvents, toCalendar, shareFile, parseBooking, fileText } from "../export.js";
 import { geocode, loadLeaflet } from "../live.js";
@@ -105,7 +105,8 @@ A.bpopen = async el => {
   if (!b) return toast("Datei ist offline nicht verfügbar");
   if (/^image\//.test(f.type)) return viewImage(URL.createObjectURL(b), f.name, () => shareFile(f.name, b, f.type));
   if (isPk(f)) return A.wallet(el);
-  const u = URL.createObjectURL(b); if (!window.open(u, "_blank")) shareFile(f.name, b, f.type || b.type);
+  const sb = safeBlob(b, f); if (!sb) return shareFile(f.name, b, "application/octet-stream");
+  const u = URL.createObjectURL(sb); if (!window.open(u, "_blank")) shareFile(f.name, b, f.type || b.type);
 };
 /* Wallet: iOS fügt eine .pkpass-Datei hinzu, wenn sie mit dem richtigen Typ geöffnet wird. Online über einen kurzen
    Link aus dem Speicher (zuverlässig auch in der App vom Home-Bildschirm), sonst direkt aus dem Gerät. */
@@ -190,7 +191,7 @@ function mapPts() {
 function mapView() {
   const P = mapPts().sort((a, b) => (a.day || 99) - (b.day || 99));
   const online = navigator.onLine;
-  const list = P.map(p => `<div class="it"${p.id ? ` data-lp="place" data-id="${esc(p.id)}"` : ""}><span class="pill ok" style="min-width:54px;justify-content:center">${p.day ? "Tag " + p.day : "–"}</span><div class="tx"${p.h ? ` data-go="${p.h}"` : ""}><div class="t">${esc(p.t)}</div></div><a class="gbtn ic" href="https://maps.apple.com/?ll=${p.lat},${p.lng}&q=${encodeURIComponent(p.q || p.t)}" target="_blank" rel="noopener" aria-label="In Apple Karten öffnen">${ic("map", "s")}</a></div>`).join("");
+  const list = P.map(p => `<div class="it"${p.id ? ` data-lp="place" data-id="${esc(p.id)}"` : ""}><span class="pill ok" style="min-width:54px;justify-content:center">${p.day ? "Tag " + p.day : "–"}</span><div class="tx"${p.h ? ` data-go="${esc(p.h)}"` : ""}><div class="t">${esc(p.t)}</div></div><a class="gbtn ic" href="https://maps.apple.com/?ll=${p.lat},${p.lng}&q=${encodeURIComponent(p.q || p.t)}" target="_blank" rel="noopener" aria-label="In Apple Karten öffnen">${ic("map", "s")}</a></div>`).join("");
   return `${online ? `<div id="lmap" role="application" aria-label="Karte mit euren Orten"></div>` : drawnMap(P)}
   <p class="foot" style="margin-bottom:12px">Zahl im Punkt = Reisetag.${online ? "" : " Ohne Netz siehst du die gezeichnete Karte."}</p>
   ${P.length ? `<div class="list">${list}</div>` : `<div class="empty">${ic("pin")}Noch keine Orte mit Koordinaten.</div>`}
@@ -273,7 +274,7 @@ A.geo = async el => {
   const box = r.querySelector("#geoR"); box.innerHTML = `<p class="sm muted" style="margin:10px 4px">Suche …</p>`;
   try {
     const res = await geocode(q);
-    box.innerHTML = res.length ? `<div class="list" style="margin-top:10px;background:var(--fill)">${res.map((x, i) => `<button type="button" class="cell plain" style="width:100%;text-align:left;background:none" data-a="geopick" data-ll="${x.lat}, ${x.lng}"><span class="sp"><b>${esc(x.t)}</b><br><span class="sm muted">${esc(x.sub)}</span></span>${ic("plus", "s")}</button>`).join("")}</div>` : `<p class="sm muted" style="margin:10px 4px">Nichts gefunden.</p>`;
+    box.innerHTML = res.length ? `<div class="list" style="margin-top:10px;background:var(--fill)">${res.map((x, i) => `<button type="button" class="cell plain" style="width:100%;text-align:left;background:none" data-a="geopick" data-ll="${+x.lat}, ${+x.lng}"><span class="sp"><b>${esc(x.t)}</b><br><span class="sm muted">${esc(x.sub)}</span></span>${ic("plus", "s")}</button>`).join("")}</div>` : `<p class="sm muted" style="margin:10px 4px">Nichts gefunden.</p>`;
   } catch (e) { box.innerHTML = `<p class="sm red" style="margin:10px 4px">Suche gerade nicht möglich.</p>`; }
 };
 A.geopick = el => { const r = el.closest(".sh-b"); r.querySelector('[name="ll"]').value = el.dataset.ll; r.querySelector("#geoR").innerHTML = `<p class="sm okc" style="margin:10px 4px">Koordinaten übernommen.</p>`; haptic(); };

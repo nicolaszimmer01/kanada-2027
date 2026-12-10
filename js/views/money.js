@@ -247,7 +247,7 @@ async function rcptRun(r, file) {
     const t = trip(), res = parseReceipt(data.text, +t.d0.slice(0, 4));
     if (res.amt == null) { set("Beleg lesen"); toast("Kein Betrag erkannt. Bitte von Hand eintragen."); return; }
     const a = r.querySelector('[name="amt"]'); a.value = nf(res.amt); a.classList.add("sugg"); a.dispatchEvent(new Event("input", { bubbles: true }));
-    if (res.cur && r.querySelector(`[data-a="pick"][data-n="cur"][data-v="${res.cur}"]`) && fv(r, "cur") !== res.cur) r.querySelector(`[data-a="pick"][data-n="cur"][data-v="${res.cur}"]`).click();
+    if (res.cur && r.querySelector(`[data-a="pick"][data-n="cur"][data-v="${CSS.escape(String(res.cur))}"]`) && fv(r, "cur") !== res.cur) r.querySelector(`[data-a="pick"][data-n="cur"][data-v="${CSS.escape(String(res.cur))}"]`).click();
     if (res.date) { const d = r.querySelector('[name="date"]'); if (d) { d.value = res.date; d.classList.add("sugg"); d.dispatchEvent(new Event("change", { bubbles: true })); } }
     set("Vorschlag: " + nf(res.amt) + (res.date ? " · " + fD(res.date) : ""));
     haptic(); toast("Vorschlag vom Beleg (" + res.how + "). Bitte prüfen.");

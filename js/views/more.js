@@ -119,7 +119,7 @@ function docSheet(id, forP) {
   sheet({
     title: id ? "Dokument" : "Neues Dokument",
     body: `<label class="f" style="margin-top:0"><span>Dokument</span><input class="i" name="t" value="${esc(x.t || "")}"${id ? "" : " autofocus"}></label><span class="f"><span>Für</span></span><input type="hidden" name="p" value="${esc(x.p)}"><div class="seg">${persWith([x.p]).map(k => `<button type="button" class="${x.p === k ? "on" : ""}" data-a="pick" data-n="p" data-v="${esc(k)}">${esc(NAME(k))}</button>`).join("")}</div>
-    <span class="f"><span>Status</span></span><input type="hidden" name="st" value="${x.st || "fehlt"}"><div class="seg">${["fehlt", "beantragt", "vorhanden"].map(s => `<button type="button" class="${(x.st || "fehlt") === s ? "on" : ""}" data-a="pick" data-n="st" data-v="${s}">${s}</button>`).join("")}</div>
+    <span class="f"><span>Status</span></span><input type="hidden" name="st" value="${esc(x.st || "fehlt")}"><div class="seg">${["fehlt", "beantragt", "vorhanden"].map(s => `<button type="button" class="${(x.st || "fehlt") === s ? "on" : ""}" data-a="pick" data-n="st" data-v="${s}">${s}</button>`).join("")}</div>
     <label class="f"><span>Gültig bis</span><input class="i" type="date" name="exp" value="${esc(x.exp || "")}"></label>
     ${id ? `<div class="card" style="margin-top:16px;background:var(--fill)"><h3>Dateien</h3>${filesBlock(x)}</div><button type="button" class="btn d" style="margin-top:12px" data-a="docdel" data-id="${esc(id)}">${ic("trash")}Dokument löschen</button>` : ""}`,
     save: r => {
@@ -209,7 +209,7 @@ export function vSearch() {
     soss().forEach(x => { if (hit(x.t) || hit(x.v)) r.push(["Notfall", x.t, "#notfall", "phone"]); });
   }
   const h = `${head("Suche")}<label class="srch">${ic("search", "s muted")}<input class="i" placeholder="In allem suchen" data-live="srch" value="${esc(UI.q)}" enterkeyhint="search" autofocus autocomplete="off"></label>
-  <div id="srchR">${q ? (r.length ? `<div class="list">${r.slice(0, 80).map(([k, t, href, i]) => `<a class="cell" href="${href}" style="color:inherit"><span class="badge">${ic(i)}</span><span class="sp">${esc(t)}<br><span class="xs muted">${k}</span></span>${ic("right", "s chev")}</a>`).join("")}</div>` : `<div class="empty">Nichts gefunden.</div>`) : `<p class="foot">Aufgaben, Buchungen, Packliste, Dokumente, Ausgaben, Notizen und Notfallnummern.</p>`}</div>`;
+  <div id="srchR">${q ? (r.length ? `<div class="list">${r.slice(0, 80).map(([k, t, href, i]) => `<a class="cell" href="${esc(href)}" style="color:inherit"><span class="badge">${ic(i)}</span><span class="sp">${esc(t)}<br><span class="xs muted">${k}</span></span>${ic("right", "s chev")}</a>`).join("")}</div>` : `<div class="empty">Nichts gefunden.</div>`) : `<p class="foot">Aufgaben, Buchungen, Packliste, Dokumente, Ausgaben, Notizen und Notfallnummern.</p>`}</div>`;
   return { title: "Suche", html: h };
 }
 
