@@ -239,3 +239,87 @@ export function celebrate(msg) {
   document.body.appendChild(box);
   setTimeout(() => box.remove(), 1600);
 }
+
+/* ---------- D10: eigener Kalender für alle Datumsfelder ----------
+   Jedes input[type=date] bleibt im Formular (value ISO, input/change wie bisher), wird aber unsichtbar.
+   Davor steht ein Knopf im gleichen Aussehen mit „31.01.2027“; Tippen öffnet den Kalender von unten.
+   Wird value per Skript gesetzt, zieht die Anzeige mit (eigener value-Setter). Gilt auch in Fenstern. */
+const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const WDS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const p2 = n => String(n).padStart(2, "0");
+const isoOf = (y, m, d) => y + "-" + p2(m + 1) + "-" + p2(d);
+export const dmy = iso => /^\d{4}-\d\d-\d\d$/.test(iso || "") ? iso.slice(8, 10) + "." + iso.slice(5, 7) + "." + iso.slice(0, 4) : "";
+const todayIso = () => { const d = new Date(); return isoOf(d.getFullYear(), d.getMonth(), d.getDate()); };
+const VDESC = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+function dpLabel(inp) {
+  const b = inp._dpBtn; if (!b) return;
+  const v = VDESC.get.call(inp);
+  b.querySelector("span").textContent = v ? dmy(v) : (inp.getAttribute("placeholder") || "Datum wählen");
+  b.classList.toggle("empty", !v);
+}
+function upgradeDate(inp) {
+  if (inp._dpBtn || inp.dataset.native != null) return;
+  const b = document.createElement("button");
+  b.type = "button"; b.className = (inp.className || "i") + " dpk"; b.setAttribute("aria-haspopup", "dialog");
+  b.innerHTML = `<span></span>${ic("cal", "s")}`;
+  const lab = inp.closest("label"); if (lab && lab.querySelector("span")) b.setAttribute("aria-label", lab.querySelector("span").textContent + ": Datum wählen");
+  if (inp.disabled) b.disabled = true;
+  inp._dpBtn = b; inp.classList.add("dp-in"); inp.tabIndex = -1; inp.setAttribute("aria-hidden", "true");
+  inp.after(b);
+  Object.defineProperty(inp, "value", { configurable: true, get() { return VDESC.get.call(this); }, set(v) { VDESC.set.call(this, v); dpLabel(this); } });
+  inp.addEventListener("input", () => dpLabel(inp)); inp.addEventListener("change", () => dpLabel(inp));
+  b.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); openCal(inp); });
+  dpLabel(inp);
+}
+function setDate(inp, v) {
+  inp.value = v;
+  inp.dispatchEvent(new Event("input", { bubbles: true }));
+  inp.dispatchEvent(new Event("change", { bubbles: true }));
+}
+function openCal(inp) {
+  haptic();
+  const min = inp.min || "", max = inp.max || "", cur = VDESC.get.call(inp), t = todayIso();
+  let base = cur || (min && t < min ? min : max && t > max ? max : t), y = +base.slice(0, 4), m = +base.slice(5, 7) - 1, yearMode = false;
+  const scrim = document.createElement("div"); scrim.className = "dp-scrim";
+  const pop = document.createElement("div"); pop.className = "dpop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Datum wählen");
+  document.body.append(scrim, pop);
+  const ok = d => (!min || d >= min) && (!max || d <= max);
+  function draw() {
+    let g = "";
+    if (yearMode) {
+      const y0 = y - 5;
+      g = `<div class="dp-yrs">${Array.from({ length: 12 }, (_, i) => y0 + i).map(Y => `<button type="button" data-y="${Y}" class="${Y === y ? "on" : ""}">${Y}</button>`).join("")}</div>`;
+    } else {
+      const first = (new Date(y, m, 1).getDay() + 6) % 7, n = new Date(y, m + 1, 0).getDate();
+      g = `<div class="dp-wd">${WDS.map(w => `<span>${w}</span>`).join("")}</div><div class="dp-g">${"<span></span>".repeat(first)}${Array.from({ length: n }, (_, i) => { const d = isoOf(y, m, i + 1); return `<button type="button" data-d="${d}" class="${d === cur ? "on" : ""}${d === t ? " td" : ""}"${ok(d) ? "" : " disabled"} aria-label="${i + 1}. ${MONTHS[m]} ${y}">${i + 1}</button>`; }).join("")}</div>`;
+    }
+    pop.innerHTML = `<div class="dp-h"><button type="button" class="dp-t" data-dp="yr" aria-label="Jahr wählen">${yearMode ? `${y - 5} – ${y + 6}` : `${MONTHS[m]} ${y}`} ${ic("down", "s" + (yearMode ? " dp-up" : ""))}</button><span class="sp"></span><button type="button" class="gbtn ic" data-dp="prev" aria-label="${yearMode ? "Frühere Jahre" : "Voriger Monat"}">${ic("left")}</button><button type="button" class="gbtn ic dp-nx" data-dp="next" aria-label="${yearMode ? "Spätere Jahre" : "Nächster Monat"}">${ic("left")}</button></div>${g}
+    <div class="dp-f">${inp.required ? "" : `<button type="button" class="lnk" data-dp="clr">Löschen</button>`}<span class="sp"></span>${ok(t) ? `<button type="button" class="lnk" data-dp="today">Heute</button>` : ""}</div>`;
+  }
+  const close = () => { pop.classList.remove("in"); scrim.classList.remove("in"); setTimeout(() => { pop.remove(); scrim.remove(); }, 260); document.removeEventListener("keydown", key, true); try { inp._dpBtn && inp._dpBtn.focus({ preventScroll: true }); } catch (e) { } };
+  const key = e => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+  document.addEventListener("keydown", key, true);
+  scrim.addEventListener("click", close);
+  pop.addEventListener("click", e => {
+    e.stopPropagation();
+    const b = e.target.closest("button"); if (!b || b.disabled) return;
+    if (b.dataset.d) { setDate(inp, b.dataset.d); haptic(); return close(); }
+    if (b.dataset.y) { y = +b.dataset.y; yearMode = false; return draw(); }
+    const a = b.dataset.dp;
+    if (a === "yr") { yearMode = !yearMode; return draw(); }
+    if (a === "prev" || a === "next") { const s = a === "next" ? 1 : -1; if (yearMode) y += 12 * s; else { m += s; if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; } } return draw(); }
+    if (a === "today") { setDate(inp, t); return close(); }
+    if (a === "clr") { setDate(inp, ""); return close(); }
+  });
+  // Wischen links/rechts blättert
+  let sx = null;
+  pop.addEventListener("touchstart", e => { sx = e.touches[0].clientX; }, { passive: true });
+  pop.addEventListener("touchend", e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 50 && !yearMode) { m += dx < 0 ? 1 : -1; if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; } draw(); } });
+  draw();
+  requestAnimationFrame(() => { pop.classList.add("in"); scrim.classList.add("in"); const f = pop.querySelector(".dp-g .on, .dp-g .td") || pop.querySelector(".dp-g button"); if (f) f.focus({ preventScroll: true }); });
+}
+function scanDates(root) { (root.querySelectorAll ? root.querySelectorAll('input[type="date"]') : []).forEach(upgradeDate); if (root.matches && root.matches('input[type="date"]')) upgradeDate(root); }
+if (typeof document !== "undefined" && typeof MutationObserver !== "undefined") {
+  const start = () => { scanDates(document.body); new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) scanDates(n); }))).observe(document.body, { childList: true, subtree: true }); };
+  if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+}
