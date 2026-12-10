@@ -5,6 +5,7 @@ import { PACK_TPLS, packTpl, packTplCats } from "../packtpl.js";
 import { trip, ME, NAME, PERS, persWith, packs, chk, packStats, shops, main, packHas, packFor } from "../model.js";
 import { A, UI, chips, prog, ck, swRow, groupHead, isClosed, saveUI, emptyState } from "./common.js";
 import { sheet, fv, toast, contextMenu, actionSheet, celebrate } from "../ui.js";
+import { expSheet } from "./money.js";
 
 const who = () => UI.pv || ME() || PERS()[0];
 /** Reiter je Person: ich zuerst, dazu ehemalige Mitreisende, für die noch etwas eingetragen ist */

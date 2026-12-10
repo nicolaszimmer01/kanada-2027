@@ -94,11 +94,12 @@ const INST = {
   and: ["Die Adresse der App in Chrome öffnen.", "Oben rechts auf „⋮“ tippen.", "„Zum Startbildschirm hinzufügen“ wählen, dann „Installieren“. Heißt der Eintrag „App installieren“, diesen nehmen.", "Die App danach immer über das neue Symbol öffnen."]
 };
 export function installBlock() {
-  const a = /Android/i.test(navigator.userAgent || "");
+  const a = UI.inst ? UI.inst === "and" : /Android/i.test(navigator.userAgent || "");
   const ol = k => `<ol class="steps" data-inst="${k}"${(k === "and") === a ? "" : " hidden"} style="margin-top:0">${INST[k].map(t => `<li>${esc(t)}</li>`).join("")}</ol>`;
   return `<div class="seg" role="tablist" style="max-width:260px">${[["ios", "iPhone"], ["and", "Android"]].map(([k, l]) => `<button type="button" role="tab" aria-selected="${(k === "and") === a}" class="${(k === "and") === a ? "on" : ""}" data-a="instos" data-v="${k}" style="min-height:36px">${l}</button>`).join("")}</div>${ol("ios")}${ol("and")}`;
 }
 A.instos = el => {
+  UI.inst = el.dataset.v;
   const r = el.closest(".card, .sh-b") || document;
   r.querySelectorAll("[data-a=instos]").forEach(b => { const on = b === el; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
   r.querySelectorAll("[data-inst]").forEach(o => { o.hidden = o.dataset.inst !== el.dataset.v; });
