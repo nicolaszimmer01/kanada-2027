@@ -342,7 +342,7 @@ end $$;
 
 -- Hält das kostenlose Projekt wach (täglicher Aufruf von GitHub)
 create or replace function public.k27_ping()
-returns timestamptz language sql stable as $$ select now(); $$;
+returns timestamptz language sql stable set search_path = '' as $$ select now(); $$;
 
 -- ---------- Push-Mitteilungen ----------
 create or replace function public.k27_push_sub(p_endpoint text, p_p256dh text, p_auth text, p_person text default null, p_ua text default null)
@@ -440,7 +440,9 @@ grant execute on function public.k27_is_member(), public.k27_is_admin(), public.
   public.k27_claim(text, text), public.k27_set_person(text), public.k27_profile(text, uuid),
   public.k27_trip_new(text, uuid[]), public.k27_trip_member(text, uuid, text, boolean), public.k27_trip_set(text, boolean),
   public.k27_push_sub(text, text, text, text, text), public.k27_push_unsub(text) to authenticated;
-grant execute on function public.k27_ping(), public.k27_push_job(text), public.k27_push_done(text, date, text[], text), public.k27_push_mark(text, text, timestamptz, text[]) to anon, authenticated;
+-- Der Push-Job ruft mit dem öffentlichen Schlüssel (Rolle anon) auf; angemeldete Konten brauchen diese Funktionen nicht.
+grant execute on function public.k27_ping() to anon, authenticated;
+grant execute on function public.k27_push_job(text), public.k27_push_done(text, date, text[], text), public.k27_push_mark(text, text, timestamptz, text[]) to anon;
 
 -- ---------- Dateien (privat, nur für Berechtigte) ----------
 -- f/…            Dateien der Kanada-Reise aus Version 1
