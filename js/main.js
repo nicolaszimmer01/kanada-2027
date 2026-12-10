@@ -15,7 +15,7 @@ import { vLists } from "./views/lists.js";
 import { pollMenu } from "./views/polls.js";
 import { vHist, cmtMenu } from "./views/social.js";
 import { vLook, vErrs } from "./views/look.js";
-import { vTrip, vDays, vDay, vBook, bookSheet, placeMenu } from "./views/trip.js";
+import { vTrip, vDays, vDay, vBook, bookSheet, placeMenu, hydrateMaps } from "./views/trip.js";
 import { vPlan, vAbl, vInfo, vLand, vDocs, vNotf, vMemo, vRate, vSearch, sosMenu, memoMenu, memoAdd, liveConv } from "./views/more.js";
 import { vTrips, vProfile, vTripSet, H, tripMenu } from "./views/home.js";
 import { pushCheck, pushRefresh } from "./push.js";
@@ -109,6 +109,7 @@ function render(dir) {
   onScroll();
   if (v.after) { try { v.after(el); } catch (e) { console.error(e); logErr("nach " + k, e); } }
   hydrateThumbs(el);
+  hydrateMaps(el);
   document.title = (k === "start" ? "" : (v.title || "") + " · ") + (trip().title || "Reisen");
 }
 let homeLast = "";

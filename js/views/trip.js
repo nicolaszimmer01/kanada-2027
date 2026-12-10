@@ -68,8 +68,34 @@ function tkHero(b) {
   if (b.ph || !HERO_TY[b.ty]) return "";
   const f = heroImg(b), ll = b.lat != null && b.lat !== "" && isFinite(+b.lat) && isFinite(+b.lng);
   if (!f && !ll) return "";
-  const map = ll ? `<div class="tk-map" aria-hidden="true"><div class="tk-tiles">${tileStrip(+b.lat, +b.lng)}</div><span class="tk-pin">${ic(BT[b.ty].icon, "s")}</span></div>` : "";
+  const map = ll ? `<div class="tk-map" aria-hidden="true" data-ll="${+b.lat},${+b.lng}"><div class="tk-tiles">${tileStrip(+b.lat, +b.lng)}</div><span class="tk-pin">${ic(BT[b.ty].icon, "s")}</span></div>` : "";
   return `<div class="tk-hero${f ? " ph" : ""}">${map}${f ? `<span class="fi tk-ph" data-fp="${esc(f.path)}" data-ft="${esc(f.type)}"></span>` : ""}</div>`;
+}
+
+/* 2.5.3: Kartenausschnitt im Ticket aus der neuen Karte (OpenFreeMap). Eine unsichtbare Karte macht nacheinander
+   Bilder je Ort; bis dahin (und ohne Netz/WebGL) bleiben die OSM-Kacheln. Bilder nur im Speicher dieser Sitzung. */
+const SNAP = new Map(); let snapQ = Promise.resolve(), snapM = null;
+async function snapOne(lng, lat) {
+  const ml = await loadMapLibre();
+  if (!snapM) {
+    const d = document.createElement("div"); d.style.cssText = "position:fixed;left:-10000px;top:0;width:460px;height:150px;pointer-events:none"; d.setAttribute("aria-hidden", "true"); document.body.appendChild(d);
+    const m = new ml.Map({ container: d, style: "https://tiles.openfreemap.org/styles/positron", center: [lng, lat], zoom: 13, interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: 2, canvasContextAttributes: { preserveDrawingBuffer: true } });
+    await new Promise((ok, no) => { const t = setTimeout(() => no(new Error("Zeit")), 15000); m.once("load", () => { clearTimeout(t); ok(); }); m.once("error", e => { clearTimeout(t); no(e.error || e); }); });
+    snapM = m;
+  }
+  snapM.jumpTo({ center: [lng, lat], zoom: 13 });
+  await new Promise(ok => { const t = setTimeout(ok, 8000); snapM.once("idle", () => { clearTimeout(t); ok(); }); });
+  return snapM.getCanvas().toDataURL("image/jpeg", .82);
+}
+export function hydrateMaps(root) {
+  if (!navigator.onLine) return;
+  root.querySelectorAll(".tk-map[data-ll]:not([data-snap])").forEach(el => {
+    el.dataset.snap = "1";
+    const k = el.dataset.ll, [lat, lng] = k.split(",").map(Number);
+    const put = u => { if (!u || !el.isConnected) return; const im = document.createElement("img"); im.className = "tk-snap"; im.alt = ""; im.src = u; const t = el.querySelector(".tk-tiles"); if (t) t.remove(); el.prepend(im); };
+    if (SNAP.has(k)) return put(SNAP.get(k));
+    snapQ = snapQ.then(() => snapOne(lng, lat)).then(u => { SNAP.set(k, u); put(u); }).catch(e => { console.warn("Kartenbild", e); });
+  });
 }
 
 /* ---------- F8: Bordkarten griffbereit ----------
@@ -152,7 +178,7 @@ export function vTrip() {
   if (bt) {
     const n = books().filter(b => b.ty === bt).length;
     let h = head(tt, bt === "Hotel" ? `${ns.length - on.length} von ${ns.length} Nächten gebucht` : plural(n, "Buchung", "Buchungen")), a = books().filter(b => b.ty === bt).sort((x, y) => (x.start || "z").localeCompare(y.start || "z"));
-    h += a.map(ticket).join("");
+    h += a.map(b => ticket(b)).join("");
     if (bt === "Hotel" && on.length) h += `<button class="btn g" data-a="newhotel" data-d="${on[0]}">${ic("plus")}${plural(on.length, "Nacht", "Nächte")} ohne Unterkunft</button>`;
     if (!a.length && !(bt === "Hotel" && on.length)) h += `<div class="empty">${ic("info")}Noch keine ${esc(tt)}.</div>`;
     h += `<div class="ws-more"><button data-a="rvgo" data-v="liste">Alle Buchungen (${books().length})</button></div>`;
