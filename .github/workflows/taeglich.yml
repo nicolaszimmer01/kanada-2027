@@ -8,8 +8,9 @@ on:
   schedule:
     - cron: "5 * * * *"
   workflow_dispatch:
+# Standard: nur lesen. Schreibrecht hat nur der kleine Job "Lebenszeichen", der den Push-Schlüssel nie sieht.
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: taeglich
   cancel-in-progress: false
@@ -19,6 +20,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -27,12 +30,19 @@ jobs:
         env:
           K27_PUSH_TOKEN: ${{ secrets.K27_PUSH_TOKEN }}
         run: |
-          npm install --no-audit --no-fund --loglevel=error
+          npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
           node push.mjs
+  lebenszeichen:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
       # GitHub schaltet Zeitpläne in öffentlichen Repositorys nach 60 Tagen ohne Änderung ab.
       # Deshalb einmal im Monat ein kleines Lebenszeichen (nur beim ersten Lauf des Monats).
       - name: Monatliches Lebenszeichen
-        if: github.event_name == 'schedule'
         run: |
           m=$(date -u +%Y-%m)
           if [ "$(cat .github/lebenszeichen 2>/dev/null)" != "$m" ]; then

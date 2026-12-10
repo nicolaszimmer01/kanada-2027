@@ -359,7 +359,8 @@ create or replace function public.k27_push_unsub(p_endpoint text)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   if not public.k27_is_member() then raise exception 'Kein Mitglied' using errcode = '42501'; end if;
-  delete from public.push_subs where endpoint = p_endpoint;
+  -- Nur das eigene Gerät abmelden (oder alte Anmeldungen ohne Konto)
+  delete from public.push_subs where endpoint = p_endpoint and (user_id = auth.uid() or user_id is null);
 end $$;
 
 -- Für den täglichen Job: nur mit dem geheimen Push-Schlüssel (GitHub-Secret K27_PUSH_TOKEN).

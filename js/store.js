@@ -298,6 +298,7 @@ function applyStatus(d) {
   S.trips = Array.isArray(d.trips) ? d.trips : []; S.people = Array.isArray(d.people) ? d.people : [];
   S.tripNewAll = d.tripnew === "all"; // SQL v4: alle Konten dürfen Reisen anlegen
   S.statusAt = Date.now();
+  if (S.uid) setTimeout(() => cleanTmp(), 4000);
   purge(); saveMeta(); emit("trips");
 }
 export async function checkAccess() {
@@ -490,10 +491,23 @@ export async function cacheAllFiles(onStep) {
 /** Legt eine Datei kurz in den Speicher und gibt einen Link zurück, den Safari selbst öffnet (Kalender, PDF). */
 export async function tempLink(name, blob, type) {
   if (!cloudReady() || !navigator.onLine) return null;
+  cleanTmp(true);
   const path = `tmp/${S.uid}/${Date.now().toString(36)}-${safeName(name)}`;
   const { error } = await S.sb.storage.from(BUCKET).upload(path, blob, { contentType: type, upsert: true });
   if (error) return null;
   const { data, error: e2 } = await S.sb.storage.from(BUCKET).createSignedUrl(path, 600);
   return e2 ? null : data.signedUrl;
+}
+/** Räumt alte Kurz-Links auf: Kopien unter tmp/<Konto>/ werden nach 15 Minuten gelöscht (der Link gilt nur 10 Minuten). */
+let tmpCleaned = false;
+export async function cleanTmp(force) {
+  if ((tmpCleaned && !force) || !S.uid || !cloudReady() || !navigator.onLine) return;
+  tmpCleaned = true;
+  try {
+    const dir = `tmp/${S.uid}`, { data } = await S.sb.storage.from(BUCKET).list(dir, { limit: 100 });
+    const old = Date.now() - 15 * 60 * 1000;
+    const gone = (data || []).filter(f => { const t = parseInt(String(f.name).split("-")[0], 36); return f.id && !(t > old); }).map(f => `${dir}/${f.name}`);
+    if (gone.length) await S.sb.storage.from(BUCKET).remove(gone);
+  } catch (e) { }
 }
 export { ls, dev };
