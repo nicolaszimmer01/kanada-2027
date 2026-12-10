@@ -13,6 +13,7 @@ import { pushCard } from "../push.js";
 import { shiftRel } from "./tasks.js";
 import { PACK_TPLS, packTpl, packTplCats } from "../packtpl.js";
 import { LANDS, landSuggest, landOfTz, landList, landName } from "../lands.js";
+import { openNewTrip, canNewTrip } from "./newtrip.js";
 
 /** Wird von main.js gesetzt: Reise öffnen und zur Übersicht wechseln */
 export const H = { open: () => { }, home: () => { } };
@@ -157,7 +158,7 @@ export function vTrips() {
   const past = list.filter(x => x.d1 && x.d1 < d).sort((a, b) => b.d0.localeCompare(a.d0));
   const gone = S.trips.filter(t => t.deleted).map(tripInfo);
   let h = head("Reisen", S.name ? `Hallo ${esc(S.name)}` : "");
-  if (!list.length) h += isAdmin() ? emptyState("suitcase", "Noch keine Reise", "Jede Reise bekommt ihre eigenen Buchungen, Listen und Ausgaben. Mitreisende ladet ihr pro Reise ein.", "Erste Reise anlegen", "tnew") : emptyState("suitcase", "Noch keine Reise", "Sobald du zu einer Reise eingeladen wirst, erscheint sie hier.", "", "");
+  if (!list.length) h += canNewTrip() ? emptyState("suitcase", "Noch keine Reise", "Jede Reise bekommt ihre eigenen Buchungen, Listen und Ausgaben. Mitreisende ladet ihr pro Reise ein.", "Erste Reise anlegen", "tnew") : emptyState("suitcase", "Noch keine Reise", "Sobald du zu einer Reise eingeladen wirst, erscheint sie hier.", "", "");
   // Design 2.3: die nächste Reise als große grüne Karte mit Tageszahl, Vorbereitung und nächster Aufgabe
   if (now.length) h += now.map((x, i) => {
     if (i || x.loading || !x.d0) return "";
@@ -177,15 +178,15 @@ export function vTrips() {
       <span class="ps-f">${avatars(x.t)}${need ? `<span class="warn sm" style="font-weight:600">Wer bist du?</span>` : tk.length ? `<span class="ps-p"><span>Vorbereitung ${pc} %</span><span class="bar"><i style="width:${pc}%"></i></span></span>` : ""}${ic("right", "s chev")}</span>
     </button>`;
   }).join("");
-  if (isAdmin()) h += `<button class="btn nt" style="margin-top:6px" data-a="tnew">${ic("plus")}Neue Reise</button>`;
+  if (canNewTrip()) h += `<button class="btn nt" style="margin-top:6px" data-a="tnew">${ic("plus")}Neue Reise</button>`;
   if (list.length && !past.length) h += `<div class="sec">Vergangen</div><div class="card pastE">${ic("globe")}<p>Abgeschlossene Reisen erscheinen hier, mit Kosten, Nächten und Rückblick.</p></div>`;
   if (past.length) h += `<div class="sec">Vergangen</div><div class="list">${past.map(x => `<button class="cell" data-a="topen" data-id="${esc(x.id)}" style="width:100%;text-align:left"><span class="badge">${ic("timeline")}</span><span class="sp">${esc(x.title)}<br><span class="xs muted">${esc(span(x))}</span></span>${ic("right", "s chev")}</button>`).join("")}</div>`;
   h += statCard(list);
   if (gone.length && isAdmin()) h += `<div class="sec">Gelöscht</div><div class="list">${gone.map(x => `<div class="cell plain"><span class="sp">${esc(x.title || x.id)}<br><span class="xs muted">${esc(span(x))}</span></span><button class="gbtn" data-a="trestore" data-id="${esc(x.id)}">Wiederherstellen</button></div>`).join("")}</div>`;
-  return { title: "Reisen", html: h, fab: isAdmin() ? () => newTripSheet() : null };
+  return { title: "Reisen", html: h, fab: canNewTrip() ? () => openNewTrip() : null };
 }
 A.topen = (el, id) => { haptic(); H.open(id); };
-A.tnew = () => newTripSheet();
+A.tnew = () => openNewTrip();
 A.trestore = async (el, id) => { try { await tripSet(id, false); toast("Reise wiederhergestellt"); } catch (e) { toast("Geht gerade nicht: " + (e.message || e)); } };
 
 /* ---------- Neue Reise ---------- */
@@ -237,7 +238,7 @@ A.tplmode = el => {
 const newTripId = () => "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const homeOff = d => { const h = tzOffsetH("Europe/Vienna", d), a = Math.abs(h); return (h < 0 ? "-" : "+") + String(Math.floor(a)).padStart(2, "0") + ":" + (a % 1 ? "30" : "00"); };
 /** Reise anlegen, Grundeinstellungen schreiben, Vorlage kopieren. Gibt die id zurück. */
-export async function createTrip(o, withU, tpl) {
+export async function createTrip(o, withU, tpl, tasks) {
   const id = newTripId(), s = tripScope(id);
   const people = await tripNew(id, withU);
   const persons = {}; (people || []).forEach(p => { if (p.person) persons[p.person] = p.name || p.person; });
@@ -246,6 +247,7 @@ export async function createTrip(o, withU, tpl) {
     title: o.title, d0: o.d0, d1: o.d1, lastNight: addDays(o.d1, -1), depart: o.d0 + "T09:00:00" + homeOff(o.d0), departLabel: "",
     persons, homeTz: "Europe/Vienna", homeLabel: "Wien", awayTz: o.awayTz, awayLabel: o.awayLabel, cur: o.cur,
     land: o.land || "", tax: o.tax == null ? null : o.tax,
+    color: o.color || "", icon: o.icon || "",
     lists: { pms: isFx(o.cur) ? ["Karte", "Bar " + sym, "Bar €"] : ["Karte", "Bar"] }
   };
   if (tpl && tpl.src) {
@@ -264,7 +266,8 @@ export async function createTrip(o, withU, tpl) {
     if (P.sos) allIn(ss, "sos").forEach(x => addIn(s, "sos", strip(x)));
   } else {
     // Leer starten, wahlweise mit einer Packliste nach Reiseart
-    if (tpl && tpl.pack) { const items = packTpl(tpl.pack); c.lists.packcats = [...new Set(DEF_LISTS.packcats.concat(packTplCats(tpl.pack)))]; items.forEach(x => addIn(s, "pack", x)); }
+    if (tpl && tpl.packItems) { const items = tpl.packItems; c.lists.packcats = [...new Set(DEF_LISTS.packcats.concat(items.map(x => x.cat)))]; items.forEach(x => addIn(s, "pack", x)); }
+    else if (tpl && tpl.pack) { const items = packTpl(tpl.pack); c.lists.packcats = [...new Set(DEF_LISTS.packcats.concat(packTplCats(tpl.pack)))]; items.forEach(x => addIn(s, "pack", x)); }
     addIn(s, "cfg", c, "cfg_trip");
   }
   // F28: Notrufnummer des Landes gleich in die Notfall-Liste (ganz oben), wenn sie dort noch fehlt
@@ -272,6 +275,8 @@ export async function createTrip(o, withU, tpl) {
     const g = landSuggest(o.land) || {};
     addIn(s, "sos", { t: "Notruf" + (g.n ? " " + g.n : ""), v: o.sos, s: g.sosx || "Polizei, Rettung, Feuerwehr", ord: -1 });
   }
+  // Start-Checkliste je Land (neuer Assistent): [Text, Tage vor Anreise, Gruppe], Fristen wandern mit der Reise
+  (tasks || []).forEach(([t, rel, g]) => { if (!allIn(s, "task").some(x => x.t === t)) addIn(s, "task", { t, g: g || "", due: addDays(o.d0, rel), rel, star: false, cost: "", as: [], note: "", link: "", done: false }); });
   addIn(s, "cfg", { round: 1 }, "cfg_main");
   return id;
 }

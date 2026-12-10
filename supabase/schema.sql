@@ -209,6 +209,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'name', m.name,
     'uid', auth.uid(),
     'version', 2,
+    'tripnew', 'all',
     'trips', case when m.user_id is null then '[]'::jsonb else coalesce((
       select jsonb_agg(jsonb_build_object('id', t.id, 'person', tm.person, 'deleted', t.deleted, 'mine', t.created_by = auth.uid(),
         'people', public.k27_trip_people(t.id)) order by t.created_at)
@@ -290,12 +291,19 @@ end $$;
 -- Neue Reise (nur Verwalter): legt die Reise an, mit dir und den gewählten Konten als Mitreisende
 create or replace function public.k27_trip_new(p_trip text, p_with uuid[] default '{}')
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare r record;
+declare r record; v_admin boolean := public.k27_is_admin();
 begin
-  if not public.k27_is_admin() then raise exception 'Nur für Verwalter' using errcode = '42501'; end if;
+  -- v4 (B6): alle freigeschalteten Konten dürfen Reisen anlegen. Mitreisende können nur Verwalter frei wählen;
+  -- alle anderen nur Konten, mit denen sie schon eine Reise teilen. Höchstens 20 selbst angelegte Reisen je Konto ohne Verwaltung.
+  if not public.k27_is_member() then raise exception 'Kein Mitglied' using errcode = '42501'; end if;
+  if not v_admin and (select count(*) from public.trips t where t.created_by = auth.uid()) >= 20 then
+    raise exception 'Zu viele Reisen angelegt' using errcode = '42501';
+  end if;
   insert into public.trips (id, created_by) values (p_trip, auth.uid());
   for r in select m.user_id, m.person, m.name from public.members m
-           where m.user_id = auth.uid() or m.user_id = any (coalesce(p_with, '{}'))
+           where m.user_id = auth.uid() or (m.user_id = any (coalesce(p_with, '{}')) and (v_admin or exists (
+             select 1 from public.trip_members a join public.trip_members b on b.trip_id = a.trip_id
+             where a.user_id = auth.uid() and b.user_id = m.user_id)))
            order by (m.user_id = auth.uid()) desc, m.created_at loop
     insert into public.trip_members (trip_id, user_id, person) values (p_trip, r.user_id, public.k27_free_code(p_trip, r.person, r.name));
   end loop;

@@ -296,6 +296,7 @@ function purge() {
 function applyStatus(d) {
   S.role = d.role || "guest"; S.uid = d.uid || ""; S.name = d.name || ""; S.person = d.person || "";
   S.trips = Array.isArray(d.trips) ? d.trips : []; S.people = Array.isArray(d.people) ? d.people : [];
+  S.tripNewAll = d.tripnew === "all"; // SQL v4: alle Konten dürfen Reisen anlegen
   S.statusAt = Date.now();
   purge(); saveMeta(); emit("trips");
 }
