@@ -26,7 +26,7 @@ export function vLook() {
     const th = THEMES[l.theme] ? l.theme : THEMES[dev.get("theme", "")] ? dev.get("theme", "") : defKey();
     h += `<div class="sec">Farbdesign</div><div class="card"><div class="themes">${Object.entries(THEMES).map(([k, [n, c]]) => `<button class="${k === th ? "on" : ""}" data-a="looktheme" data-v="${k}" aria-pressed="${k === th}"><span class="sw" style="background:${c[0]}"><i style="background:linear-gradient(135deg,transparent 50%,${c[4]} 50%)"></i><i style="inset:28%;border-radius:50%;background:${c[1]}"></i></span>${esc(n)}</button>`).join("")}</div></div>`;
   }
-  h += `<div class="sec">Vorschau</div><div class="card lprev"><div class="row" style="gap:12px"><span class="sq" style="--c:var(--acc)">${ic("plane")}</span><span class="sp"><b>Flug nach Calgary</b><br><span class="sm muted">Sa. 11.09. · 09:00</span></span><span class="pill">Live</span></div>
+  h += `<div class="sec">Vorschau</div><div class="card lprev"><div class="row" style="gap:12px"><span class="sq" style="--c:var(--acc)">${ic("plane")}</span><span class="sp"><b>Flug nach Lissabon</b><br><span class="sm muted">Sa. 12.06. · 10:30</span></span><span class="pill">Live</span></div>
   <div class="bar" style="margin:14px 0 6px"><i style="width:62%"></i></div><p class="sm muted">Vorbereitung 62 %</p><button class="btn" type="button" style="margin-top:14px;pointer-events:none">Als bezahlt eintragen</button></div>
   <p class="foot" style="text-align:center">Jede Person wählt das auf ihrem iPhone. Die Reisedaten bleiben gemeinsam.</p>`;
   return { title: "Erscheinungsbild", html: h };

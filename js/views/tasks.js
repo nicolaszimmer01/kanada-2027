@@ -14,7 +14,7 @@ function row(x) {
   const s = [s0, x.done ? "" : relText(relOf(x)), asText(x)].filter(Boolean).join(" · ");
   return swRow(`<div class="it${x.done ? " dn" : ""}" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="tdone" data-lp="task" data-go="#aufgabe/${esc(x.id)}">${ck(x.done, "tdone", x.id)}<div class="tx"><div class="t">${esc(x.t)}</div>${s ? `<div class="s ${c === "r" ? "red" : c === "w" ? "warn" : ""}">${esc(s)}</div>` : ""}</div>${x.star && !x.done ? ic("star", "s star") : ""}${(x.files || []).length ? ic("clip", "s faint") : ""}${ic("right", "s faint")}</div>`);
 }
-/** „für Anna“, wenn nicht alle zuständig sind */
+/** „für <Name>“, wenn nicht alle zuständig sind */
 function asText(x) { const a = taskAs(x); return a.length && a.length < PERS().length ? "für " + a.map(NAME).join(", ") : ""; }
 function grp(key, title, list) {
   const dn = list.filter(x => x.done).length;
