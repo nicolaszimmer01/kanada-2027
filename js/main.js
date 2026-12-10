@@ -1,15 +1,15 @@
 /* Reisen · Start der App: Anmeldung, Übersicht der Reisen, Navigation, Ereignisse, Aktualisierung */
 import { ic, esc, dev, THEMES, todayISO, haptic, parseAmt, setFx, applyLook, dd } from "./core.js";
 import { logErr } from "./errlog.js";
-import { S, loadLocal, seedIfEmpty, onChange, initCloud, login, logout, checkAccess, syncNow, startSync, patch, get, getIn, remove, restore, removeIn, restoreIn, cacheAllFiles, errText, useNamespace, setScope, tripScope, tripOf, cfgIn, claim, saveMeta, FIRST } from "./store.js";
+import { S, loadLocal, seedIfEmpty, onChange, initCloud, login, logout, checkAccess, syncNow, startSync, patch, get, getIn, remove, restore, removeIn, restoreIn, addFile, cacheAllFiles, errText, useNamespace, setScope, tripScope, tripOf, cfgIn, claim, saveMeta, FIRST } from "./store.js";
 import { NAME, ME, trip } from "./model.js";
-import { toast, sheet, closeSheet, sheetOpen, gestures, contextMenu } from "./ui.js";
+import { toast, sheet, closeSheet, sheetOpen, gestures, contextMenu, actionSheet } from "./ui.js";
 import { initNav, resetNav, go, goTab, back, canBack, cur, NAV } from "./nav.js";
 import { refreshRate, refreshWeather } from "./live.js";
 import { A, UI, saveUI, toggleClosed, hydrateThumbs, onUpload } from "./views/common.js";
 import { vStart, tickFlap, tickClocks } from "./views/start.js";
 import { vTask, newTask, taskMenu, relMigrate } from "./views/tasks.js";
-import { vMoney, expSheet, expMenu, liveTip } from "./views/money.js";
+import { vMoney, vCat, expSheet, expMenu, liveTip } from "./views/money.js";
 import { packSheet, packMenu, shopMenu, shopAdd, packDel } from "./views/pack.js";
 import { vLists } from "./views/lists.js";
 import { pollMenu } from "./views/polls.js";
@@ -31,7 +31,7 @@ const ROUTES = {
   abflug: { v: vAbl, p: "#plan" }, infos: { v: vInfo, p: "#plan" }, dokumente: { v: vDocs, p: "#plan" },
   notfall: { v: vNotf, p: "#plan" }, merk: { v: vMemo, p: "#plan" },
   kurs: { v: vRate, p: "#plan" }, einstellungen: { v: vTripSet, p: "#plan" }, suche: { v: vSearch, p: "#plan" },
-  verlauf: { v: vHist, p: "#plan" }
+  verlauf: { v: vHist, p: "#plan" }, kategorie: { v: vCat, p: "#geld" }
 };
 /* Adressen aus Version 2.0 (Lesezeichen, Mitteilungen, Links in Daten): Listen-Reiter wählen bzw. Reise-Übersicht */
 const LISTS = { "#aufgaben": "task", "#packliste": "pack", "#einkauf": "shop" };
@@ -146,16 +146,33 @@ const NEW = {
   task: () => newTask(), exp: () => expSheet(), book: () => bookSheet(), pack: () => packSheet(),
   shop: () => { go("#einkauf"); focusLater('[name="shopt"]'); }, memo: () => { go("#merk"); focusLater('[name="memot"]'); }
 };
-const NEWS = [["exp", "wallet", "Ausgabe", "#30B05A"], ["book", "plane", "Buchung", "#0A84FF"], ["task", "checklist", "Aufgabe", "#FF9500"], ["pack", "suitcase", "Packstück", "#AF52DE"], ["shop", "cart", "Einkauf", "#FF2D55"], ["memo", "doc", "Notiz", "#8E8E93"]];
-/** Plus in der Mitte der Leiste: immer dasselbe Menü. Seiten mit eigenem Eintrag (fabT) stehen oben. */
+const NEWS = [["exp", "wallet", "Ausgabe", "#30B05A"], ["book", "plane", "Buchung", "#0A84FF"], ["task", "checklist", "Aufgabe", "#FF9500"], ["pack", "suitcase", "Packstück", "#5856D6"]];
+const NEWM = [["shop", "cart", "Einkauf", "#FF2D55"], ["memo", "doc", "Notiz", "#8E8E93"], ["poll", "list", "Umfrage", "#FF2D55"], ["read", "paste", "Bestätigung aus Mail oder PDF", "#32ADE6"]];
+NEW.poll = () => { UI.lv = "poll"; saveUI(); go("#listen"); setTimeout(() => import("./views/polls.js").then(m => m.pollSheet()), 300); };
+NEW.read = () => A.bkread();
+/** Plus in der Mitte der Leiste (Design 2.3): Kamera-Feld oben, vier Kacheln, darunter der Rest.
+    Seiten mit eigenem Eintrag (fabT) stehen ganz oben. */
 function newMenu() {
   const f = curView && curView.fab, here = typeof f === "function" && curView.fabT;
   const el = sheet({ title: "Neu", body: `${here ? `<div class="nlist"><button type="button" class="nrow" data-new="here"><span class="sq" style="--c:var(--acc)">${ic("plus")}</span><span class="sp"><b>${esc(curView.fabT)}</b><small>auf dieser Seite</small></span></button></div>` : ""}
-  <div class="ngrid">${NEWS.map(([k, i, l, c]) => `<button type="button" data-new="${k}"><span class="sq" style="--c:${c}">${ic(i)}</span><span>${l}</span></button>`).join("")}</div>
-  <div class="nlist"><label class="nrow"><span class="sq" style="--c:#5856D6">${ic("camera")}</span><span class="sp"><b>Beleg fotografieren</b><small>Das Foto kommt an eine neue Ausgabe, den Betrag tippst du ein</small></span><input type="file" accept="image/*" capture="environment" id="newCam" hidden></label></div>` });
-  el.querySelectorAll("[data-new]").forEach(b => b.onclick = () => { const k = b.dataset.new; haptic(); closeSheet(true); setTimeout(() => k === "here" ? f() : NEW[k](), 240); });
+  <button type="button" class="camf" data-new="scan" aria-label="Beleg, Bordkarte oder PDF scannen"><span class="camf-r"></span><span class="camf-t">${ic("camera", "s")}Beleg, Bordkarte oder PDF scannen</span></button>
+  <div class="ngrid4">${NEWS.map(([k, i, l, c]) => `<button type="button" data-new="${k}"><span class="sq" style="--c:${c}">${ic(i)}</span><b>${l}</b></button>`).join("")}</div>
+  <div class="nlist nmore">${NEWM.map(([k, i, l, c]) => `<button type="button" class="nrow" data-new="${k}"><span class="sq" style="--c:${c}">${ic(i)}</span><span class="sp"><b>${l}</b></span>${ic("right", "s chev")}</button>`).join("")}
+  <label class="nrow"><span class="sq" style="--c:#5856D6">${ic("photo")}</span><span class="sp"><b>Belegfoto aus der Mediathek</b><small>Das Foto kommt an eine neue Ausgabe</small></span><input type="file" accept="image/*" id="newCam" hidden></label></div>
+` });
+  el.querySelectorAll("[data-new]").forEach(b => b.onclick = () => { const k = b.dataset.new; haptic(); closeSheet(true); setTimeout(() => k === "here" ? f() : k === "scan" ? scanNew() : NEW[k](), 240); });
   const cam = el.querySelector("#newCam");
   cam.onchange = () => { const file = cam.files && cam.files[0]; if (!file) return; closeSheet(true); setTimeout(() => expSheet(null, { photo: file }), 240); };
+}
+/* Kamera-Feld: Scanner öffnen, danach fragen, wohin das Ergebnis gehört (Beleg → Ausgabe, Bordkarte → Buchung, Dokument → Dokumente) */
+async function scanNew() {
+  let file = null;
+  try { file = await (await import("./scan.js")).scanDoc(); } catch (e) { logErr("scan", e); }
+  if (!file) return;
+  const v = await actionSheet("Wohin gehört der Scan?", [{ label: "Beleg zu einer neuen Ausgabe", value: "exp" }, { label: "Bordkarte oder Buchung", value: "book" }, { label: "Dokument (Pass, Versicherung …)", value: "doc" }]);
+  if (v === "exp") return expSheet(null, { photo: file });
+  if (v === "book") { const fl = await addFile(file); return bookSheet(null, { files: [fl] }); }
+  if (v === "doc") return import("./views/more.js").then(m => m.docScanned(file));
 }
 function fabTap() { haptic(); if (MODE === "trip") newMenu(); }
 

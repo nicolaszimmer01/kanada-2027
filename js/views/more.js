@@ -1,6 +1,6 @@
 /* Mehr: Abflugtag, Einreise, Dokumente, Notfall, Merkzettel, Kurs, Einstellungen, Suche, Import */
 import { esc, ic, fD, fDs, nf, parseAmt, todayISO, THEMES, applyTheme, dev, haptic, VERSION, wd, FX, CUR, isFx, dd, plural } from "../core.js";
-import { S, get, patch, add, remove, restore, cfg, setCfg, FIRST, tripScope } from "../store.js";
+import { S, get, patch, add, remove, restore, cfg, setCfg, FIRST, tripScope, addFile } from "../store.js";
 import { trip, ME, NAME, PERS, persWith, lands, abl, docs, docWarn, docStats, tripPdocs, pdocScopes, soss, memos, shops, packs, openNights, nights, rate, tasks, books, exps, main, offsetH } from "../model.js";
 import { A, UI, head, seg, sq, ck, swRow, filesBlock, groupHead, isClosed, saveUI, emptyState } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, actionSheet, closeSheet } from "../ui.js";
@@ -91,17 +91,33 @@ export function vInfo() {
 
 /* ---------- Dokumente ---------- */
 const stPill = st => `<span class="pill ${st === "vorhanden" ? "ok" : st === "beantragt" ? "w" : "r"}">${esc(st)}</span>`;
+const docIcon = t => /pass|ausweis/i.test(t) ? "idcard" : /eta/i.test(t) ? "globe" : /führer/i.test(t) ? "car" : /kredit/i.test(t) ? "wallet" : /versich|kranken/i.test(t) ? "shield" : "doc";
+const DOCC = { idcard: "#0A84FF", globe: "#30B05A", car: "#FF9500", wallet: "#5856D6", shield: "#00A3B4", doc: "#8E8E93" };
+/* Dokumente (Design 2.3): Kamera-Feld zum Scannen, darunter je Person Kacheln mit Status und Ablauf */
 export function vDocs() {
-  let h = head("Dokumente", "Status antippen zum Ändern, Dokument antippen zum Bearbeiten. Gewarnt wird 3 Monate vor Ablauf oder wenn ein Dokument nicht bis Reiseende gilt.");
-  persWith(docs().map(x => x.p)).forEach(p => {
-    const a = docs().filter(x => x.p === p);
+  const all = docs(), nOk = all.filter(x => x.st === "vorhanden").length;
+  let h = head("Dokumente", all.length ? `${nOk} von ${all.length} vorhanden · gewarnt wird 3 Monate vor Ablauf oder wenn ein Dokument nicht bis Reiseende gilt` : "Pass, eTA, Führerschein, Versicherung: Status und Ablauf für alle im Blick.");
+  h += `<button type="button" class="camf sm2" data-a="docscan" aria-label="Dokument scannen"><span class="camf-r"></span><span class="camf-t">${ic("camera", "s")}Dokument scannen</span></button>`;
+  const ps = persWith(all.map(x => x.p));
+  ps.forEach(p => {
+    const a = all.filter(x => x.p === p);
     h += groupHead("d" + p, NAME(p), `${a.filter(x => x.st === "vorhanden").length}/${a.length}`);
     if (isClosed("d" + p)) return;
-    h += `<div class="list">${a.map(x => { const st = x.st || "fehlt", w = docWarn(x); return `<div class="it" data-id="${esc(x.id)}" data-lp="doc"><span class="badge">${ic(/pass/i.test(x.t) ? "idcard" : /eta/i.test(x.t) ? "globe" : /führer/i.test(x.t) ? "car" : /kredit/i.test(x.t) ? "wallet" : /versich/i.test(x.t) ? "shield" : "doc")}</span><div class="tx" data-a="docedit" data-id="${esc(x.id)}"><div class="t">${esc(x.t)}</div><div class="s">${w ? `<span class="${w[1] === "r" ? "red" : w[1] === "w" ? "warn" : ""}">${esc(w[0])}</span>` : "ohne Ablaufdatum"}${(x.files || []).length ? " · " + ic("clip", "s") : ""}</div></div><button data-a="docst" data-id="${esc(x.id)}" aria-label="Status ändern">${stPill(st)}</button></div>`; }).join("")}<button type="button" class="cell addrow" data-a="docnew" data-p="${esc(p)}"><span class="badge">${ic("plus")}</span><span class="sp">Dokument für ${esc(NAME(p))}</span></button></div>`;
+    h += `<div class="dtiles">${a.map(x => { const s = x.st || "fehlt", w = docWarn(x), i = docIcon(x.t || ""), nf = (x.files || []).length;
+      return `<div class="dtile" data-a="docedit" data-id="${esc(x.id)}" data-lp="doc" role="button" tabindex="0"><span class="dt-h"><span class="dt-i" style="--c:${DOCC[i]}">${ic(i)}</span><button type="button" class="dt-st" data-a="docst" data-id="${esc(x.id)}" aria-label="Status: ${esc(s)}, antippen zum Ändern">${stPill(s)}</button></span><span class="dt-t">${esc(x.t)}</span><span class="dt-s">${w ? `<span class="${w[1] === "r" ? "red" : w[1] === "w" ? "warn" : ""}">${esc(w[0])}</span>` : "ohne Ablaufdatum"}${nf ? " · " + ic("clip", "s") + nf : ""}</span></div>`; }).join("")}
+    <button type="button" class="dtile dadd" data-a="docnew" data-p="${esc(p)}"><span class="dt-i" style="--c:var(--acc)">${ic("plus")}</span><span class="dt-t">Dokument für ${esc(NAME(p))}</span></button></div>`;
   });
+  if (!ps.length) h += `<div class="dtiles"><button type="button" class="dtile dadd" data-a="docnew"><span class="dt-i" style="--c:var(--acc)">${ic("plus")}</span><span class="dt-t">Erstes Dokument</span></button></div>`;
   h += pdocTripCard();
-  h += `<p class="foot">Nach links wischen zum Löschen. Hier stehen bewusst keine Dokumentnummern, nur Status und Ablaufdatum.</p>`;
+  h += `<p class="foot">Lange drücken zum Bearbeiten oder Löschen, Status antippen zum Ändern. Hier stehen bewusst keine Dokumentnummern, nur Status und Ablaufdatum.</p>`;
   return { title: "Dokumente", html: h, fab: () => docSheet(), fabT: "Dokument" };
+}
+A.docscan = async () => { let f = null; try { f = await (await import("../scan.js")).scanDoc(); } catch (e) { } if (f) docScanned(f); };
+/** Gescanntes Dokument: als Datei an ein neues Dokument der eigenen Person, dann bearbeiten */
+export async function docScanned(file) {
+  const fl = await addFile(file), p = ME() || PERS()[0] || "";
+  const id = add("doc", { t: "Dokument", p, st: "vorhanden", files: [fl] });
+  toast("Scan gespeichert"); setTimeout(() => docSheet(id), 200);
 }
 /** Profil-Dokumente der Mitreisenden, geprüft gegen diese Reise (Etappe 3, Antwort 4) */
 function pdocTripCard() {
