@@ -3,6 +3,7 @@ import { esc, ic, CK, dev } from "../core.js";
 import { addFile, fileBlob, patch, get, deleteFile, S, getIn, patchIn } from "../store.js";
 import { toast, viewImage, actionSheet } from "../ui.js";
 import { shareFile } from "../export.js";
+import { scanDoc } from "../scan.js";
 
 /** Aktionen: data-a="name" → A.name(el, id, event) */
 export const A = {};
@@ -32,7 +33,7 @@ export function groupHead(key, title, right) {
 /** Dateien eines Eintrags; scope nur für Einträge außerhalb der offenen Reise (z. B. Profil-Dokumente u:…) */
 export function filesBlock(item, label = "Datei hinzufügen", scope = "") {
   const fs = item.files || [], us = scope ? ` data-us="${esc(scope)}"` : "";
-  return `<div class="files" data-files="${esc(item.id)}">${fs.map(f => `<button class="fi" data-a="fopen"${us} data-id="${esc(item.id)}" data-fid="${esc(f.id)}" data-fp="${esc(f.path)}" data-ft="${esc(f.type || "")}" aria-label="${esc(f.name)}">${/^image\//.test(f.type) ? "" : ic(/pdf/.test(f.type) ? "doc" : "clip", "l")}<span>${esc(f.name)}</span></button>`).join("")}<label class="fi add" aria-label="${esc(label)}">${ic("plus", "l")}<input type="file" accept="image/*,application/pdf" multiple hidden data-upl="${esc(item.id)}"${us}></label></div>`;
+  return `<div class="files" data-files="${esc(item.id)}">${fs.map(f => `<button class="fi" data-a="fopen"${us} data-id="${esc(item.id)}" data-fid="${esc(f.id)}" data-fp="${esc(f.path)}" data-ft="${esc(f.type || "")}" aria-label="${esc(f.name)}">${/^image\//.test(f.type) ? "" : ic(/pdf/.test(f.type) ? "doc" : "clip", "l")}<span>${esc(f.name)}</span></button>`).join("")}<label class="fi add" aria-label="${esc(label)}">${ic("plus", "l")}<input type="file" accept="image/*,application/pdf" multiple hidden data-upl="${esc(item.id)}"${us}></label><button type="button" class="fi add" data-a="fscan" data-id="${esc(item.id)}"${us} aria-label="Dokument scannen">${ic("scan", "l")}<span>Scannen</span></button></div>`;
 }
 /** Vorschaubilder nach dem Zeichnen laden */
 export async function hydrateThumbs(root) {
@@ -53,6 +54,16 @@ export async function onUpload(input) {
   patchIn(sc, id, { files: (x.files || []).concat(metas) });
   toast(metas.length > 1 ? "Dateien gesichert" : "Datei gesichert");
 }
+/* F21: Scannen öffnet sofort die Kamera (kein await davor), das PDF kommt wie ein Upload dazu */
+A.fscan = (el, id) => {
+  const sc = el.dataset.us || S.scope;
+  scanDoc().then(async f => {
+    if (!f) return;
+    toast("Scan wird gesichert …");
+    const meta = await addFile(f, sc), x = getIn(sc, id); if (!x) return;
+    patchIn(sc, id, { files: (x.files || []).concat([meta]) }); toast("Scan gesichert");
+  }).catch(e => toast("Scannen ging nicht: " + (e.message || e)));
+};
 A.fopen = async (el, id) => {
   const sc = el.dataset.us || S.scope, x = getIn(sc, id); const f = x && (x.files || []).find(q => q.id === el.dataset.fid); if (!f) return;
   const choice = await actionSheet(f.name, [{ label: "Öffnen", value: "open" }, { label: "Teilen oder sichern", value: "share" }, { label: "Entfernen", value: "del", danger: true }]);

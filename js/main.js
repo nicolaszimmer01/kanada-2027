@@ -12,6 +12,7 @@ import { vTask, newTask, taskMenu, relMigrate } from "./views/tasks.js";
 import { vMoney, expSheet, expMenu, liveTip } from "./views/money.js";
 import { packSheet, packMenu, shopMenu, shopAdd, packDel } from "./views/pack.js";
 import { vLists } from "./views/lists.js";
+import { pollMenu } from "./views/polls.js";
 import { vLook, vErrs } from "./views/look.js";
 import { vTrip, vBook, bookSheet, placeMenu } from "./views/trip.js";
 import { vPlan, vAbl, vInfo, vDocs, vNotf, vMemo, vRate, vSearch, sosMenu, memoMenu, memoAdd, liveConv } from "./views/more.js";
@@ -246,7 +247,7 @@ window.addEventListener("offline", () => schedule());
 
 /* Langes Drücken und Wischen */
 const editDel = (edit, del) => row => contextMenu(row, [{ label: "Bearbeiten", icon: "pencil", act: () => A[edit](row, row.dataset.id) }, { label: "Löschen", icon: "trash", danger: true, act: () => A[del](row, row.dataset.id) }]);
-const LP = { task: taskMenu, pack: packMenu, exp: expMenu, shop: shopMenu, place: placeMenu, sos: sosMenu, memo: memoMenu, abl: editDel("abledit", "abldel"), doc: editDel("docedit", "docdel"), cash: editDel("cash", "cashdel"), pdoc: editDel("pdocedit", "pdocdel") };
+const LP = { task: taskMenu, pack: packMenu, exp: expMenu, shop: shopMenu, place: placeMenu, sos: sosMenu, memo: memoMenu, abl: editDel("abledit", "abldel"), doc: editDel("docedit", "docdel"), cash: editDel("cash", "cashdel"), pdoc: editDel("pdocedit", "pdocdel"), poll: pollMenu };
 let gestOn = false;
 function wireGestures() {
   if (gestOn) return; gestOn = true;
@@ -261,7 +262,7 @@ function wireGestures() {
   });
 }
 /* ---------- Wischen nach links: Löschen, danach ein paar Sekunden „Rückgängig“ ---------- */
-const DELN = { task: "Aufgabe", pack: "Packstück", shop: "Einkauf", exp: "Ausgabe", place: "Ort", sos: "Nummer", memo: "Notiz", abl: "Schritt", doc: "Dokument", cash: "Abhebung", pdoc: "Dokument" };
+const DELN = { task: "Aufgabe", pack: "Packstück", shop: "Einkauf", exp: "Ausgabe", place: "Ort", sos: "Nummer", memo: "Notiz", abl: "Schritt", doc: "Dokument", cash: "Abhebung", pdoc: "Dokument", poll: "Umfrage" };
 async function delRow(row) {
   const kind = row.dataset.lp, id = row.dataset.id, sc = row.dataset.us;
   /* Einträge außerhalb der offenen Reise (Profil-Dokumente) */
