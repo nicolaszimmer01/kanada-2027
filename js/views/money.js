@@ -4,7 +4,7 @@ import { get, patch, add, remove, restore, cfg, setCfg } from "../store.js";
 import { trip, ME, NAME, PERS, persMe, gp, splitOf, money, nets, transfers, costItems, effOn, pays, legacyPay, rate, books, exps, expE, bookE, phase, main, depAmt, restAmt, forecast, dayRef, moneyPath, cashs, cashBal, catBudgets } from "../model.js";
 import { A, UI, head, seg, sq, filesBlock, onUpload, saveUI } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, closeSheet, actionSheet, celebrate } from "../ui.js";
-import { exportExcel } from "../export.js";
+import { exportExcel, findDates } from "../export.js";
 import { addFile } from "../store.js";
 
 const GV = [["ueb", "Übersicht"], ["aus", "Ausgaben"], ["bud", "Budget"]];
@@ -187,6 +187,74 @@ export function liveTip(inp) {
   if (r) r.innerHTML = tipCells(v, tx); if (s0) s0.innerHTML = taxLine(v, tx);
 }
 
+/* ---------- F6: Betrag und Datum vom Beleg lesen (Texterkennung auf dem Gerät) ----------
+   tesseract.js liegt selbst gehostet unter js/vendor/tesseract/ (ca. 6 MB, Englisch) und wird erst beim ersten
+   „Beleg lesen“ geladen, nicht in SHELL. Ergebnis ist nur ein Vorschlag: Betrag und Datum werden eingetragen und markiert. */
+const TV = "js/vendor/tesseract/";
+let tessP = null, tessW = null;
+function loadTess() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  return tessP || (tessP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = TV + "tesseract.min.js"; s.onload = () => res(window.Tesseract); s.onerror = () => { tessP = null; rej(new Error("laden")); }; document.head.appendChild(s); }));
+}
+async function ocrWorker(onP) {
+  if (tessW) return tessW;
+  const T = await loadTess(), base = new URL(TV, location.href).href;
+  tessW = await T.createWorker("eng", 1, { workerPath: base + "worker.min.js", corePath: base + "tesseract-core-simd-lstm.js", langPath: base.replace(/\/$/, ""), workerBlobURL: false, gzip: true, logger: m => onP && onP(m) });
+  return tessW;
+}
+/** Bild für die Erkennung: verkleinern, Graustufen, Kontrast hoch */
+async function prepImg(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = new Image(); im.src = url; await im.decode();
+    const k = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas");
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0, c.width, c.height);
+    const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) { const v = p[i] * .299 + p[i + 1] * .587 + p[i + 2] * .114, w = Math.max(0, Math.min(255, (v - 128) * 1.5 + 140)); p[i] = p[i + 1] = p[i + 2] = w; }
+    g.putImageData(d, 0, 0);
+    return c;
+  } finally { URL.revokeObjectURL(url); }
+}
+/** Summe und Datum aus dem erkannten Text. Summen-Zeile (Total, Summe …, nicht Subtotal) vor größtem Betrag. */
+export function parseReceipt(text, year) {
+  const lines = String(text || "").split(/\n/).map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const AM = /(?:^|[^\d])(\d{1,4}(?:[.,\s]\d{3})*[.,]\s?\d{2})(?!\d)/g;
+  const amts = l => { const o = []; let m; AM.lastIndex = 0; while ((m = AM.exec(l))) { const v = parseAmt(m[1].replace(/\s/g, "").replace(/^(\d+)[.,](\d{3})[.,](\d{2})$/, "$1$2.$3")); if (v > 0 && v < 100000) o.push(v); } return o; };
+  const TOT = /\b(grand total|total|amount due|amount|balance due|balance|summe|gesamt(?:betrag)?|zu zahlen|betrag|bar|visa|mastercard|debit)\b/i, NOT = /(sub-?\s?total|zwischensumme|tax|gst|pst|hst|mwst|tip|change|rückgeld|cash back|saved|savings|discount)/i;
+  let amt = null, how = "";
+  for (const pri of [/\b(grand total|total|amount due|balance due|summe|gesamtbetrag|gesamt|zu zahlen)\b/i, TOT]) {
+    const cand = lines.filter(l => pri.test(l) && !NOT.test(l)).map(l => amts(l)).filter(a => a.length).map(a => a[a.length - 1]);
+    if (cand.length) { amt = Math.max(...cand); how = "Summe"; break; }
+  }
+  if (amt == null) { const all = lines.flatMap(l => NOT.test(l) ? [] : amts(l)); if (all.length) { amt = Math.max(...all); how = "größter Betrag"; } }
+  const D = findDates(lines.join("\n"), year).filter(d => d.iso >= (year - 1) + "-01-01" && d.iso <= (year + 1) + "-12-31");
+  const curm = (lines.join(" ").match(/\b(CAD|USD|EUR)\b|€|CA\$|C\$|US\$/) || [])[0] || "";
+  return { amt, date: D.length ? D[0].iso : "", how, cur: /€|EUR/.test(curm) ? "EUR" : /CAD|CA\$|C\$/.test(curm) ? "CAD" : /USD|US\$/.test(curm) ? "USD" : "" };
+}
+A.rcpt = el => {
+  const r = el.closest(".sh-b"), f = r._rcptPhoto && r._rcptPhoto();
+  if (f) return rcptRun(r, f);
+  r.querySelector("[data-rcpt]").click();
+};
+async function rcptRun(r, file) {
+  const btn = r.querySelector("#rcptB"), lab = btn.querySelector("span"), set = t => { lab.textContent = t; };
+  if (btn.disabled) return;
+  btn.disabled = true; set("Lese Beleg …");
+  try {
+    const w = await ocrWorker(m => { if (m.status === "recognizing text") set("Lese Beleg … " + Math.round((m.progress || 0) * 100) + " %"); else if (/load|initializ/.test(m.status || "")) set("Lade Texterkennung …"); });
+    const img = await prepImg(file), { data } = await w.recognize(img);
+    const t = trip(), res = parseReceipt(data.text, +t.d0.slice(0, 4));
+    if (res.amt == null) { set("Beleg lesen"); toast("Kein Betrag erkannt. Bitte von Hand eintragen."); return; }
+    const a = r.querySelector('[name="amt"]'); a.value = nf(res.amt); a.classList.add("sugg"); a.dispatchEvent(new Event("input", { bubbles: true }));
+    if (res.cur && r.querySelector(`[data-a="pick"][data-n="cur"][data-v="${res.cur}"]`) && fv(r, "cur") !== res.cur) r.querySelector(`[data-a="pick"][data-n="cur"][data-v="${res.cur}"]`).click();
+    if (res.date) { const d = r.querySelector('[name="date"]'); if (d) { d.value = res.date; d.classList.add("sugg"); d.dispatchEvent(new Event("change", { bubbles: true })); } }
+    set("Vorschlag: " + nf(res.amt) + (res.date ? " · " + fD(res.date) : ""));
+    haptic(); toast("Vorschlag vom Beleg (" + res.how + "). Bitte prüfen.");
+  } catch (e) { set("Beleg lesen"); toast(navigator.onLine ? "Texterkennung gerade nicht möglich" : "Texterkennung braucht beim ersten Mal Internet"); }
+  finally { btn.disabled = false; }
+}
+
 /* ---------- F7: Tagesbudget je Kategorie ---------- */
 function catDayCard(compact) {
   const L = catBudgets();
@@ -224,6 +292,7 @@ export function expSheet(id, pre = {}) {
   const cats = t.lists.cats;
   const body = `<div class="amt"><input name="amt" inputmode="decimal" placeholder="0" value="${id ? nf(x.amt) : ""}" autofocus aria-label="Betrag" autocomplete="off"><span class="cu" id="cuL">${esc(curSym(x.cur))}</span></div>
   <p class="sm muted" id="conv" style="text-align:center;min-height:20px"></p>
+  <div class="rcpt"><button type="button" class="gbtn" data-a="rcpt" id="rcptB">${ic("receipt", "s")}<span>Beleg lesen</span></button><input type="file" accept="image/*" capture="environment" hidden data-rcpt="1"></div>
   <input type="hidden" name="cur" value="${esc(x.cur)}">${isFx(FX.code) || isFx(x.cur) ? `<div class="seg" style="max-width:220px;margin:8px auto 14px">${[isFx(x.cur) ? x.cur : FX.code, "EUR"].map(c => `<button type="button" class="${x.cur === c ? "on" : ""}" data-a="pick" data-n="cur" data-v="${esc(c)}">${esc(curSym(c))}</button>`).join("")}</div>` : `<div style="height:10px"></div>`}
   <span class="f"><span>Kategorie</span></span><input type="hidden" name="cat" value="${esc(x.cat)}"><div class="catg" data-pick="cat">${cats.map(c => `<button type="button" class="${c === x.cat ? "on" : ""}" data-a="pick" data-n="cat" data-v="${esc(c)}">${ic(CAT_ICON[c] || "tag")}${esc(c)}</button>`).join("")}</div>
   <span class="f"><span>Bezahlt von</span></span>${picks("who", whoList(x.who), x.who, v => NAME(v) + (v === me ? " (ich)" : ""))}
@@ -242,6 +311,9 @@ export function expSheet(id, pre = {}) {
       // Zahlungsmittel „Bar …“ schaltet „Bar bezahlt“ mit um
       r.addEventListener("k27:pick", e => { if (e.detail && e.detail.n === "pm") { const c = r.querySelector('[name="bar"]'); if (c) c.checked = /^bar\b/i.test(e.detail.v || ""); } });
       const bl = r.querySelector('[name="beleg"]'); if (bl) bl.onchange = () => { r.querySelector("#belegL").textContent = bl.files.length ? "Foto ausgewählt ✓" : "Belegfoto aufnehmen"; };
+      // F6: Beleg lesen. Vorhandenes Foto (Kamera-Knopf oder Belegfeld) zuerst, sonst neues Foto
+      r._rcptPhoto = () => (bl && bl.files[0]) || photo || null;
+      const ri = r.querySelector("[data-rcpt]"); ri.onchange = () => { const f = ri.files[0]; ri.value = ""; if (f) { if (bl && !bl.files.length) { try { const dt = new DataTransfer(); dt.items.add(f); bl.files = dt.files; bl.onchange(); } catch (e) { } } rcptRun(r, f); } };
     },
     save: async r => {
       const amt = parseAmt(fv(r, "amt"));

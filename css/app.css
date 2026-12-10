@@ -787,3 +787,64 @@ body:has(.scrim.in) .toast:not(.in){opacity:0;pointer-events:none}
 .wmap circle.b{fill:var(--acc)}
 .stat .lg{width:10px;height:10px;border-radius:3px;display:inline-block;background:var(--acc)}
 .stat .lg.p{background:color-mix(in srgb,var(--acc) 38%,transparent)}
+/* ---------- Paket B ---------- */
+/* F10: Umfragen */
+.poll .pq{font-size:19px;font-weight:700;letter-spacing:-.2px;line-height:1.25}
+.poll .ps{margin:4px 0 10px}
+.popts{display:flex;flex-direction:column;gap:8px}
+.popt{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:14px;background:var(--fill);color:inherit;transition:background .15s,transform .15s}
+.popt:active{transform:scale(.985)}
+.popt.on{background:color-mix(in srgb,var(--acc) 16%,var(--fill));box-shadow:inset 0 0 0 1.5px var(--acc)}
+.popt .pr{display:flex;align-items:center;gap:10px}
+.popt .pk{width:22px;height:22px;flex:none;border-radius:50%;border:1.5px solid var(--faint);display:grid;place-items:center;color:var(--onacc)}
+.popt .pk.sq{border-radius:7px}
+.popt.on .pk{background:var(--acc);border-color:var(--acc)}
+.popt .pk svg{width:14px;height:14px}
+.popt .pt{flex:1;font-size:16px;font-weight:550}
+.popt .pn{font-size:14px;font-variant-numeric:tabular-nums;color:var(--mut)}
+.popt .pbar{display:block;height:6px;border-radius:3px;background:var(--fill2);margin:8px 0 0 32px;overflow:hidden}
+.popt .pbar i{display:block;height:100%;border-radius:3px;background:var(--acc);transition:width .5s var(--ease)}
+.popt .pw{display:block;margin:5px 0 0 32px;font-size:13px;color:var(--mut)}
+.popt[disabled]{opacity:1}
+.poll.closed .popt:not(.win) .pbar i{background:var(--faint)}
+.popt.win .pt{font-weight:700}
+.poll .pa{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:10px}
+.poll .pa .lnk{font-size:15px;font-weight:600}
+/* F21: Scannen */
+.scan{position:fixed;inset:0;z-index:9000;background:#000;color:#fff;display:flex;flex-direction:column;opacity:0;transition:opacity .25s}
+.scan.in{opacity:1}
+.scan .sc-h{display:flex;align-items:center;justify-content:space-between;padding:calc(var(--safe-t) + 8px) 12px 8px}
+.scan .sc-h b{font-size:17px;font-weight:650}
+.scan .gbtn{background:rgba(255,255,255,.16);color:#fff}
+.scan .gbtn.arm{background:var(--red)}
+.scan .sc-b{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 16px}
+.scan .sc-f{padding:10px 16px calc(var(--safe-b) + 14px);display:flex;flex-direction:column;gap:10px}
+.scan .sc-f>.btn+.btn{margin-top:0}
+.scan .sc-f:has(> .btn.t + .btn){flex-direction:row}
+.scan .sc-f .btn{flex:1}
+.scan .sc-row{display:flex;gap:10px}
+.scan .sc-row .btn{flex:1;margin:0}
+.scan .sc-wait{text-align:center;color:rgba(255,255,255,.8);max-width:300px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.scan .sc-crop{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;touch-action:none}
+.scan .sc-img{max-width:100%;max-height:100%;display:block}
+.scan .sc-q{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.scan .sc-q polygon{fill:color-mix(in srgb,var(--acc) 18%,transparent);stroke:var(--acc);stroke-width:2}
+.scan .sc-k{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;touch-action:none;cursor:grab;display:grid;place-items:center}
+.scan .sc-k::after{content:"";width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px var(--acc),0 4px 12px rgba(0,0,0,.5);transition:transform .15s}
+.scan .sc-k.drag::after{transform:scale(1.35)}
+.scan .sc-prev{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+.scan .sc-pg{max-width:100%;max-height:100%;border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.6);background:#fff}
+.scan .sc-th{display:flex;gap:8px;overflow-x:auto;width:100%;padding:12px 0 0}
+.scan .sc-t{position:relative;flex:none;height:64px;border-radius:6px;overflow:hidden;opacity:.7}
+.scan .sc-t.on{opacity:1;box-shadow:0 0 0 2px var(--acc)}
+.scan .sc-t canvas{height:64px;width:auto;display:block}
+.scan .sc-t i{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.6);display:grid;place-items:center}
+.scan .sc-mode{background:rgba(255,255,255,.14)}
+.scan .sc-mode button{color:#fff}
+.scan .sc-mode button.on{background:rgba(255,255,255,.3);color:#fff}
+.scan .btn.t{background:rgba(255,255,255,.16);color:#fff}
+/* F6: Beleg lesen */
+.rcpt{display:flex;justify-content:center;margin:-4px 0 8px}
+.rcpt .gbtn{font-size:14px;gap:6px}
+.rcpt .gbtn[disabled]{opacity:.7}
+.i.sugg,.amt input.sugg{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--acc) 60%,transparent);border-radius:10px}
