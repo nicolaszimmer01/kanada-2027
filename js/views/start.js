@@ -236,7 +236,10 @@ export { S };
 export function vNews() {
   const t = tripOf(); let h = head("Neuigkeiten");
   if (!t) return { title: "Neuigkeiten", html: h };
-  const since = new Date(Date.now() - 30 * 864e5).toISOString(), seen = dev.get("news." + t.id, "");
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  // „neu“ bezieht sich auf den Stand beim Öffnen der Seite, auch wenn sie danach neu gezeichnet wird
+  const c = vNews.c, seen = c && c[0] === t.id && Date.now() - c[2] < 120000 ? c[1] : dev.get("news." + t.id, "");
+  vNews.c = [t.id, seen, Date.now()];
   const ch = changedIn(S.scope, since).filter(x => NK[x.kind]).sort((a, b) => b.u.localeCompare(a.u)).slice(0, 80), who = newsWho(t);
   if (!ch.length) return { title: "Neuigkeiten", html: h + `<div class="card pastE">${ic("bell")}<p>Hier erscheint, was die anderen Mitreisenden eintragen oder ändern.</p></div><a class="btn t" href="#verlauf" style="margin-top:12px">${ic("timeline")}Ganzer Verlauf</a>` };
   const td = todayISO(), wk = new Date(Date.now() - 7 * 864e5).toISOString();

@@ -170,7 +170,7 @@ function dayInner(d, W = cfg("weather").days || {}) {
     const ex = exps().filter(x => x.date === d), s = ex.reduce((a, x) => a + expE(x), 0), w = W[d];
     const crCls = cr ? ` cr cr-${cr.pos}` : "", crSt = cr ? ` style="--cc:${btc("Mietwagen")}"` : "";
     const crLbl = cr && cr.pos === "m" ? `<em class="cday" title="Mietwagen-Tag ${cr.i} von ${cr.n}">${ic("car", "s")}${cr.i}/${cr.n}</em>` : "";
-    h += `<div class="day${d === today ? " now" : ""}${crCls}${isNight && !night ? " nopen" : ""}" id="d${d}"${crSt}><div class="dl"><b>${d.slice(8)}</b><span>${wd(d)}</span>${crLbl}</div><div class="dc">
+    h += `<div class="day${d === today ? " now" : ""}${crCls}${isNight && !night ? " nopen" : ""}" id="d${d}"${crSt}><div class="dl" data-go="#tag/${d}" role="link" aria-label="Tag ${dd(trip().d0, d) + 1} öffnen"><b>${d.slice(8)}</b><span>${wd(d)}</span>${crLbl}</div><div class="dc">
       ${ev.map(e => `<a class="ev" style="--c:${btc(e.b.ty)};color:inherit" href="#buchung/${esc(e.b.id)}"><span class="tm">${e.tm || ic("clock", "s faint")}</span><span class="tx">${esc(e.t)}${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</span></a>`).join("")}
       ${bp.map(x => `<button class="night bpl" data-a="bpopen" data-id="${esc(x.b.id)}" data-fid="${esc(x.f.id)}">${ic("ticket", "s")}Bordkarte ${esc(x.leg ? x.leg.nr : "")} öffnen</button>`).join("")}
       ${isNight && night ? `<a class="night" href="#buchung/${esc(night.id)}">${ic("bed", "s")}${esc(night.t)}</a>` : ""}
@@ -207,7 +207,9 @@ export function vDays() {
   });
   if (mo) h += `</div></div>`;
   h += `<p class="cal-k"><span><i class="ev"></i>mit Buchung</span><span><i class="gap"></i>Unterkunft fehlt</span></p>`;
-  h += `<div class="sec">Alle Tage</div><div class="list">${ds.map(d => { const s = daySum(d, on); return `<a class="cell" href="#tag/${d}" id="d${d}" style="color:inherit"><span class="sp">${wd(d)}, ${fDs(d)}${d === today ? ` <span class="xs acc">heute</span>` : ""}<br><span class="xs muted">Tag ${s.n}${s.txt ? " · " + esc(s.txt) : ""}</span></span>${s.gap ? `<span class="pill w">Lücke</span>` : ""}${ic("right", "s chev")}</a>`; }).join("")}</div>`;
+  // Liste aller Tage bleibt wie bisher (Zeitstrahl mit Mietwagen-Balken, Wetter, Ausgaben), Datum öffnet das Tag-Detail
+  const W = cfg("weather").days || {};
+  h += `<div class="sec">Alle Tage</div>` + ds.map(d => dayInner(d, W)).join("");
   return { title: "Tage", html: h, fab: () => bookSheet(), after: () => { if (today >= t.d0 && today <= t.d1 && !vDays.scrolled) { vDays.scrolled = true; document.getElementById("d" + today)?.scrollIntoView({ block: "center" }); } } };
 }
 export function vDay(d) {
