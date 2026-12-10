@@ -164,7 +164,7 @@ textarea.i{min-height:96px;resize:vertical;line-height:1.4}
 select.i{background-image:linear-gradient(45deg,transparent 50%,var(--mut) 50%),linear-gradient(135deg,var(--mut) 50%,transparent 50%);
   background-position:calc(100% - 20px) 55%,calc(100% - 14px) 55%;background-size:6px 6px;background-repeat:no-repeat;padding-right:36px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 input[type=date].i,input[type=time].i,input[type=datetime-local].i{min-height:48px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .inl{display:flex;gap:8px;align-items:center}
 .inl .i{flex:1}
 .title-in{font-size:24px;font-weight:700;background:none;padding:6px 4px;border-radius:10px}
@@ -852,7 +852,7 @@ body:has(.scrim.in) .toast:not(.in){opacity:0;pointer-events:none}
 .dp-in{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important;overflow:hidden;clip:rect(0 0 0 0)}
 .dpk{display:flex!important;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;font-variant-numeric:tabular-nums;color:inherit}
 .dpk svg{color:var(--mut);flex:none}
-.dpk.empty span{color:var(--faint)}
+.dpk.dpk-e span{color:var(--faint)}
 .dp-scrim{position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.32);opacity:0;transition:opacity .25s}
 .dp-scrim.in{opacity:1}
 .dpop{position:fixed;left:0;right:0;bottom:0;z-index:86;max-width:440px;margin:0 auto;background:var(--card);border-radius:26px 26px 0 0;padding:14px 16px calc(var(--safe-b) + 14px);box-shadow:0 -10px 40px rgba(0,0,0,.25);transform:translateY(105%);transition:transform .32s var(--ease)}

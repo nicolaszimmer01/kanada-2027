@@ -255,7 +255,7 @@ function dpLabel(inp) {
   const b = inp._dpBtn; if (!b) return;
   const v = VDESC.get.call(inp);
   b.querySelector("span").textContent = v ? dmy(v) : (inp.getAttribute("placeholder") || "Datum wählen");
-  b.classList.toggle("empty", !v);
+  b.classList.toggle("dpk-e", !v); // nicht „empty“: das ist die Klasse für leere Bereiche
 }
 function upgradeDate(inp) {
   if (inp._dpBtn || inp.dataset.native != null) return;

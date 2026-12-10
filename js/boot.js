@@ -23,7 +23,9 @@
       if (gone) return; gone = true;
       setTimeout(function () { sp.classList.add("out"); setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 400); }, Math.max(0, 280 - (Date.now() - t0)));
     }
-    if (app && window.MutationObserver) { var mo = new MutationObserver(function () { mo.disconnect(); hide(); }); mo.observe(app, { childList: true }); }
+    // Mit Daten im Speicher zeichnet die App schon vor DOMContentLoaded: dann ist der Platzhalter (data-boot) weg und das Bild geht gleich.
+    if (app && !app.querySelector("[data-boot]")) hide();
+    else if (app && window.MutationObserver) { var mo = new MutationObserver(function () { mo.disconnect(); hide(); }); mo.observe(app, { childList: true }); }
     setTimeout(hide, 4000);
   });
 })();
