@@ -58,10 +58,22 @@ export function sheet(opt) {
   return el;
 }
 function dragClose(el, ...handles) {
-  let y0 = null, dy = 0;
-  const start = e => { y0 = e.touches[0].clientY; dy = 0; el.style.transition = "none"; };
-  const move = e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); el.style.transform = `translateY(${dy}px)`; e.preventDefault(); };
-  const end = () => { if (y0 == null) return; y0 = null; el.style.transition = ""; el.style.transform = ""; if (dy > 110) closeSheet(); };
+  // m1: Blatt folgt dem Finger, nach oben gummiartig gebremst; schnelles Wischen oder weites Ziehen schließt, sonst federt es zurück
+  let y0 = null, dy = 0, t0 = 0, vy = 0, ly = 0, lt = 0;
+  const start = e => { y0 = ly = e.touches[0].clientY; dy = 0; vy = 0; t0 = lt = performance.now(); el.style.transition = "none"; };
+  const move = e => {
+    if (y0 == null) return;
+    const y = e.touches[0].clientY, now = performance.now(), raw = y - y0;
+    if (now > lt) { vy = (y - ly) / (now - lt); ly = y; lt = now; }
+    dy = raw >= 0 ? raw : -Math.sqrt(-raw) * 2.2; el.style.transform = `translateY(${dy}px)`; e.preventDefault();
+  };
+  const end = () => {
+    if (y0 == null) return; y0 = null;
+    const flick = vy > 0.55 && dy > 24;
+    el.style.transition = "transform .42s cubic-bezier(.2,1.25,.35,1)"; el.style.transform = "";
+    setTimeout(() => { el.style.transition = ""; }, 430);
+    if (dy > 110 || flick) closeSheet();
+  };
   handles.forEach(h => { if (!h) return; h.addEventListener("touchstart", start, { passive: true }); h.addEventListener("touchmove", move, { passive: false }); h.addEventListener("touchend", end); });
 }
 /** Werte aus einem Bogen lesen */

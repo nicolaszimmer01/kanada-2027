@@ -7,7 +7,7 @@ import { toast, sheet, closeSheet, sheetOpen, gestures, contextMenu, actionSheet
 import { initNav, resetNav, go, goTab, back, canBack, cur, NAV } from "./nav.js";
 import { refreshRate, refreshWeather } from "./live.js";
 import { A, UI, saveUI, toggleClosed, hydrateThumbs, onUpload } from "./views/common.js";
-import { vStart, tickFlap, tickClocks } from "./views/start.js";
+import { vStart, vNews, tickFlap, tickClocks } from "./views/start.js";
 import { vTask, newTask, taskMenu, relMigrate } from "./views/tasks.js";
 import { vMoney, vCat, expSheet, expMenu, liveTip } from "./views/money.js";
 import { packSheet, packMenu, shopMenu, shopAdd, packDel } from "./views/pack.js";
@@ -15,7 +15,7 @@ import { vLists } from "./views/lists.js";
 import { pollMenu } from "./views/polls.js";
 import { vHist, cmtMenu } from "./views/social.js";
 import { vLook, vErrs } from "./views/look.js";
-import { vTrip, vBook, bookSheet, placeMenu } from "./views/trip.js";
+import { vTrip, vDays, vDay, vBook, bookSheet, placeMenu } from "./views/trip.js";
 import { vPlan, vAbl, vInfo, vDocs, vNotf, vMemo, vRate, vSearch, sosMenu, memoMenu, memoAdd, liveConv } from "./views/more.js";
 import { vTrips, vProfile, vTripSet, H } from "./views/home.js";
 import { pushCheck, pushRefresh } from "./push.js";
@@ -31,7 +31,7 @@ const ROUTES = {
   abflug: { v: vAbl, p: "#plan" }, infos: { v: vInfo, p: "#plan" }, dokumente: { v: vDocs, p: "#plan" },
   notfall: { v: vNotf, p: "#plan" }, merk: { v: vMemo, p: "#plan" },
   kurs: { v: vRate, p: "#plan" }, einstellungen: { v: vTripSet, p: "#plan" }, suche: { v: vSearch, p: "#plan" },
-  verlauf: { v: vHist, p: "#plan" }, kategorie: { v: vCat, p: "#geld" }
+  verlauf: { v: vHist, p: "#plan" }, kategorie: { v: vCat, p: "#geld" }, tage: { v: vDays, p: "#plan" }, tag: { v: vDay, p: "#tage" }, neuigkeiten: { v: vNews, p: "#start" }
 };
 /* Adressen aus Version 2.0 (Lesezeichen, Mitteilungen, Links in Daten): Listen-Reiter wählen bzw. Reise-Übersicht */
 const LISTS = { "#aufgaben": "task", "#packliste": "pack", "#einkauf": "shop" };

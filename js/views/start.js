@@ -1,10 +1,10 @@
 /* Start: Begrüßung, Klappzahl-Countdown, Ringe, Kacheln, Heute, Rückblick */
 import { esc, ic, fD, fDs, nf, eur, cad, todayISO, dd, wd, tzTime, pdt, wmo, haptic, FX, isFx, lookGet, rel, btc, dev } from "../core.js";
 import { cfg, setCfg, S, changedIn, tripOf } from "../store.js";
-import { trip, ME, NAME, PERS, persWith, phase, taskStats, packStats, docStats, money, rate, lucken, stats, dayEvents, exps, expE, paidBy, days, jetlagStep, main, offsetH, tasks, sortTasks, forMe, kmDriven } from "../model.js";
+import { trip, ME, NAME, PERS, persWith, phase, taskStats, packStats, docStats, money, rate, lucken, stats, dayEvents, exps, expE, paidBy, days, jetlagStep, main, offsetH, tasks, sortTasks, forMe, kmDriven, books } from "../model.js";
 import { A, UI, head } from "./common.js";
 import { BT } from "../core.js";
-import { bpToday } from "./trip.js";
+import { bpToday, ticket } from "./trip.js";
 
 export const TILES = { luecken: "Offene Lücken", wetter: "Wetter", stat: "Statistik", budget: "Budget", kurs: "Wechselkurs", uhren: "Uhren" };
 export function tileOrder() { const o = (main().tiles || []).filter(k => TILES[k]); Object.keys(TILES).forEach(k => { if (!o.includes(k)) o.push(k); }); return o; }
@@ -63,6 +63,57 @@ function progCard(td, tt, pd, pt, dd2, dt) {
   };
   return `<div class="card prog3">${one("#aufgaben", "Aufgaben", td, tt, "var(--r1)")}${one("#packliste", "Packliste", pd, pt, "var(--r2)", true)}${one("#dokumente", "Dokumente", dd2, dt, "var(--r3)")}</div>`;
 }
+
+
+/* ---------- Design 2.3: Widgets, Aktivitätsringe, Neuigkeiten-Zeile, Zeitleiste, nächste Buchung ---------- */
+function arc(v, col, r = 17, w = 5) {
+  const c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, v)), s = (r + w) * 2;
+  return `<svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true" style="transform:rotate(-90deg)"><circle cx="${s / 2}" cy="${s / 2}" r="${r}" fill="none" stroke="${col}" stroke-opacity=".18" stroke-width="${w}"/><circle class="rg" cx="${s / 2}" cy="${s / 2}" r="${r}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-off="${c * (1 - p)}"/></svg>`;
+}
+function widgets() {
+  const t = trip(), d = Math.max(0, dd(todayISO(), t.d0)), mo = money();
+  const tv = Math.max(0.04, 1 - d / 365);
+  const bv = mo.budget ? mo.plan / mo.budget : 0;
+  return `<div class="wg2"><a class="wg" href="#tage" aria-label="Noch ${d} Tage bis zum Abflug, zu den Tagen">${arc(tv, "var(--acc)")}${ic("right", "s wg-c")}<b class="cnt" data-n="${d}">${d}</b><span class="wg-l">${d === 1 ? "Tag" : "Tage"}</span><span class="wg-s">Abflug ${wd(t.d0)}, ${fDs(t.d0)}</span></a>
+  <a class="wg" href="#geld" aria-label="Budget, zum Geld">${`<span class="sq" style="--c:#30B05A">${ic("wallet")}</span>`}${ic("right", "s wg-c")}${mo.budget ? `<b><span class="cnt" data-n="${Math.round(bv * 100)}">${Math.round(bv * 100)}</span> %</b><span class="wg-l">Budget</span><span class="wg-s">${esc(eur(mo.plan))} von ${esc(eur(mo.budget))}</span>` : `<b>${esc(eur(mo.plan))}</b><span class="wg-l">eingeplant</span><span class="wg-s">noch kein Budget</span>`}</a></div>`;
+}
+function rings(td, tt, pd, pt, dd2, dt) {
+  const R = [["Aufgaben", td, tt, "var(--r1)", "#aufgaben"], ["Packliste", pd, pt, "var(--r2)", "#packliste"], ["Dokumente", dd2, dt, "var(--r3)", "#dokumente"]];
+  const S0 = 132, W = 12;
+  const svg = `<svg width="${S0}" height="${S0}" viewBox="0 0 ${S0} ${S0}" aria-hidden="true" style="transform:rotate(-90deg)">${R.map(([, a, b, col], i) => { const r = S0 / 2 - W / 2 - i * (W + 3), c = 2 * Math.PI * r, v = b ? a / b : 0; return `<circle cx="${S0 / 2}" cy="${S0 / 2}" r="${r}" fill="none" stroke="${col}" stroke-opacity=".2" stroke-width="${W}"/><circle class="rg" cx="${S0 / 2}" cy="${S0 / 2}" r="${r}" fill="none" stroke="${col}" stroke-width="${W}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-off="${c * (1 - Math.min(1, v))}"/>`; }).join("")}</svg>`;
+  return `<div class="card rings3">${svg}<div class="rg-l">${R.map(([l, a, b, col, h]) => `<a href="${h}" aria-label="${l}: ${b ? `${a} von ${b} erledigt` : "noch keine Einträge"}"><i style="background:${col}"></i><span>${l}</span><b>${b ? `${a}/${b}` : "–"}</b></a>`).join("")}</div></div>`;
+}
+function newsLine() {
+  const t = tripOf(); if (!t) return "";
+  const seen = dev.get("news." + t.id, "");
+  if (!seen) { dev.set("news." + t.id, new Date().toISOString()); return ""; }
+  const ch = changedIn(S.scope, seen).filter(x => NK[x.kind]).sort((a, b) => b.u.localeCompare(a.u));
+  if (!ch.length) return "";
+  const x = ch[0], who = newsWho(t), d = NK[x.kind];
+  return `<a class="card nwl" href="#neuigkeiten" style="color:inherit"><span class="sq" style="--c:#FF9500">${ic("bell")}</span><span class="sp"><b>${ch.length === 1 ? "1 Neuigkeit" : ch.length + " Neuigkeiten"}</b><br><span class="sm muted">${esc(who(x.b))} · ${esc(d[0])}${x.del ? " gelöscht" : ""} · ${esc(ago(x.u))}</span></span>${ic("right", "s chev")}</a>`;
+}
+const newsWho = t => uid => { const p = (t.people || []).find(q => q.uid === uid); return p ? p.name || NAME(p.person) : "Jemand"; };
+function nextLine() {
+  const open = sortTasks(tasks().filter(x => !x.done && forMe(x))).slice(0, 3);
+  if (!open.length) return "";
+  return `<div class="sec">Als Nächstes</div><div class="card tl">${open.map(x => { const [s, c] = rel(x.due); return `<a class="tl-i" href="#aufgabe/${esc(x.id)}"><i class="${c === "r" ? "r" : c === "w" ? "w" : ""}"></i><span class="sp">${s ? `<em class="${c === "r" ? "red" : c === "w" ? "warn" : "muted"}">${esc(s)}</em>` : ""}<b>${esc(x.t)}</b>${x.note ? `<span class="sm muted">${esc(String(x.note).slice(0, 60))}</span>` : ""}</span>${ic("right", "s chev")}</a>`; }).join("")}</div>`;
+}
+function nextBook() {
+  const now = todayISO(), b = books().filter(x => !x.ph && x.start && x.start.slice(0, 10) >= now).sort((a, c) => a.start.localeCompare(c.start))[0];
+  return b ? `<div class="sec">Nächste Buchung</div>${ticket(b)}` : "";
+}
+/** Zahlen zählen hoch (m5), außer bei reduzierter Bewegung */
+export function countUp(el) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  el.querySelectorAll(".cnt[data-n]").forEach(c => {
+    const n = +c.dataset.n; if (!(n > 0)) return;
+    const t0 = performance.now(), T = 700, k = "cnt:" + (c.closest("[href],[data-id]")?.getAttribute("href") || c.closest("[data-id]")?.dataset.id || "");
+    if (countUp.done.has(k)) return; countUp.done.add(k);
+    const step = t => { const p = Math.min(1, (t - t0) / T), e = 1 - Math.pow(1 - p, 3); c.textContent = Math.round(n * e); if (p < 1) requestAnimationFrame(step); };
+    c.textContent = "0"; requestAnimationFrame(step);
+  });
+}
+countUp.done = new Set();
 
 /* ---------- Kacheln ---------- */
 function clocks() {
@@ -159,24 +210,49 @@ export function vStart() {
   const sch = lookGet().style !== "farbig";
   let h = sch ? head(t.title, `${longSpan(t.d0, t.d1)} · ${days().length} Tage${PERS().length ? " · " + esc(PERS().map(NAME).join(", ")) : ""}`) : `${head(t.title)}<p class="hello">${greet()}, ${esc(NAME(me) || "ihr zwei")}</p>`;
   h += bpToday(); // F8: am Reisetag liegt die Bordkarte ganz oben
-  if (ph === "vor") h += sch ? countCard() : `<div class="card" style="padding:20px 10px 16px">${flapHTML()}<p class="cd-sub">bis zum Abflug am ${fD(t.d0)}${t.departLabel ? ", " + esc(t.departLabel) : ""}</p></div>`;
+  if (ph === "vor") h += sch ? widgets() : `<div class="card" style="padding:20px 10px 16px">${flapHTML()}<p class="cd-sub">bis zum Abflug am ${fD(t.d0)}${t.departLabel ? ", " + esc(t.departLabel) : ""}</p></div>`;
   else if (ph === "reise") h += `<div class="card"><span class="muted sm">Reisetag</span><div class="big" style="font-size:48px">${dd(t.d0, todayISO()) + 1} <span class="muted" style="font-size:22px">von ${days().length}</span></div></div>` + todayCard();
   else h += review();
-  h += newsCard();
+  h += sch ? "" : newsCard();
   const js = jetlagStep();
   if (js) h += `<a class="card row" href="#abflug" style="color:inherit">${ic("moon", "l")}<span class="sp"><b>Jetlag-Plan heute</b><br><span class="sm muted">${js} Std. später schlafen gehen und aufstehen</span></span>${ic("right", "s faint")}</a>`;
-  h += progCard(td, tt, pd, pt, dd2, dt);
-  if (ph !== "nach") h += nextUp();
+  if (sch) { h += rings(td, tt, pd, pt, dd2, dt) + newsLine(); if (ph !== "nach") h += nextLine() + nextBook(); }
+  else { h += progCard(td, tt, pd, pt, dd2, dt); if (ph !== "nach") h += nextUp(); }
   const hid = new Set(main().hidden || []), ord = tileOrder();
   h += `<div class="sec">Überblick <button data-a="tedit">${UI.edit ? "Fertig" : "Anpassen"}</button></div>`;
   ord.forEach((k, i) => {
     if (hid.has(k) && !UI.edit) return;
     h += `<div class="card tile${hid.has(k) ? " off" : ""}"><h3>${TILES[k]}${UI.edit ? `<span class="ed"><button class="gbtn ic" data-a="tmove" data-k="${k}" data-d="-1" aria-label="Nach oben"${i === 0 ? " disabled" : ""}>${ic("up", "s")}</button><button class="gbtn ic" data-a="tmove" data-k="${k}" data-d="1" aria-label="Nach unten"${i === ord.length - 1 ? " disabled" : ""}>${ic("down", "s")}</button><button class="gbtn ic" data-a="thide" data-k="${k}" aria-label="${hid.has(k) ? "Einblenden" : "Ausblenden"}">${ic(hid.has(k) ? "eyeoff" : "eye", "s")}</button></span>` : ""}</h3>${UI.edit && hid.has(k) ? `<p class="sm muted">Ausgeblendet</p>` : tile(k)}</div>`;
   });
-  return { title: t.title, html: h, after: el => requestAnimationFrame(() => el.querySelectorAll(".rg").forEach(c => c.style.strokeDashoffset = c.dataset.off)) };
+  return { title: t.title, html: h, after: el => { requestAnimationFrame(() => el.querySelectorAll(".rg").forEach(c => c.style.strokeDashoffset = c.dataset.off)); countUp(el); } };
 }
 
 A.tedit = () => { UI.edit = !UI.edit; };
 A.tmove = el => { const o = tileOrder(), k = el.dataset.k, i = o.indexOf(k), j = i + (+el.dataset.d); if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; setCfg("main", { tiles: o }); haptic(); };
 A.thide = el => { const h = new Set(main().hidden || []), k = el.dataset.k; h.has(k) ? h.delete(k) : h.add(k); setCfg("main", { hidden: [...h] }); };
 export { S };
+
+/* ---------- Neuigkeiten (Design 2.3): alle Änderungen der anderen als Zeitleiste, Heute / Diese Woche / Früher ---------- */
+export function vNews() {
+  const t = tripOf(); let h = head("Neuigkeiten");
+  if (!t) return { title: "Neuigkeiten", html: h };
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  // „neu“ bezieht sich auf den Stand beim Öffnen der Seite, auch wenn sie danach neu gezeichnet wird
+  const c = vNews.c, seen = c && c[0] === t.id && Date.now() - c[2] < 120000 ? c[1] : dev.get("news." + t.id, "");
+  vNews.c = [t.id, seen, Date.now()];
+  const ch = changedIn(S.scope, since).filter(x => NK[x.kind]).sort((a, b) => b.u.localeCompare(a.u)).slice(0, 80), who = newsWho(t);
+  if (!ch.length) return { title: "Neuigkeiten", html: h + `<div class="card pastE">${ic("bell")}<p>Hier erscheint, was die anderen Mitreisenden eintragen oder ändern.</p></div><a class="btn t" href="#verlauf" style="margin-top:12px">${ic("timeline")}Ganzer Verlauf</a>` };
+  const td = todayISO(), wk = new Date(Date.now() - 7 * 864e5).toISOString();
+  const grp = x => x.u.slice(0, 10) === td ? "Heute" : x.u >= wk ? "Diese Woche" : "Früher";
+  let last = "";
+  ch.forEach(x => {
+    const g = grp(x); if (g !== last) { h += `${last ? "</div>" : ""}<div class="sec">${g}</div><div class="card tl">`; last = g; }
+    const d = NK[x.kind], cm = x.kind === "cmt";
+    const href = cm ? (x.data.k === "task" ? "#aufgabe/" : "#buchung/") + encodeURIComponent(x.data.ref || "") : d[4].endsWith("/") ? d[4] + encodeURIComponent(x.id) : d[4];
+    const ttl = cm ? "„" + (x.data.txt || "") + "“" : x.data.t || x.data.note || x.data.q || d[0];
+    h += `<a class="tl-i" href="${esc(href)}"><i style="background:${d[3]}"></i><span class="sp"><em style="color:${d[3]}">${esc(ago(x.u))} · ${esc(who(x.b))}${seen && x.u > seen ? " · neu" : ""}</em><b>${esc(String(ttl).slice(0, 70))}${x.del ? " (gelöscht)" : ""}</b><span class="sm muted">${esc(d[0])}</span></span>${ic("right", "s chev")}</a>`;
+  });
+  h += `</div><a class="btn t" href="#verlauf" style="margin-top:12px">${ic("timeline")}Ganzer Verlauf</a>`;
+  dev.set("news." + t.id, new Date().toISOString());
+  return { title: "Neuigkeiten", html: h };
+}
