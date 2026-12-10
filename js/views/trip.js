@@ -1,5 +1,5 @@
 /* Reise: Zeitstrahl, Liste, Karte; Buchungen als Wallet-Tickets */
-import { esc, ic, fD, fDs, fT, wd, dd, nf, eur2, cad2, money as fmt, parseAmt, todayISO, tzTime, wmo, BT, BTO, CARPH, haptic, FX, isFx, curSym, tzOffsetH, btc } from "../core.js";
+import { esc, ic, fD, fDs, fT, wd, dd, nf, eur2, cad2, money as fmt, parseAmt, todayISO, tzTime, wmo, BT, BTO, CARPH, haptic, FX, isFx, curSym, tzOffsetH, btc, plural } from "../core.js";
 import { get, patch, add, remove, restore, cfg, S, FIRST, tripScope, addFile, fileBlob, tempLink } from "../store.js";
 import { trip, NAME, ME, PERS, persWith, gp, books, days, nights, openNights, rangeText, ranges, dayEvents, exps, expE, bookE, rate, places, isStay, STAY_F, stornoLight, depAmt, restAmt } from "../model.js";
 import { A, UI, head, seg, filesBlock, saveUI, safeBlob } from "./common.js";
@@ -146,7 +146,18 @@ function bpSection(b) {
 export function vTrip() {
   if (UI.rv !== "liste" && UI.rv !== "karte") return vDays();
   const on = openNights(), ns = nights();
-  const tt = { liste: "Buchungen", karte: "Karte" }[UI.rv];
+  // 2.5.1: Antippen einer Buchungsart in der Reise-Übersicht zeigt nur diese Art (UI.bt)
+  const BTN = { Hotel: "Unterkünfte", Flug: "Flüge" }, bt = UI.rv === "liste" && BTO.includes(UI.bt) ? UI.bt : "";
+  const tt = bt ? BTN[bt] || bt : { liste: "Buchungen", karte: "Karte" }[UI.rv];
+  if (bt) {
+    const n = books().filter(b => b.ty === bt).length;
+    let h = head(tt, bt === "Hotel" ? `${ns.length - on.length} von ${ns.length} Nächten gebucht` : plural(n, "Buchung", "Buchungen")), a = books().filter(b => b.ty === bt).sort((x, y) => (x.start || "z").localeCompare(y.start || "z"));
+    h += a.map(ticket).join("");
+    if (bt === "Hotel" && on.length) h += `<button class="btn g" data-a="newhotel" data-d="${on[0]}">${ic("plus")}${plural(on.length, "Nacht", "Nächte")} ohne Unterkunft</button>`;
+    if (!a.length && !(bt === "Hotel" && on.length)) h += `<div class="empty">${ic("info")}Noch keine ${esc(tt)}.</div>`;
+    h += `<div class="ws-more"><button data-a="rvgo" data-v="liste">Alle Buchungen (${books().length})</button></div>`;
+    return { title: tt, html: h, fab: () => bookSheet(null, { ty: bt }) };
+  }
   let h = head(tt, UI.rv === "liste" ? `${books().length} Buchungen · ${ns.length - on.length} von ${ns.length} Nächten gebucht` : "Orte und Unterkünfte");
   if (UI.rv === "karte") return { title: tt, html: h + mapView(), fab: () => placeSheet(), fabT: "Ort auf der Karte", after: initMap };
   if (UI.rv === "liste") {

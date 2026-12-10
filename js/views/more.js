@@ -27,7 +27,7 @@ export function vPlan() {
   const fs = up("Flug"); if (fs.length) { const f = nx(fs), lg = (f.legs || [])[0]; stack.push(["Flug", "Flüge", lg && lg.from ? `${esc(lg.from)} → ${esc((f.legs[f.legs.length - 1] || {}).to || "")} · ${wd(f.start.slice(0, 10))}, ${fDs(f.start.slice(0, 10))}` : esc(f.t), ""]); }
   // Änderung Design (2.5): statt Wallet-Stapel eine ruhige Liste, Farbe nur im Symbol, Status als Pille rechts
   const BI = { Hotel: "bed", Mietwagen: "car", Flug: "plane" };
-  const W = stack.length ? `<div class="sec">Buchungen</div><div class="list bkl">${stack.map(([ty, l, sub, tag]) => `<button class="cell" data-a="rvgo" data-v="liste" style="width:100%;text-align:left">${sq(BI[ty], btc(ty))}<span class="sp"><span class="bt">${l}</span><span class="bs">${sub}</span></span>${tag ? `<span class="pill w">${tag}</span>` : ""}${ic("right", "s chev")}</button>`).join("")}</div><div class="ws-more"><button data-a="rvgo" data-v="liste">Alle Buchungen${bs.length ? " (" + bs.length + ")" : ""}</button></div>` : "";
+  const W = stack.length ? `<div class="sec">Buchungen</div><div class="list bkl">${stack.map(([ty, l, sub, tag]) => `<button class="cell" data-a="rvgo" data-v="liste" data-t="${ty}" style="width:100%;text-align:left">${sq(BI[ty], btc(ty))}<span class="sp"><span class="bt">${l}</span><span class="bs">${sub}</span></span>${tag ? `<span class="pill w">${tag}</span>` : ""}${ic("right", "s chev")}</button>`).join("")}</div><div class="ws-more"><button data-a="rvgo" data-v="liste">Alle Buchungen${bs.length ? " (" + bs.length + ")" : ""}</button></div>` : "";
   let h = `${head("Reise")}<a class="srch" href="#suche">${ic("search", "s")}<span>Buchungen, Orte, Dateien</span></a>${W}
   <div class="ptiles"><a class="ptile" href="#tage" style="color:inherit">${sq("cal", "#FF3B30")}<b>Tage</b><span>${dd(t.d0, t.d1) + 1} Tage${on ? " · " + on + (on === 1 ? " Lücke" : " Lücken") : ""}</span></a><button class="ptile" data-a="rvgo" data-v="karte">${sq("pin", "#34A853")}<b>Karte</b><span>${places().length ? plural(places().length, "Ort", "Orte") : "Orte und Unterkünfte"}</span></button></div>
   <div class="sec">Planung</div><div class="list">${stack.length ? "" : pbtn("rvgo", "plane", "#0A84FF", "Buchungen", "", ' data-v="liste"')}${pcell("#abflug", "clock", "#FF9500", "Abflugtag", A2.length ? `${A2.filter(x => x.done).length} von ${A2.length}` : "")}</div>
@@ -37,7 +37,7 @@ export function vPlan() {
   <p class="foot" style="text-align:center">${syncLine()}</p>`;
   return { title: "Reise", html: h };
 }
-A.rvgo = el => { UI.rv = el.dataset.v; saveUI(); go("#reise"); };
+A.rvgo = el => { UI.rv = el.dataset.v; UI.bt = el.dataset.t || ""; saveUI(); go("#reise"); };
 
 /* ---------- Abflugtag ---------- */
 export function vAbl() {
