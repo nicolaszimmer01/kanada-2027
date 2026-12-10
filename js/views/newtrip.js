@@ -59,9 +59,9 @@ const draft = () => { const d = dev.get(DK(), null); return d && d.at && Date.no
 
 /** Wer darf anlegen: Verwalter immer, alle anderen ab SQL v4 (B6), im Probebetrieb alle */
 export const canNewTrip = () => S.role === "admin" || S.mode !== "cloud" || !!S.tripNewAll;
-/** Konten, die man mitnehmen kann: Verwalter sehen alle, alle anderen nur Leute aus gemeinsamen Reisen */
+/** Konten, die man mitnehmen kann: Verwalter sehen alle Verwalter (wie bisher, Gäste kommen über die Reise-Einstellungen dazu), alle anderen nur Leute aus gemeinsamen Reisen */
 function companions() {
-  if (S.role === "admin" && S.people.length) return S.people.filter(p => p.uid && p.uid !== S.uid).map(p => ({ uid: p.uid, name: p.name || p.email || "Konto" }));
+  if (S.role === "admin" && S.people.length) return S.people.filter(p => p.uid && p.uid !== S.uid && p.role === "admin").map(p => ({ uid: p.uid, name: p.name || p.email || "Konto" }));
   const m = new Map();
   S.trips.filter(t => !t.deleted).forEach(t => (t.people || []).forEach(p => { if (p.uid && p.uid !== S.uid && !m.has(p.uid)) m.set(p.uid, { uid: p.uid, name: p.name || p.person || "Konto" }); }));
   return [...m.values()];
