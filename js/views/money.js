@@ -304,7 +304,7 @@ export function expSheet(id, pre = {}) {
   ${id ? `<div class="card" style="margin-top:16px;background:var(--fill)"><h3>Beleg</h3>${filesBlock(x, "Beleg hinzufügen")}</div><button type="button" class="btn d" style="margin-top:12px" data-a="expdel" data-id="${esc(id)}">${ic("trash")}Ausgabe löschen</button>`
       : `<label class="btn t" style="margin-top:16px">${ic("camera")}<span id="belegL">${photo ? "Foto ausgewählt ✓" : "Belegfoto aufnehmen"}</span><input type="file" accept="image/*" capture="environment" name="beleg" hidden></label>`}`;
   sheet({
-    title: id ? "Ausgabe" : "Neue Ausgabe", body,
+    title: id ? "Ausgabe" : (pre.title || "Neue Ausgabe"), body,
     onOpen: r => {
       const upd = () => { const v = parseAmt(fv(r, "amt")), cur = fv(r, "cur"); r.querySelector("#cuL").textContent = curSym(cur); r.querySelector("#ccW").hidden = !isFx(cur); r.querySelector("#conv").textContent = v > 0 && isFx(FX.code) ? (isFx(cur) ? "≈ " + eur2(v / rate()) : "≈ " + cad2(v * rate())) : ""; };
       r.addEventListener("input", upd); r.addEventListener("k27:pick", upd); upd();
@@ -329,7 +329,7 @@ export function expSheet(id, pre = {}) {
       else if (photo && !id) o.files = [await addFile(photo)];
       if (pre.bid) o.bid = pre.bid;
       if (pre.tid) o.tid = pre.tid;
-      if (id) patch(id, o); else { const nid = add("exp", o); if (pre.tid && nid) patch(pre.tid, { exp: nid }); }
+      if (id) patch(id, o); else { const nid = add("exp", o); if (pre.tid && nid) patch(pre.tid, { exp: nid }); if (pre.after) return void pre.after(nid); }
       toast(id ? "Gespeichert" : "Ausgabe erfasst");
     }
   });

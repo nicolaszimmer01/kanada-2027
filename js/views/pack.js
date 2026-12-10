@@ -131,7 +131,7 @@ export function vShop() {
   h += `<form class="srch" data-form="shop" style="padding-right:4px">${ic("plus", "s muted")}<input class="i" name="shopt" placeholder="Was muss ${p === me ? "ich" : esc(NAME(p))} kaufen?" maxlength="80" autocomplete="off" enterkeyhint="done"><button class="gbtn ic acc" type="submit" aria-label="Hinzufügen" style="height:36px;min-width:36px;width:36px">${ic("check", "s")}</button></form>`;
   if (!open.length && !fromP.length && !dn.length) h += emptyState("cart", "Noch nichts zu kaufen", "Was ihr vor der Reise oder vor Ort noch besorgen wollt. Packstücke mit „noch kaufen“ erscheinen hier von selbst.", "Ersten Einkauf eintragen", "shopfocus");
   if (open.length || fromP.length) h += `<div class="list">${open.map(x => swRow(`<div class="it" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="shopdone" data-lp="shop">${ck(false, "shopdone", x.id)}<div class="tx"><div class="t">${esc(x.t)}</div></div></div>`)).join("")}${fromP.map(x => swRow(`<div class="it" data-k="${esc(x.id)}" data-id="${esc(x.id)}" data-sw="bought">${ck(false, "bought", x.id)}<div class="tx"><div class="t">${esc(x.t)}</div><div class="s">aus der Packliste · ${esc(x.cat)}</div></div></div>`)).join("")}</div>`;
-  if (dn.length) h += `<div class="gh"><b>Gekauft</b><button class="sm" style="color:var(--acc);font-weight:600" data-a="shopclear" data-p="${esc(p)}">Entfernen</button></div><div class="list">${dn.map(x => `<div class="it dn" data-k="${esc(x.id)}">${ck(true, "shopdone", x.id)}<div class="tx"><div class="t">${esc(x.t)}</div></div></div>`).join("")}</div>`;
+  if (dn.length) h += `<div class="gh"><b>Gekauft</b><span style="display:flex;gap:4px"><button class="sm" style="color:var(--acc);font-weight:600;min-height:44px;padding:0 8px" data-a="shopexp" data-p="${esc(p)}">Abschließen</button><button class="sm" style="color:var(--acc);font-weight:600;min-height:44px;padding:0 8px" data-a="shopclear" data-p="${esc(p)}">Entfernen</button></span></div><div class="list">${dn.map(x => `<div class="it dn" data-k="${esc(x.id)}">${ck(true, "shopdone", x.id)}<div class="tx"><div class="t">${esc(x.t)}</div></div></div>`).join("")}</div>`;
   return { title: "Einkaufsliste", html: h, fab: () => document.querySelector('[name="shopt"]')?.focus() };
 }
 export function shopAdd(form) {
@@ -149,3 +149,13 @@ export function shopMenu(row) {
 export { saveUI };
 A.packnew = () => packSheet();
 A.shopfocus = () => { const t = document.querySelector('[name="shopt"]'); if (t) t.focus(); };
+
+/* R21: „Abschließen“ fragt nach der Summe, legt die Ausgabe an und räumt die gekauften Einträge weg */
+A.shopexp = el => {
+  const p = el.dataset.p, dn = shops().filter(x => x.for === p && x.done), ids = dn.map(x => x.id);
+  if (!ids.length) return;
+  let note = "Einkauf: " + dn.map(x => x.t).join(", "); if (note.length > 80) note = note.slice(0, 79) + "…";
+  const cats = trip().lists.cats || [];
+  expSheet(null, { title: "Einkauf abschließen", note, who: p, cat: cats.includes("Lebensmittel") ? "Lebensmittel" : (cats.includes("Sonstiges") ? "Sonstiges" : cats[0]),
+    after: nid => { ids.forEach(remove); toast("Ausgabe erfasst, Einkauf abgeschlossen", { undo: () => { ids.forEach(restore); if (nid) remove(nid); } }); } });
+};

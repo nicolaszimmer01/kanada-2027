@@ -3,7 +3,7 @@ import { esc, ic, fD, fDs, nf, todayISO, dd, addDays, wd, THEMES, applyTheme, de
 import { S, inScope, allIn, cfgIn, addIn, patch, patchIn, getIn, removeIn, restoreIn, userScope, scopes, cfg, setCfg, tripScope, tripOf, tripNew, tripSet, tripMember, setName, setNameOf, syncNow, cacheAllFiles, pendingUploads, logout } from "../store.js";
 import { trip, ME, NAME, main, exps, pays, books, PDOC_SUG, pdocsIn, pdocCheck, money, nights, kmDriven } from "../model.js";
 import { MAP_W, MAP_H, REST, SHAPES, DOTS, CEN } from "../worldmap.js";
-import { A, UI, head, sq, filesBlock, emptyState } from "./common.js";
+import { A, UI, head, sq, filesBlock, emptyState, installBlock } from "./common.js";
 import { errList } from "../errlog.js";
 import { lookLabel } from "./look.js";
 import { sheet, fv, toast, actionSheet, closeSheet } from "../ui.js";
@@ -321,7 +321,8 @@ A.tminv = () => {
   <ol class="steps"><li>Im Supabase-Dashboard unter Authentication, Users auf „Add user“ tippen. E-Mail und ein Passwort eintragen, „Auto Confirm User“ eingeschaltet lassen.</li>
   <li>Im SQL Editor diesen Befehl ausführen, vorher Vorname und E-Mail anpassen:<pre class="card code inv">${esc(NEWSQL)}</pre><button type="button" class="btn t" data-a="copy" data-v="${esc(NEWSQL)}">${ic("copy")}Befehl kopieren</button></li>
   <li>App neu öffnen. Das Konto steht dann oben unter „Vorhandene Konten“.</li>
-  <li>Die Person meldet sich mit E-Mail und Passwort an. Sie ist Gast: Sie sieht nur Reisen, zu denen ihr sie hinzufügt, und kann keine Reisen anlegen oder Leute einladen.</li></ol>`;
+  <li>Die Person meldet sich mit E-Mail und Passwort an. Sie ist Gast: Sie sieht nur Reisen, zu denen ihr sie hinzufügt, und kann keine Reisen anlegen oder Leute einladen.</li>
+  <li>Danach legt sie die App auf den Home-Bildschirm:${installBlock()}</li></ol>`;
   sheet({ title: "Person hinzufügen", body });
 };
 A.tmadd = async el => {
@@ -447,7 +448,7 @@ export function vProfile() {
     h += `<div class="card"><h3>Daten</h3><p class="sm">${syncText()}</p>${pu ? `<p class="sm warn" style="margin-top:6px">${pu} Datei${pu > 1 ? "en warten" : " wartet"} auf das Hochladen.</p>` : ""}<div class="btns"><button class="btn t" data-a="syncnow">${ic("refresh")}Abgleichen</button><button class="btn t" data-a="cacheall">${ic("download")}Dateien offline</button></div></div>`;
   }
   h += pushCard();
-  h += `<div class="card"><h3>App auf den Home-Bildschirm</h3><ol class="sm" style="padding-left:20px;margin:0;line-height:1.6"><li>Die Adresse der App in Safari öffnen.</li><li>Auf „…“ neben der Adressleiste tippen, dann „Teilen“.</li><li>„Zum Home-Bildschirm“ wählen.</li><li>„Als Web-App öffnen“ eingeschaltet lassen und „Hinzufügen“.</li></ol></div>
+  h += `<div class="card"><h3>App auf den Home-Bildschirm</h3>${installBlock()}</div>
   ${S.mode === "cloud" ? `<button class="btn d" data-a="logout">${ic("logout")}Abmelden</button>` : ""}
   <p class="foot" style="text-align:center;margin-top:16px">Reisen · Version ${VERSION}</p>`;
   return { title: "Profil", html: h };

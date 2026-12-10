@@ -87,3 +87,19 @@ export function safeBlob(b, f) {
   return b && OPEN_OK[t] ? new Blob([b], { type: t }) : null;
 }
 export { esc, ic };
+
+/* F16: Anleitung „App auf den Home-Bildschirm“ für iPhone und Android, startet mit dem eigenen Gerät */
+const INST = {
+  ios: ["Die Adresse der App in Safari öffnen.", "Auf „…“ neben der Adressleiste tippen, dann „Teilen“.", "„Zum Home-Bildschirm“ wählen.", "„Als Web-App öffnen“ eingeschaltet lassen und „Hinzufügen“."],
+  and: ["Die Adresse der App in Chrome öffnen.", "Oben rechts auf „⋮“ tippen.", "„Zum Startbildschirm hinzufügen“ wählen, dann „Installieren“. Heißt der Eintrag „App installieren“, diesen nehmen.", "Die App danach immer über das neue Symbol öffnen."]
+};
+export function installBlock() {
+  const a = /Android/i.test(navigator.userAgent || "");
+  const ol = k => `<ol class="steps" data-inst="${k}"${(k === "and") === a ? "" : " hidden"} style="margin-top:0">${INST[k].map(t => `<li>${esc(t)}</li>`).join("")}</ol>`;
+  return `<div class="seg" role="tablist" style="max-width:260px">${[["ios", "iPhone"], ["and", "Android"]].map(([k, l]) => `<button type="button" role="tab" aria-selected="${(k === "and") === a}" class="${(k === "and") === a ? "on" : ""}" data-a="instos" data-v="${k}" style="min-height:36px">${l}</button>`).join("")}</div>${ol("ios")}${ol("and")}`;
+}
+A.instos = el => {
+  const r = el.closest(".card, .sh-b") || document;
+  r.querySelectorAll("[data-a=instos]").forEach(b => { const on = b === el; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+  r.querySelectorAll("[data-inst]").forEach(o => { o.hidden = o.dataset.inst !== el.dataset.v; });
+};
