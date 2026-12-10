@@ -42,7 +42,8 @@ export function splitOf(x) { const s = x.split; if (Array.isArray(s)) return s.l
 /** Für wen eine bezahlte Buchung ist */
 export function bookParts(b) { if (b.shared === false) return [b.who]; return Array.isArray(b.split) && b.split.length ? b.split : gp(); }
 /** Frist relativ zur Reise (R4): rel = Tage ab Abflugtag (negativ = davor). due bleibt als Datum gespeichert (Push-Job, Kalender). */
-export const relOf = x => typeof x.rel === "number" && isFinite(x.rel) ? x.rel : null;
+/* Angezeigt wird der Abstand des gespeicherten Datums zum Abflug: so passen Text und Datum immer zusammen, auch wenn rel veraltet ist. */
+export const relOf = x => typeof x.rel === "number" && isFinite(x.rel) ? (/^\d{4}-\d\d-\d\d$/.test(x.due || "") ? dd(trip().d0, x.due) : x.rel) : null;
 export function relText(r) { if (r == null) return ""; const a = Math.abs(r); return r === 0 ? "am Abflugtag" : (a === 1 ? "1 Tag " : a + " Tage ") + (r < 0 ? "vor Abflug" : "nach Abflug"); }
 /** Für wen eine Aufgabe ist: leer heißt alle */
 export const taskAs = x => Array.isArray(x.as) ? x.as.filter(Boolean) : x.as ? [x.as] : [];

@@ -100,8 +100,17 @@ A.tdone = (el, id) => toggleTask(id, el.classList.contains("ck") ? el : el.query
 A.star = (el, id) => { const x = get(id); patch(id, { star: !x.star }); haptic(); };
 A.tdel = async (el, id) => { if (!(await confirmDel("Diese Aufgabe löschen?"))) return; remove(id); go("#listen"); toast("Aufgabe gelöscht", { undo: () => restore(id) }); };
 A.trelsw = (el, id) => { const x = get(id); if (!x || !x.due) return; haptic(); patch(id, { rel: relOf(x) != null ? null : dd(trip().d0, x.due) }); };
-/** Reisedatum geändert: mitwandernde Fristen neu setzen */
-export function shiftRel(d0) { tasks().forEach(x => { const r = relOf(x); if (r == null) return; const due = addDays(d0, r); if (due !== x.due) patch(x.id, { due }); }); }
+/** Reisedatum verschoben: mitwandernde Fristen um denselben Abstand verschieben. Rechnet vom gespeicherten Datum aus,
+    nicht vom gespeicherten rel: rel kann veraltet sein (Rückgängig im Verlauf, Umstellung auf zwei Geräten mit Offline-Änderung). */
+export function shiftRel(d0, oldD0) {
+  const delta = oldD0 && d0 ? dd(oldD0, d0) : 0;
+  tasks().forEach(x => {
+    if (relOf(x) == null || !/^\d{4}-\d\d-\d\d$/.test(x.due || "")) return;
+    const due = addDays(x.due, delta);
+    const rel = dd(d0, due);
+    if (due !== x.due || rel !== x.rel) patch(x.id, { due, rel });
+  });
+}
 /** Einmalig je Reise (Antwort 8): bestehende Fristen auf „relativ zur Reise“ umstellen. Erst wenn die Reise ganz geladen ist. */
 export function relMigrate() {
   if (cfg("main").relv || S.role !== "admin" || !trip().d0) return;

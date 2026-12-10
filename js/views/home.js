@@ -386,7 +386,7 @@ function tripSheet() {
       const curChanged = o.cur !== t.cur;
       const oldD0 = trip().d0;
       patch("cfg_trip", o, "cfg");
-      if (o.d0 !== oldD0) shiftRel(o.d0);
+      if (o.d0 !== oldD0) shiftRel(o.d0, oldD0);
       if (curChanged) refreshRate(true);
       toast("Gespeichert");
     }

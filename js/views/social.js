@@ -1,7 +1,7 @@
 /* Kommentare an Einträgen (F22) und Änderungsverlauf mit Rückgängig (F23) */
-import { esc, ic, fD, nf, haptic } from "../core.js";
+import { esc, ic, fD, nf, haptic, dd } from "../core.js";
 import { S, all, add, get, patch, remove, restore, tripOf, setHistWho } from "../store.js";
-import { ME, NAME } from "../model.js";
+import { ME, NAME, trip } from "../model.js";
 import { A, head } from "./common.js";
 import { toast, contextMenu } from "../ui.js";
 
@@ -76,6 +76,8 @@ A.hundo = (el, id) => {
   const x = get(id), e = x && (x._h || [])[+el.dataset.i]; if (!e) return;
   const p = {}; Object.entries(e.c || {}).forEach(([k, [o]]) => { if (o !== "…") p[k] = o; });
   if (!Object.keys(p).length) return;
+  /* Mitwandernde Frist: rel passend zum zurückgeholten Datum (ohne Datum wandert nichts mehr) */
+  if ("due" in p && typeof x.rel === "number") p.rel = /^\d{4}-\d\d-\d\d$/.test(p.due || "") ? dd(trip().d0, p.due) : null;
   patch(id, p); haptic(); toast("Änderung zurückgenommen");
 };
 /* Ganze Reise: was zuletzt geändert und gelöscht wurde (Seite #verlauf) */

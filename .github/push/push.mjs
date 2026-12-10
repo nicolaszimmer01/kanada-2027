@@ -151,7 +151,7 @@ export function plan(job, now = new Date(), force = false) {
         const ckey = "c:" + t.id, last = L[L.length - 1].ts;
         let any = false;
         for (const { s, person } of mine) {
-          const others = L.filter(x => s.user_id ? cmtAuthor(x) !== s.user_id : !(person && x.by === person));
+          const others = L.filter(x => s.user_id ? cmtAuthor(x) !== s.user_id && x.uid !== s.user_id : !(person && x.by === person));
           const msg = cmtMsg(others, c.cfg);
           if (!msg) continue;
           any = true;
