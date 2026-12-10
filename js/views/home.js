@@ -13,7 +13,7 @@ import { pushCard } from "../push.js";
 import { shiftRel } from "./tasks.js";
 import { PACK_TPLS, packTpl, packTplCats } from "../packtpl.js";
 import { LANDS, landSuggest, landOfTz, landList, landName } from "../lands.js";
-import { openNewTrip, canNewTrip } from "./newtrip.js";
+import { openNewTrip, canNewTrip, lookOf, orderTrips, NTV, arrangeLink, arrangeHtml, inviteCard, memories } from "./newtrip.js";
 
 /** Wird von main.js gesetzt: Reise öffnen und zur Übersicht wechseln */
 export const H = { open: () => { }, home: () => { } };
@@ -154,33 +154,35 @@ function statCard(list) {
 export function vTrips() {
   const d = todayISO();
   const list = S.trips.filter(t => !t.deleted).map(tripInfo);
-  const now = list.filter(x => !x.d1 || x.d1 >= d).sort((a, b) => (a.d0 || "9").localeCompare(b.d0 || "9"));
+  const now = orderTrips(list.filter(x => !x.d1 || x.d1 >= d).sort((a, b) => (a.d0 || "9").localeCompare(b.d0 || "9"))); // C3: eigene Reihenfolge
   const past = list.filter(x => x.d1 && x.d1 < d).sort((a, b) => b.d0.localeCompare(a.d0));
   const gone = S.trips.filter(t => t.deleted).map(tripInfo);
   let h = head("Reisen", S.name ? `Hallo ${esc(S.name)}` : "");
   if (!list.length) h += canNewTrip() ? emptyState("suitcase", "Noch keine Reise", "Jede Reise bekommt ihre eigenen Buchungen, Listen und Ausgaben. Mitreisende ladet ihr pro Reise ein.", "Erste Reise anlegen", "tnew") : emptyState("suitcase", "Noch keine Reise", "Sobald du zu einer Reise eingeladen wirst, erscheint sie hier.", "", "");
   // Design 2.3: die nächste Reise als große grüne Karte mit Tageszahl, Vorbereitung und nächster Aufgabe
-  if (now.length) h += now.map((x, i) => {
+  if (now.length > 1 && NTV.arr) h += arrangeHtml(now);
+  else if (now.length) h += now.map((x, i) => {
     if (i || x.loading || !x.d0) return "";
+    const L = lookOf(x.c); // C2: Farbe und Symbol der Reise
     const tk = allIn(tripScope(x.id), "task"), dn = tk.filter(q => q.done).length, pc = tk.length ? Math.round(dn / tk.length * 100) : 0;
     const d = todayISO(), n = Math.max(0, dd(d, x.d0)), away = d >= x.d0, np = Object.keys(x.c.persons || {}).length;
     const nx = tk.filter(q => !q.done && q.due).sort((a, b) => a.due.localeCompare(b.due))[0], [rs, rc] = nx ? rel(nx.due) : ["", ""];
     return `<button class="pass nxt" data-a="topen" data-id="${esc(x.id)}" data-lp="trip" aria-label="${esc(x.title)} öffnen">
-      <span class="nx-h"><span class="nx-k">${away ? "Unterwegs" : "Nächste Reise"}</span>${ic("plane", "nx-ic")}<span class="nx-t">${esc(x.title || "Neue Reise")}</span><span class="nx-s">ab ${esc(fD(x.d0))}${np ? " · " + plural(np, "Person", "Personen") : ""}</span>
+      <span class="nx-h"${L.bg}><span class="nx-k">${away ? "Unterwegs" : "Nächste Reise"}</span>${ic(L.icn, "nx-ic")}<span class="nx-t">${esc(x.title || "Neue Reise")}</span><span class="nx-s">ab ${esc(fD(x.d0))}${np ? " · " + plural(np, "Person", "Personen") : ""}</span>
       <span class="nx-n"><b class="cnt" data-n="${away ? dd(x.d0, d) + 1 : n}">${away ? dd(x.d0, d) + 1 : n}</b><span>${away ? "Reisetag" : n === 1 ? "Tag" : "Tage"}</span></span></span>
       <span class="nx-f">${!x.t.person ? `<span class="warn sm" style="font-weight:600">Wer bist du?</span>` : tk.length ? `<span class="nx-p"><span><span>Vorbereitung</span><span>${pc} %</span></span><span class="bar"><i style="width:${pc}%"></i></span></span>${nx ? `<span class="nx-q"><em class="${rc === "r" ? "r" : ""}">${esc(rs.replace(" fällig", ""))}</em>${esc(nx.t)}</span>` : ""}` : `<span class="sm muted">Noch keine Aufgaben</span>`}</span>
     </button>`;
-  }).join("") + (now.length > 1 || now[0].loading || !now[0].d0 ? `<div class="sec">Bevorstehend</div>` : "") + now.map((x, i) => {
+  }).join("") + (now.length > 1 || now[0].loading || !now[0].d0 ? `<div class="sec nt-sech">Bevorstehend${arrangeLink(now.length)}</div>` : "") + now.map((x, i) => {
     if (!i && !x.loading && x.d0) return "";
+    const L = lookOf(x.c);
     const tk = allIn(tripScope(x.id), "task"), dn = tk.filter(q => q.done).length, need = !x.t.person, pc = tk.length ? Math.round(dn / tk.length * 100) : 0;
     return `<button class="pass" data-a="topen" data-id="${esc(x.id)}" data-lp="trip">
-      <span class="ps-h">${ic("plane", "ps-ic")}<span class="ps-b">${x.loading ? "wird geladen …" : esc(when(x))}</span><span class="ps-t">${esc(x.title || "Neue Reise")}</span><span class="ps-s">${esc(span(x))}</span></span>
+      <span class="ps-h"${L.bg}>${ic(L.icn, "ps-ic")}<span class="ps-b">${x.loading ? "wird geladen …" : esc(when(x))}</span><span class="ps-t">${esc(x.title || "Neue Reise")}</span><span class="ps-s">${esc(span(x))}</span></span>
       <span class="ps-f">${avatars(x.t)}${need ? `<span class="warn sm" style="font-weight:600">Wer bist du?</span>` : tk.length ? `<span class="ps-p"><span>Vorbereitung ${pc} %</span><span class="bar"><i style="width:${pc}%"></i></span></span>` : ""}${ic("right", "s chev")}</span>
     </button>`;
   }).join("");
-  if (canNewTrip()) h += `<button class="btn nt" style="margin-top:6px" data-a="tnew">${ic("plus")}Neue Reise</button>`;
-  if (list.length && !past.length) h += `<div class="sec">Vergangen</div><div class="card pastE">${ic("globe")}<p>Abgeschlossene Reisen erscheinen hier, mit Kosten, Nächten und Rückblick.</p></div>`;
-  if (past.length) h += `<div class="sec">Vergangen</div><div class="list">${past.map(x => `<button class="cell" data-a="topen" data-id="${esc(x.id)}" data-lp="trip" style="width:100%;text-align:left"><span class="badge">${ic("timeline")}</span><span class="sp">${esc(x.title)}<br><span class="xs muted">${esc(span(x))}</span></span>${ic("right", "s chev")}</button>`).join("")}</div>`;
+  if (canNewTrip() && list.length) h += inviteCard(); // C1: Einladungskarte am Ende des Stapels (Plus-Knopf bleibt)
+  h += memories(list, past); // C4: Erinnerungen
   h += statCard(list);
   if (gone.length && isAdmin()) h += `<div class="sec">Gelöscht</div><div class="list">${gone.map(x => `<div class="cell plain"><span class="sp">${esc(x.title || x.id)}<br><span class="xs muted">${esc(span(x))}</span></span><button class="gbtn" data-a="trestore" data-id="${esc(x.id)}">Wiederherstellen</button></div>`).join("")}</div>`;
   return { title: "Reisen", html: h, fab: canNewTrip() ? () => openNewTrip() : null };

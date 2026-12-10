@@ -2,8 +2,8 @@
    Start-Auswahl (neu, wie eine frühere Reise, aus einer Buchung) → 1 Wohin und wann → 2 Wer → 3 Inhalt → Fertig-Karte.
    Ziel-Stadt suchen setzt Land, Zeitzone, Uhr, Währung, Notruf und Steuer; Feinheiten unter „Mehr“.
    Entwurf bleibt auf dem Gerät, bis die Reise angelegt ist. CSS kommt aus dieser Datei (Präfix .nt-). */
-import { esc, ic, fD, todayISO, dd, addDays, dev, haptic, CUR, tzOffsetH, plural } from "../core.js";
-import { S, allIn, cfgIn, tripScope } from "../store.js";
+import { esc, ic, fD, fDs, todayISO, dd, addDays, dev, haptic, CUR, tzOffsetH, plural } from "../core.js";
+import { S, allIn, cfgIn, addIn, tripScope, userScope } from "../store.js";
 import { A } from "./common.js";
 import { sheet, toast, closeSheet, celebrate } from "../ui.js";
 import { fileText, parseBooking } from "../export.js";
@@ -302,6 +302,44 @@ A.ntgo = el => {
   else if (v && v !== "#start") setTimeout(() => { location.hash = v; }, 350);
 };
 
+
+/* ---------- Teil C1–C4: Reisen-Übersicht (Einladungskarte, Farbe, selbst anordnen, Erinnerungen) ---------- */
+/** C2: Farbe und Symbol einer Reise. Nur Werte aus der Auswahl, sonst Standard (kein freies CSS aus den Daten). */
+export function lookOf(c) {
+  const col = NT_COLORS.includes(c && c.color) ? c.color : "", icn = NT_ICONS.includes(c && c.icon) ? c.icon : "plane";
+  return { icn, col, bg: col ? ` style="background:linear-gradient(160deg,${col},color-mix(in srgb,${col} 62%,#000));color:#fff"` : "" };
+}
+/** C3: eigene Reihenfolge der bevorstehenden Reisen (je Konto, wird mit abgeglichen). Unbekannte kommen nach Datum dahinter. */
+const ordIds = () => { const o = cfgIn(userScope(), "tord").ids; return Array.isArray(o) ? o : []; };
+export function orderTrips(now) {
+  const o = ordIds(); if (!o.length) return now;
+  const pos = id => { const i = o.indexOf(id); return i < 0 ? 1e6 : i; };
+  return now.slice().sort((a, b) => pos(a.id) - pos(b.id));
+}
+const saveOrd = ids => addIn(userScope(), "cfg", { ids }, "cfg_tord");
+export const NTV = { arr: false, now: [] };
+export function arrangeLink(n) { return n > 1 ? `<button type="button" class="lnk nt-arrl" data-a="ntarr">${NTV.arr ? "Fertig" : "Anordnen"}</button>` : ""; }
+/** Anordnen-Modus: Liste mit Pfeilen (gut zu treffen, auch ohne Ziehen) */
+export function arrangeHtml(now) {
+  css(); NTV.now = now.map(x => x.id);
+  return `<div class="sec nt-sech">Reihenfolge${arrangeLink(now.length)}</div><div class="list nt-arr">${now.map((x, i) => { const L = lookOf(x.c); return `<div class="cell plain"><span class="sq" style="--c:${L.col || "var(--acc)"}">${ic(L.icn)}</span><span class="sp">${esc(x.title || "Neue Reise")}<br><span class="xs muted">${esc(x.d0 ? fD(x.d0) : "")}</span></span><button type="button" class="gbtn ic" data-a="ntup" data-id="${esc(x.id)}" aria-label="${esc(x.title)} nach oben"${i ? "" : " disabled"}>${ic("left", "nt-up")}</button><button type="button" class="gbtn ic" data-a="ntdn" data-id="${esc(x.id)}" aria-label="${esc(x.title)} nach unten"${i < now.length - 1 ? "" : " disabled"}>${ic("left", "nt-dn")}</button></div>`; }).join("")}</div>
+  <p class="xs muted" style="margin:8px 4px 0">Die oberste Reise erscheint als große Karte. Gilt nur für dich.</p>
+  <button type="button" class="btn t" style="margin-top:10px" data-a="ntordreset">Wieder nach Datum</button>`;
+}
+const move = (id, d) => { const a = NTV.now.slice(), i = a.indexOf(id), j = i + d; if (i < 0 || j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; saveOrd(a); haptic(); };
+A.ntarr = () => { NTV.arr = !NTV.arr; haptic(); };
+A.ntup = (el, id) => move(id, -1);
+A.ntdn = (el, id) => move(id, 1);
+A.ntordreset = () => { saveOrd([]); NTV.arr = false; haptic(); toast("Wieder nach Datum sortiert"); };
+/** C1: leere Einladungskarte am Ende des Stapels */
+export function inviteCard() { css(); return `<button type="button" class="nt-inv" data-a="tnew"><span class="nt-invp">${ic("plus")}</span><b>Wohin geht's als Nächstes?</b><span>Neue Reise anlegen</span></button>`; }
+/** C4: vergangene Reisen als „Erinnerungen“, eingeklappt, je Reise Jahr, Tage und Land */
+export function memories(list, past) {
+  css();
+  if (!past.length) return list.length ? `<div class="sec">Erinnerungen</div><div class="card pastE">${ic("globe")}<p>Abgeschlossene Reisen erscheinen hier als Erinnerungen, mit Jahr, Tagen und Land.</p></div>` : "";
+  return `<details class="nt-mem"><summary><span class="sec">Erinnerungen</span><span class="nt-memn">${past.length}</span>${ic("down", "s nt-memc")}</summary><div class="list">${past.map(x => { const L = lookOf(x.c), n = dd(x.d0, x.d1) + 1; return `<button class="cell" data-a="topen" data-id="${esc(x.id)}" data-lp="trip" style="width:100%;text-align:left"><span class="sq" style="--c:${L.col || "var(--acc)"}">${ic(L.icn)}</span><span class="sp">${esc(x.title)}<br><span class="xs muted">${esc([x.d0.slice(0, 4), plural(n, "Tag", "Tage"), x.c.land ? landName(x.c.land) : ""].filter(Boolean).join(" · "))}</span></span>${ic("right", "s chev")}</button>`; }).join("")}</div></details>`;
+}
+
 /* ---------- Aussehen (nur in dieser Datei, damit app.css unberührt bleibt) ---------- */
 function css() {
   if (document.getElementById("nt-css")) return;
@@ -352,6 +390,24 @@ function css() {
 .nt-card .nt-n{margin-top:10px;font-size:14px}.nt-card .nt-n b{font-size:20px}
 .nt-spin{animation:ntSpin .9s cubic-bezier(.2,1.1,.3,1) both}
 @keyframes ntSpin{from{transform:rotateY(-180deg) scale(.85);opacity:.2}60%{opacity:1}to{transform:none}}
+.nt-inv{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;min-height:120px;margin:0 0 12px;border-radius:var(--rad,24px);border:2px dashed var(--faint);color:var(--mut);text-align:center;transition:transform .18s var(--ease),border-color .2s}
+.nt-inv b{font-size:17px;color:var(--ink)}.nt-inv span:last-child{font-size:14px}
+.nt-invp{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--fill);color:var(--acc);margin-bottom:4px}
+.nt-inv:active{transform:scale(.97);border-color:var(--acc)}
+.nt-sech{display:flex;align-items:center;justify-content:space-between}
+.sec .nt-arrl,.nt-arrl{font-size:15px;font-weight:600;color:var(--acc);text-transform:none;letter-spacing:0;min-height:44px;padding:0 4px}
+.nt-arr .sq{background:var(--c)}.nt-arr .gbtn{width:44px;height:44px}
+.nt-arr .gbtn[disabled]{opacity:.3}
+.nt-up{transform:rotate(90deg)}.nt-dn{transform:rotate(-90deg)}
+.nt-mem{margin-top:4px}
+.nt-mem summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-height:44px}
+.nt-mem summary::-webkit-details-marker{display:none}
+.nt-mem summary .sec{margin:0;flex:1}
+.nt-memn{font-size:13px;font-weight:650;padding:2px 9px;border-radius:10px;background:var(--fill);color:var(--mut)}
+.nt-memc{color:var(--faint);transition:transform .25s var(--ease)}.nt-mem[open] .nt-memc{transform:rotate(180deg)}
+.nt-mem .sq{background:var(--c)}
+:root:not(.schlicht) .nt-mem .sq,:root:not(.schlicht) .nt-arr .sq{background:var(--c);color:#fff}
+@media (prefers-reduced-motion:reduce){.nt-memc,.nt-inv{transition:none}}
 @media (prefers-reduced-motion:reduce){.nt-in,.nt-back,.nt-spin{animation:none}.nt-dots i,.nt-pp .av{transition:none}}`;
   document.head.appendChild(s);
 }
