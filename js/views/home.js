@@ -369,22 +369,25 @@ A.tmopt = async el => {
 };
 A.tripedit = () => tripSheet();
 A.backup = () => exportBackup();
+/** Reise löschen nur mit zwei Bestätigungen (Nicolas, 10.12.) */
+async function askTripDel(title) {
+  if (!(await actionSheet(`„${title}“ löschen? Buchungen, Listen, Ausgaben und Dateien der Reise sind dann für alle Mitreisenden weg.`, [{ label: "Weiter", danger: true, value: true }]))) return false;
+  return !!(await actionSheet(`Wirklich „${title}“ löschen? Das ist die zweite Bestätigung. Danach steht die Reise in der Übersicht unter „Gelöscht“ und lässt sich dort noch wiederherstellen.`, [{ label: "Ja, Reise löschen", danger: true, value: true }]));
+}
 /** Lange drücken auf eine Reise in der Übersicht: öffnen oder löschen (auch Test-Reisen, ohne sie erst zu öffnen) */
 export function tripMenu(row) {
   const id = row.dataset.id, x = S.trips.find(t => t.id === id); if (!x) return;
   const title = tripInfo(x).title || "Neue Reise";
   const items = [{ label: "Öffnen", icon: "right", act: () => H.open(id) }];
   if (isAdmin()) items.push({ label: "Reise löschen", icon: "trash", danger: true, act: async () => {
-    const c = await actionSheet(`„${title}“ löschen? Ihr könnt sie in der Übersicht unter „Gelöscht“ wiederherstellen.`, [{ label: "Reise löschen", danger: true, value: true }]);
-    if (!c) return;
+    if (!(await askTripDel(title))) return;
     try { await tripSet(id, true); toast("Reise gelöscht"); } catch (e) { toast("Geht gerade nicht: " + (e.message || e)); }
   } });
   contextMenu(row, items);
 }
 A.tripdel = async () => {
   const t = tripOf(); if (!t) return;
-  const c = await actionSheet(`„${trip().title}“ löschen? Ihr könnt sie in der Übersicht unter „Gelöscht“ wiederherstellen.`, [{ label: "Reise löschen", danger: true, value: true }]);
-  if (!c) return;
+  if (!(await askTripDel(trip().title))) return;
   try { await tripSet(t.id, true); toast("Reise gelöscht"); H.home(); } catch (e) { toast("Geht gerade nicht: " + (e.message || e)); }
 };
 function tripSheet() {
