@@ -1049,13 +1049,13 @@ details.hist[open] summary{margin-bottom:8px}
 .cal-d.now{background:var(--acc);color:var(--onacc,#fff)}.cal-d.now i{background:currentColor}
 .cal-d:active{transform:scale(.92)}
 .cal-k{display:flex;gap:16px;font-size:13px;color:var(--mut);margin:6px 6px 0}
-.cal-k span{display:flex;align-items:center;gap:6px}.cal-k i{width:7px;height:7px;border-radius:50%}.cal-k i.ev{background:var(--ok)}.cal-k i.gap{background:var(--warn)}
+.cal-k span{display:flex;align-items:center;gap:6px}.cal-k i{display:block;flex:none;width:7px;height:7px;border-radius:50%}.cal-k i.ev{background:var(--ok)}.cal-k i.gap{background:var(--warn)}
 .dayone .day{margin-bottom:0}
 .daynav{display:flex;justify-content:space-between;margin-top:14px}.daynav .gbtn{min-height:44px;padding:0 14px}
 /* m4 Sofortige Reaktion: Karten und Kacheln geben beim Berühren nach */
 .wg:active,.nxt:active,.ptile:active,.card a.cell:active{transform:scale(.97)}
 /* m6 Dunkelmodus-Kontrast: dunkle Schrift auf hellgrünen Knöpfen */
-.schlicht:not(.light) .btn.p,.schlicht:not(.light) .tplus,.schlicht:not(.light) .gbtn.acc{color:#0B2416}
+.schlicht:not(.light) .btn.p,.schlicht:not(.light) .btn.nt,.schlicht:not(.light) .tplus,.schlicht:not(.light) .gbtn.acc{color:#0B2416}
 @media (prefers-reduced-motion:reduce){.rings3 .rg,.wg .rg{transition:none}}
 
 /* =============================================================
