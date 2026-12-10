@@ -1,7 +1,7 @@
 /* Geld: Summen, Budget, Ausgleich, Trinkgeld, Kategorien, Ausgaben */
 import { esc, ic, fD, fDs, nf, eur, eur2, cad, cad2, money as fmt, parseAmt, todayISO, wd, dd, CAT_ICON, BT, haptic, FX, isFx, curSym, btc } from "../core.js";
 import { get, patch, add, remove, restore, cfg, setCfg } from "../store.js";
-import { trip, ME, NAME, PERS, persMe, gp, splitOf, money, nets, transfers, costItems, effOn, pays, legacyPay, rate, books, exps, expE, bookE, phase, main, depAmt, restAmt, forecast, dayRef, moneyPath, cashs, cashBal, catBudgets } from "../model.js";
+import { trip, ME, NAME, PERS, persMe, gp, splitOf, money, nets, transfers, costItems, effOn, pays, legacyPay, rate, books, exps, expE, bookE, phase, main, depAmt, restAmt, forecast, dayRef, moneyPath, cashs, cashBal, catBudgets, bookCat } from "../model.js";
 import { A, UI, head, seg, sq, filesBlock, onUpload, saveUI, emptyState } from "./common.js";
 import { sheet, fv, toast, contextMenu, confirmDel, closeSheet, actionSheet, celebrate } from "../ui.js";
 import { exportExcel, findDates } from "../export.js";
@@ -15,20 +15,26 @@ export function vMoney() {
   const mo = money(), r = rate(), R = cfg("rate"), t = trip(), gv = GV.some(([k]) => k === UI.gv) ? UI.gv : "ueb";
   let h = head("Geld", isFx(FX.code) ? `1 € = ${nf(r, 4)} ${FX.sym}${R.date && (R.cur || "CAD") === FX.code ? " · EZB " + fD(R.date) : ""}` : "") + seg("gv", GV, gv);
   if (gv === "ueb") {
-  const tot = Math.max(mo.plan, mo.budget || 0) || 1, open = Math.max(0, mo.plan - mo.paid), free = mo.budget ? Math.max(0, mo.budget - mo.plan) : 0;
-  h += `<div class="card"><span class="sm muted">Eingeplant</span><div class="sum2"><span class="big gbig">${eur2(mo.plan)}</span>${isFx(FX.code) ? `<small>${cad2(mo.plan * r)}</small>` : ""}</div>
-  <div class="stk"><i style="width:${mo.paid / tot * 100}%"></i><i style="width:${open / tot * 100}%"></i></div>
-  <div class="lgd"><span><i></i>Bezahlt <b>${eur(mo.paid)}</b></span><span><i></i>Offen <b>${eur(open)}</b></span>${mo.budget ? `<span><i></i>${mo.rest >= 0 ? "Frei" : "Über Budget"} <b>${eur(mo.rest >= 0 ? free : -mo.rest)}</b></span>` : `<button class="lnk" data-a="budget">Budget festlegen</button>`}</div>${fcLine(forecast())}</div>${cashCard(true)}`;
+  /* Design 2.3: Karte „Ausgegeben“ mit Budget, Prognose und Wochenbalken */
+  const f = forecast(), bud = mo.budget, spent = mo.paid, open = Math.max(0, mo.plan - mo.paid);
+  const over = bud ? (f.pre ? mo.plan > bud : f.diff < 0) : false;
+  const today = todayISO(), wk = weekDays(today), wv = wk.map(d => exps().filter(x => x.date === d).reduce((a, x) => a + expE(x), 0)), wmax = Math.max(...wv, 1), wsum = wv.reduce((a, v) => a + v, 0);
+  h += `<div class="card g23"><div class="g23h"><div><span class="sm muted">Ausgegeben</span><div class="sum2"><span class="big gbig">${eur2(spent)}</span>${isFx(FX.code) ? `<small>${cad2(spent * r)}</small>` : ""}</div></div>${bud ? `<span class="pill ${over ? "r" : "ok"}">${over ? "über Budget" : "im Rahmen"}</span>` : ""}</div>
+  <div class="g23bar"><i style="width:${bud ? Math.min(100, spent / bud * 100) : (mo.plan ? spent / mo.plan * 100 : 0)}%"></i>${open && (bud || mo.plan) ? `<i class="o" style="width:${Math.min(100, open / (bud || mo.plan) * 100)}%"></i>` : ""}</div>
+  <div class="g23r sm muted">${bud ? `<button class="lnk" data-a="budget">Budget ${eur(bud)}</button>` : `<button class="lnk" data-a="budget">Budget festlegen</button>`}<span>${f.pre ? "Eingeplant " + eur(mo.plan) : (f.done ? "Endstand " : "Prognose ") + eur(f.prog)}</span></div>
+  <p class="xs muted g23o">Eingeplant ${eur(mo.plan)}${open ? " · noch offen " + eur(open) : ""}${bud ? ` · ${mo.rest >= 0 ? "frei " + eur(mo.rest) : eur(-mo.rest) + " über Budget"}` : ""}${f.pre ? " · Prognose ab dem ersten Reisetag" : bud && f.diff != null ? " · Prognose " + budTxt(f.diff) : ""}</p>
+  <div class="g23w"><span class="xs muted">Diese Woche · ${eur(wsum)}</span><div class="wbars" role="img" aria-label="Ausgaben dieser Woche, ${eur(wsum)}">${wk.map((d, i) => `<span><span class="wb"><i class="${d === today ? "on" : ""}" style="height:${Math.max(4, Math.round(wv[i] / wmax * 64))}px"></i></span><small>${"MDMDFSS"[i]}</small></span>`).join("")}</div></div></div>`;
+  const cats = Object.keys(mo.byCat).filter(c => mo.byCat[c].p).sort((a, b) => mo.byCat[b].p - mo.byCat[a].p);
+  if (cats.length) h += `<div class="sec">Nach Kategorie</div>${ringCard(cats.map(c => [c, mo.byCat[c].p]), mo.plan, true)}`;
   const n = nets(), tr = transfers(n);
-  h += `<div class="card"><h3>Ausgleich</h3>${!tr.length ? `<p class="bal">Ihr seid ausgeglichen.</p>` : tr.map(x => `<div class="trf"><div class="row" style="gap:12px;align-items:flex-start"><span class="avs avt"><i>${ini(x.from)}</i><i>${ini(x.to)}</i></span><p class="sp bal">${esc(NAME(x.from))} überweist ${esc(NAME(x.to))} <b>${eur2(x.amt)}</b>${isFx(FX.code) ? `<span class="sm muted" style="display:block;margin-top:2px;font-weight:500">${cad2(x.amt * r)}</span>` : ""}</p></div><button class="btn t" style="margin-top:10px" data-a="payadd" data-from="${esc(x.from)}" data-to="${esc(x.to)}" data-amt="${x.amt}">${ic("check")}Als bezahlt eintragen</button></div>`).join("")}
+  h += `<div class="card setl">${!tr.length ? `<div class="setr">${sq("people", "#30B05A")}<span class="sp"><b>Ausgleich</b><span class="sm muted">Ihr seid ausgeglichen.</span></span></div>` : tr.map(x => `<div class="setr">${sq("people", "#30B05A")}<span class="sp"><b>Ausgleich</b><span class="sm muted">${esc(NAME(x.from))} überweist ${esc(NAME(x.to))}</span><span class="setamt"><b class="num">${eur2(x.amt)}</b>${isFx(FX.code) ? ` <small>${cad2(x.amt * r)}</small>` : ""}</span></span><button class="btn sbtn" data-a="payadd" data-from="${esc(x.from)}" data-to="${esc(x.to)}" data-amt="${x.amt}">Erledigen</button></div>`).join("")}
   ${tr.length > 1 ? `<p class="xs muted" style="margin-top:8px">So braucht es die wenigsten Überweisungen.</p>` : ""}${balDetail(n)}</div>`;
+  h += `<div class="sec">Bargeld</div>${UI.cashOpen ? cashCard(true) : cashCard(false)}`;
   if (phase() === "reise") h += catDayCard(true);
   if (TIP_CUR.has(FX.code)) h += `<div class="card pcalc"><h3>Preis- und Trinkgeld-Rechner</h3><div class="inl"><input class="i" id="tipA" inputmode="decimal" placeholder="Preis in ${FX.sym} ohne Steuer" style="font-size:20px;font-weight:650" data-live="tip"></div>
   <label class="f"><span>Steuer</span><select class="i" id="tipX" data-live="tip">${taxOpts().map(([v, l], i) => `<option value="${v}"${i === 0 ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
   <div id="tipS">${taxLine(0, taxOpts()[0][0])}</div><div class="minis" id="tipR">${tipCells(0, taxOpts()[0][0])}</div>
   <p class="xs muted" style="margin-top:10px">${tipTax() ? "In Alberta kommt nur die GST von 5 % dazu, keine Provinzsteuer. " : FX.code === "CAD" ? "" : "Gesamt ohne Steuern, wenn du keine Steuer wählst. "}Trinkgeld rechnet man vom Betrag vor Steuer, üblich sind 15 bis 20 %. Im Laden ohne Trinkgeld: Zeile „Preis mit Steuer“.</p></div>`;
-  const cats = Object.keys(mo.byCat).filter(c => mo.byCat[c].p).sort((a, b) => mo.byCat[b].p - mo.byCat[a].p);
-  if (cats.length) h += `<div class="sec">Nach Kategorie</div>${ringCard(cats.map(c => [c, mo.byCat[c].p]), mo.plan)}<div class="list">${cats.map(c => { const x = mo.byCat[c]; return `<div class="cell catr" style="--c:${catC(c)}">${sq(CAT_ICON[c] || "tag", catC(c))}<span class="sp">${esc(c)}<span class="bar"><i style="width:${x.p ? Math.min(100, x.b / x.p * 100) : 0}%"></i></span></span><span class="v"><b>${eur(x.p)}</b><span class="xs muted">${eur(x.b)} bezahlt</span></span></div>`; }).join("")}</div>`;
   } else if (gv === "bud") {
   h += cashCard(false);
   h += `<div class="card"><span class="sm muted">Eingeplant und Budget</span><div class="sum2"><span class="big">${eur2(mo.plan)}</span><small>${cad2(mo.plan * r)}</small></div>
@@ -54,6 +60,22 @@ export function vMoney() {
   }
   return { title: "Geld", html: h, fab: () => expSheet() };
 }
+/** Montag bis Sonntag der Woche von d (ISO-Daten) */
+function weekDays(d) { const x = new Date(d + "T12:00:00"), k = (x.getDay() + 6) % 7, out = []; for (let i = 0; i < 7; i++) { const y = new Date(x); y.setDate(x.getDate() - k + i); out.push(todayISO(y)); } return out; }
+A.catgo = el => { haptic(); location.hash = "#kategorie/" + encodeURIComponent(el.dataset.c || ""); };
+/* ---------- Kategorie (Design 2.3): Ring mit Anteil, Budget der Kategorie, alle Posten ---------- */
+export function vCat(c) {
+  const mo = money(), x = mo.byCat[c] || { p: 0, b: 0 }, share = mo.plan ? x.p / mo.plan : 0, cb = +(main().catBud || {})[c] || 0, R0 = 44, C = 2 * Math.PI * R0;
+  const cats = trip().lists.cats, catOf = e => cats.includes(e.cat) ? e.cat : "Sonstiges";
+  const ex = exps().filter(e => catOf(e) === c).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const bs = books().filter(b => !b.ph && b.price && bookCat(b) === c);
+  let h = head(c) + `<div class="card catc"><svg class="ring" viewBox="0 0 120 120" role="img" aria-label="${esc(c)}: ${Math.round(share * 100)} Prozent aller Kosten"><circle cx="60" cy="60" r="${R0}" fill="none" class="rtrk" stroke-width="14"/><circle cx="60" cy="60" r="${R0}" fill="none" stroke="${catC(c)}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${(C * share).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 60)"/><text x="60" y="67" text-anchor="middle" class="rv">${Math.round(share * 100)} %</text></svg>
+  <div class="sp"><div class="big">${eur(x.p)}</div><div class="sm muted">${cb ? `von ${eur(cb)} Budget` : `<button class="lnk" data-a="catbud">Budget festlegen</button>`}</div><div class="xs muted" style="margin-top:4px">Anteil an allen Kosten · ${eur(x.b)} bezahlt</div>${cb ? `<div class="g23bar" style="margin-top:8px"><i style="width:${Math.min(100, x.p / cb * 100)}%${x.p > cb ? ";background:var(--red)" : ""}"></i></div>` : ""}</div></div>`;
+  if (bs.length) h += `<div class="sec">Buchungen</div><div class="list">${bs.map(b => `<a class="it" href="#buchung/${esc(b.id)}" style="color:inherit"><span class="badge" style="background:${btc(b.ty)}">${ic(BT[b.ty].icon)}</span><div class="tx"><div class="t">${esc(b.t)}</div><div class="s">${esc(b.pay || "offen")}</div></div><span class="amt">${eur(bookE(b))}</span></a>`).join("")}</div>`;
+  if (ex.length) h += `<div class="sec">Ausgaben <small>${ex.length}</small></div><div class="list">${ex.map(e => `<div class="it" data-a="exp" data-id="${esc(e.id)}" data-lp="exp" role="button"><span class="badge" style="background:${catC(c)}">${ic(CAT_ICON[c] || "tag")}</span><div class="tx"><div class="t">${esc(e.note || c)}</div><div class="s">${e.date ? fD(e.date) : "ohne Datum"}${e.who ? " · " + esc(NAME(e.who)) : ""}</div></div><span class="amt">${eur2(expE(e))}</span></div>`).join("")}</div>`;
+  if (!bs.length && !ex.length) h += `<div class="empty">${ic(CAT_ICON[c] || "tag", "l")}<br>Noch nichts in dieser Kategorie.</div>`;
+  return { title: c, html: h, fab: () => expSheet(null, { cat: c }), fabT: "Ausgabe in " + c };
+}
 /* ---------- Prognose (Q13): nur aus den Ausgaben hochgerechnet ---------- */
 const budTxt = d => d < 0 ? `<span class="warn">${eur(-d)} über dem Budget</span>` : `<span class="okc">${eur(d)} unter dem Budget</span>`;
 function fcLine(f) {
@@ -70,12 +92,13 @@ function fcCard(f) {
 }
 
 /* ---------- Diagramme (R8): eigenes SVG, Farben aus dem Erscheinungsbild ---------- */
-function ringCard(parts, total) {
+function ringCard(parts, total, tap) {
   const R0 = 62, C = 2 * Math.PI * R0, sum = parts.reduce((a, [, v]) => a + v, 0) || 1, gap = parts.length > 1 ? 2.2 : 0;
   let off = 0;
-  const segs = parts.map(([c, v]) => { const L = Math.max(0, v / sum * C - gap); const el = `<circle r="${R0}" cx="80" cy="80" fill="none" stroke="${catC(c)}" stroke-width="20" stroke-dasharray="${L.toFixed(2)} ${(C - L).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"><title>${esc(c)}: ${eur(v)}</title></circle>`; off += v / sum * C; return el; }).join("");
+  const segs = parts.map(([c, v]) => { const L = Math.max(0, v / sum * C - gap); const el = `<circle r="${R0}" cx="80" cy="80" fill="none" stroke="${catC(c)}" stroke-width="20" stroke-dasharray="${L.toFixed(2)} ${(C - L).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"${tap ? ` data-a="catgo" data-c="${esc(c)}" class="rseg"` : ""}><title>${esc(c)}: ${eur(v)}</title></circle>`; off += v / sum * C; return el; }).join("");
   return `<div class="card ringc"><svg class="ring" viewBox="0 0 160 160" role="img" aria-label="Kosten nach Kategorie, gesamt ${eur(total)}"><circle r="${R0}" cx="80" cy="80" fill="none" class="rtrk" stroke-width="20"/><g transform="rotate(-90 80 80)">${segs}</g><text x="80" y="78" text-anchor="middle" class="rv">${eur(total)}</text><text x="80" y="98" text-anchor="middle" class="rl">eingeplant</text></svg>
-  <div class="rleg">${parts.slice(0, 6).map(([c, v]) => `<span><i style="background:${catC(c)}"></i>${esc(c)}<b>${Math.round(v / sum * 100)} %</b></span>`).join("")}</div></div>`;
+  ${tap ? `<div class="rleg rtap">${parts.map(([c, v]) => `<button type="button" data-a="catgo" data-c="${esc(c)}"><i style="background:${catC(c)}"></i><span class="sp">${esc(c)}</span><b>${eur(v)}</b></button>`).join("")}</div>`
+    : `<div class="rleg">${parts.slice(0, 6).map(([c, v]) => `<span><i style="background:${catC(c)}"></i>${esc(c)}<b>${Math.round(v / sum * 100)} %</b></span>`).join("")}</div>`}</div>`;
 }
 function pathCard() {
   const f = forecast(), P = moneyPath(), t = trip(), N = P.days.length;
@@ -107,7 +130,7 @@ function cashCard(full) {
   ${L.length ? `<div class="list" style="background:var(--fill)">${L.slice(0, UI.cashAll ? 999 : 4).map(x => `<div class="it" style="background:none" data-a="cash" data-id="${esc(x.id)}" data-lp="cash" role="button"><span class="badge">${ic("wallet")}</span><div class="tx"><div class="t">${esc(x.note || "Abhebung")}</div><div class="s">${x.date ? fD(x.date) : "ohne Datum"}${x.who ? " · " + esc(NAME(x.who)) : ""}</div></div><b class="num">${fmt(x.amt, x.cur)}</b></div>`).join("")}</div>${L.length > 4 ? `<button class="lnk" data-a="cashall" style="margin-top:8px">${UI.cashAll ? "Weniger zeigen" : "Alle " + L.length + " Abhebungen"}</button>` : ""}` : `<p class="sm muted" style="margin:0">Noch keine Abhebung. Ausgaben mit „Bar bezahlt“ werden vom Bestand abgezogen.</p>`}
   <button class="btn t" style="margin-top:12px" data-a="cashadd">${ic("plus")}Abhebung eintragen</button></div>`;
 }
-A.gvcash = () => { UI.gv = "ueb"; saveUI(); haptic(); setTimeout(() => document.getElementById("cashC")?.scrollIntoView({ block: "center", behavior: "smooth" }), 120); };
+A.gvcash = () => { UI.gv = "ueb"; UI.cashOpen = 1; haptic(); setTimeout(() => document.getElementById("cashC")?.scrollIntoView({ block: "center", behavior: "smooth" }), 120); };
 A.cashall = () => { UI.cashAll = !UI.cashAll; haptic(); };
 A.cashadd = () => cashSheet();
 A.cash = (el, id) => cashSheet(id);
