@@ -25,7 +25,9 @@ export function vPlan() {
   const hs = up("Hotel"); if (hs.length || ns.length) stack.push(["Hotel", "Unterkünfte", `${plural(hs.length, "Unterkunft", "Unterkünfte")} · ${ns.length - on} von ${ns.length} Nächten`, on ? `${on} offen` : ""]);
   const cs = up("Mietwagen"); if (cs.length) { const c = nx(cs), sl = stornoLight(c); stack.push(["Mietwagen", "Mietwagen", c.start ? `Abholung ${fDs(c.start.slice(0, 10))}${c.start.length > 10 ? ", " + c.start.slice(11, 16) : ""}` : esc(c.t), sl && (sl.c === "w" || sl.c === "r") ? "Storno-Frist" : ""]); }
   const fs = up("Flug"); if (fs.length) { const f = nx(fs), lg = (f.legs || [])[0]; stack.push(["Flug", "Flüge", lg && lg.from ? `${esc(lg.from)} → ${esc((f.legs[f.legs.length - 1] || {}).to || "")} · ${wd(f.start.slice(0, 10))}, ${fDs(f.start.slice(0, 10))}` : esc(f.t), ""]); }
-  const W = stack.length ? `<button class="wstack" data-a="rvgo" data-v="liste" aria-label="Alle Buchungen">${stack.map(([ty, l, sub, tag], i) => `<span class="ws-c" style="--c:${btc(ty)};--i:${i}"><b>${l}</b><span>${sub}</span>${tag ? `<em>${tag}</em>` : ""}</span>`).join("")}</button><div class="ws-more"><button data-a="rvgo" data-v="liste">Alle Buchungen${bs.length ? " (" + bs.length + ")" : ""}</button></div>` : "";
+  // Änderung Design (2.5): statt Wallet-Stapel eine ruhige Liste, Farbe nur im Symbol, Status als Pille rechts
+  const BI = { Hotel: "bed", Mietwagen: "car", Flug: "plane" };
+  const W = stack.length ? `<div class="sec">Buchungen</div><div class="list bkl">${stack.map(([ty, l, sub, tag]) => `<button class="cell" data-a="rvgo" data-v="liste" style="width:100%;text-align:left">${sq(BI[ty], btc(ty))}<span class="sp"><span class="bt">${l}</span><span class="bs">${sub}</span></span>${tag ? `<span class="pill w">${tag}</span>` : ""}${ic("right", "s chev")}</button>`).join("")}</div><div class="ws-more"><button data-a="rvgo" data-v="liste">Alle Buchungen${bs.length ? " (" + bs.length + ")" : ""}</button></div>` : "";
   let h = `${head("Reise")}<a class="srch" href="#suche">${ic("search", "s")}<span>Buchungen, Orte, Dateien</span></a>${W}
   <div class="ptiles"><a class="ptile" href="#tage" style="color:inherit">${sq("cal", "#FF3B30")}<b>Tage</b><span>${dd(t.d0, t.d1) + 1} Tage${on ? " · " + on + (on === 1 ? " Lücke" : " Lücken") : ""}</span></a><button class="ptile" data-a="rvgo" data-v="karte">${sq("pin", "#34A853")}<b>Karte</b><span>${places().length ? plural(places().length, "Ort", "Orte") : "Orte und Unterkünfte"}</span></button></div>
   <div class="sec">Planung</div><div class="list">${stack.length ? "" : pbtn("rvgo", "plane", "#0A84FF", "Buchungen", "", ' data-v="liste"')}${pcell("#abflug", "clock", "#FF9500", "Abflugtag", A2.length ? `${A2.filter(x => x.done).length} von ${A2.length}` : "")}</div>
@@ -62,6 +64,18 @@ A.abldel = (el, id) => { closeSheet(true); remove(id); toast("Schritt gelöscht"
 A.ablreset = async () => { if (!(await actionSheet("Alle Häkchen beim Abflugtag entfernen?", [{ label: "Entfernen", danger: true, value: true }]))) return; abl().forEach(x => { if (x.done) patch(x.id, { done: false }); }); };
 
 /* ---------- Länder-Infos ---------- */
+// Symbol und Farbe je Abschnitt, nach Stichwort im Titel
+const LANDI = [[/einreise|visum|eta/i, "idcard", "#0A84FF"], [/zoll/i, "shield", "#8E8E93"], [/trinkgeld/i, "percent", "#FF9500"], [/geld|steuer|währung/i, "wallet", "#30B05A"], [/zeit/i, "clock", "#5856D6"], [/strom|stecker/i, "bolt", "#E6A700"], [/auto|verkehr|fahren/i, "car", "#FF3B30"], [/park/i, "mountain", "#2F9A4D"], [/tier/i, "leaf", "#A2845E"], [/wetter|klima/i, "cloudsun", "#32ADE6"], [/notfall|vertretung|botschaft/i, "sos", "#FF2D55"], [/gesund|impf/i, "shield", "#00A3B4"], [/sprache/i, "bubble", "#AF52DE"], [/internet|handy|sim/i, "wifi", "#5E5CE6"]];
+const landIcon = t => { const m = LANDI.find(([r]) => r.test(t || "")); return m ? [m[1], m[2]] : ["info", "#8E8E93"]; };
+export function vLand(id) {
+  const x = lands().find(v => v.id === id);
+  if (!x) return { title: "Länder-Infos", html: head("Länder-Infos") + `<div class="empty">${ic("globe", "l")}<br>Diesen Abschnitt gibt es nicht mehr.</div>` };
+  const [i, c] = landIcon(x.t), srcs = String(x.src || "").split(/\r?\n/).map(v => v.trim()).filter(Boolean);
+  let h = `<div class="lhead"><span class="lt-i big" style="--c:${c}">${ic(i)}</span><h1 class="lt">${esc(x.t || "")}</h1></div><div class="card info land">${landHtml(x.body)}</div>`;
+  if (srcs.length) h += `<div class="sec">${srcs.length > 1 ? "Quellen" : "Quelle"}</div><div class="card info landsrc"><ul>${srcs.map(s => `<li>${srcLink(s)}</li>`).join("")}</ul></div>`;
+  h += `<p class="foot">${x.asof ? "Stand " + fD(x.asof) + ". " : ""}Nur Fakten, ohne Gewähr.</p>`;
+  return { title: x.t || "Länder-Infos", html: h };
+}
 // Text eines Abschnitts: Zeilen mit "- " werden zur Liste, **fett**, Adressen mit https:// werden zu Links.
 const inl = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/https:\/\/[^\s<>"']+[^\s<>"'.,;:)]/g, u => `<a href="${u}" target="_blank" rel="noopener">${u.replace(/^https:\/\/(www\.)?/, "").split(/[/?#]/)[0]}</a>`);
 // Quelle „Name: https://…“ wird zu einem Link mit dem Namen, sonst wie normaler Text
@@ -83,9 +97,9 @@ export function vInfo() {
     const srcs = [...new Set(L.flatMap(x => String(x.src || "").split(/\r?\n/)).map(v => v.trim()).filter(Boolean))];
     const asof = L.map(x => x.asof || "").filter(Boolean).sort().pop();
     let h = head(T, asof ? "Stand " + fD(asof) : "");
-    h += L.map(x => `<div class="card info land"><h4>${esc(x.t || "")}</h4>${landHtml(x.body)}</div>`).join("");
-    h += `<div class="landsrc">${srcs.length ? `<div class="sec">Quellen</div><div class="card info"><ul>${srcs.map(s => `<li>${srcLink(s)}</li>`).join("")}</ul></div>` : ""}
-    <p class="foot">${asof ? "Stand " + fD(asof) + ". " : ""}Nur Fakten, ohne Gewähr. Vor der Reise auf den offiziellen Seiten prüfen.</p></div>`;
+    // Änderung Design (2.5): Kacheln wie bei Listen, Antippen öffnet den Abschnitt (#land/ID)
+    h += `<div class="ltiles">${L.map(x => { const [i, c] = landIcon(x.t); return `<a class="ltile" href="#land/${encodeURIComponent(x.id)}"><span class="lt-h"><span class="lt-i" style="--c:${c}">${ic(i)}</span>${x.kurz ? `<b class="num lk">${esc(String(x.kurz).slice(0, 12))}</b>` : ""}</span><span class="lt-l">${esc(x.t || "")}</span></a>`; }).join("")}</div>`;
+    h += `<p class="foot">${asof ? "Stand " + fD(asof) + ". " : ""}Nur Fakten, ohne Gewähr. Vor der Reise auf den offiziellen Seiten prüfen.</p>`;
     return { title: T, html: h };
   }
   if (S.scope === tripScope(FIRST)) {

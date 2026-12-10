@@ -16,7 +16,7 @@ import { pollMenu } from "./views/polls.js";
 import { vHist, cmtMenu } from "./views/social.js";
 import { vLook, vErrs } from "./views/look.js";
 import { vTrip, vDays, vDay, vBook, bookSheet, placeMenu } from "./views/trip.js";
-import { vPlan, vAbl, vInfo, vDocs, vNotf, vMemo, vRate, vSearch, sosMenu, memoMenu, memoAdd, liveConv } from "./views/more.js";
+import { vPlan, vAbl, vInfo, vLand, vDocs, vNotf, vMemo, vRate, vSearch, sosMenu, memoMenu, memoAdd, liveConv } from "./views/more.js";
 import { vTrips, vProfile, vTripSet, H, tripMenu } from "./views/home.js";
 import { pushCheck, pushRefresh } from "./push.js";
 
@@ -28,7 +28,7 @@ const CONF = window.K27_CONFIG || {};
 const ROUTES = {
   start: { v: vStart }, plan: { v: vPlan }, geld: { v: vMoney }, listen: { v: vLists },
   aufgabe: { v: vTask, p: "#listen" }, reise: { v: vTrip, p: "#plan" }, buchung: { v: vBook, p: "#reise" },
-  abflug: { v: vAbl, p: "#plan" }, infos: { v: vInfo, p: "#plan" }, dokumente: { v: vDocs, p: "#plan" },
+  abflug: { v: vAbl, p: "#plan" }, infos: { v: vInfo, p: "#plan" }, land: { v: vLand, p: "#infos" }, dokumente: { v: vDocs, p: "#plan" },
   notfall: { v: vNotf, p: "#plan" }, merk: { v: vMemo, p: "#plan" },
   kurs: { v: vRate, p: "#plan" }, einstellungen: { v: vTripSet, p: "#plan" }, suche: { v: vSearch, p: "#plan" },
   verlauf: { v: vHist, p: "#plan" }, kategorie: { v: vCat, p: "#geld" }, tage: { v: vDays, p: "#plan" }, tag: { v: vDay, p: "#tage" }, neuigkeiten: { v: vNews, p: "#start" }

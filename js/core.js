@@ -1,5 +1,5 @@
 /* Reisen · Grundlagen: Helfer, Symbole, Farbthemen, feste Listen */
-export const VERSION = "2.4.0";
+export const VERSION = "2.5.0";
 
 /* ---------- Text, Datum, Geld ---------- */
 export const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

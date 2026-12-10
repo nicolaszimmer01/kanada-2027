@@ -229,17 +229,19 @@ A.dayadd = el => bookSheet(null, { start: el.dataset.d });
 /* ---------- Karte ---------- */
 function mapPts() {
   const t = trip(), P = [], day = s => s ? dd(t.d0, s.slice(0, 10)) + 1 : 0, seen = new Set();
-  books().forEach(b => (b.legs || []).forEach(l => [[l.to, l.arr], [l.f, l.dep]].forEach(([code, time]) => { const a = AIRPORTS[code]; if (a && !seen.has(code)) { seen.add(code); P.push({ t: a[2], lat: a[0], lng: a[1], day: day(time), h: "#buchung/" + b.id }); } })));
-  books().forEach(b => { if (!b.ph && b.lat != null && b.lng != null && b.lat !== "") P.push({ t: b.t, lat: +b.lat, lng: +b.lng, day: day(b.start), h: "#buchung/" + b.id, q: b.addr || b.t }); });
+  books().forEach(b => (b.legs || []).forEach(l => [[l.to, l.arr], [l.f, l.dep]].forEach(([code, time]) => { const a = AIRPORTS[code]; if (a && !seen.has(code)) { seen.add(code); P.push({ t: a[2], lat: a[0], lng: a[1], day: day(time), h: "#buchung/" + b.id, ty: "Flug" }); } })));
+  books().forEach(b => { if (!b.ph && b.lat != null && b.lng != null && b.lat !== "") P.push({ t: b.t, lat: +b.lat, lng: +b.lng, day: day(b.start), h: "#buchung/" + b.id, q: b.addr || b.t, ty: b.ty }); });
   places().forEach(x => P.push({ t: x.t, lat: +x.lat, lng: +x.lng, day: x.date ? day(x.date) : 0, id: x.id, q: x.t }));
   return P.filter(x => isFinite(x.lat) && isFinite(x.lng));
 }
+// Änderung Design (2.5): Nadeln mit Symbol und Farbe der Buchungsart, Tag als kleine Zahl
+const pinOf = p => p.ty ? [(BT[p.ty] || BT.Sonstiges).icon, btc(p.ty)] : ["pin", "#34A853"];
 function mapView() {
   const P = mapPts().sort((a, b) => (a.day || 99) - (b.day || 99));
   const online = navigator.onLine;
-  const list = P.map(p => `<div class="it"${p.id ? ` data-lp="place" data-id="${esc(p.id)}"` : ""}><span class="pill ok" style="min-width:54px;justify-content:center">${p.day ? "Tag " + p.day : "–"}</span><div class="tx"${p.h ? ` data-go="${esc(p.h)}"` : ""}><div class="t">${esc(p.t)}</div></div><a class="gbtn ic" href="https://maps.apple.com/?ll=${p.lat},${p.lng}&q=${encodeURIComponent(p.q || p.t)}" target="_blank" rel="noopener" aria-label="In Apple Karten öffnen">${ic("map", "s")}</a></div>`).join("");
+  const list = P.map(p => `<div class="it"${p.id ? ` data-lp="place" data-id="${esc(p.id)}"` : ""}><span class="sq" style="--c:${pinOf(p)[1]}">${ic(pinOf(p)[0])}</span><div class="tx"${p.h ? ` data-go="${esc(p.h)}"` : ""}><div class="t">${esc(p.t)}</div><div class="s">${p.day ? "Tag " + p.day : "ohne Tag"}</div></div><a class="gbtn ic" href="https://maps.apple.com/?ll=${p.lat},${p.lng}&q=${encodeURIComponent(p.q || p.t)}" target="_blank" rel="noopener" aria-label="In Apple Karten öffnen">${ic("map", "s")}</a></div>`).join("");
   return `${online ? `<div id="lmap" role="application" aria-label="Karte mit euren Orten"></div>` : drawnMap(P)}
-  <p class="foot" style="margin-bottom:12px">Zahl im Punkt = Reisetag.${online ? "" : " Ohne Netz siehst du die gezeichnete Karte."}</p>
+  <p class="foot" style="margin-bottom:12px">Kleine Zahl an der Nadel = Reisetag.${online ? "" : " Ohne Netz siehst du die gezeichnete Karte."}</p>
   ${P.length ? `<div class="list">${list}</div>` : `<div class="empty">${ic("pin")}Noch keine Orte mit Koordinaten.</div>`}
   <button class="btn g" data-a="addplace">${ic("pin")}Eigenen Ort hinzufügen</button>`;
 }
@@ -274,13 +276,18 @@ async function initMap(root) {
   // OpenStreetMap-Kacheln (CARTO verlangt seit 25.09.2026 einen Schlüssel). OSM braucht die Herkunft als Referer,
   // deshalb hier strict-origin-when-cross-origin, obwohl die App sonst keinen Referer schickt. Dunkle Themes: Kacheln per Filter abdunkeln.
   el.classList.toggle("lmdark", !light);
+  el.classList.toggle("lmlight", light);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin", attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende' }).addTo(lmap);
   const P = mapPts(), b = [];
   P.forEach(p => {
-    const m = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: "", html: `<div class="lpin">${p.day || "•"}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(lmap);
+    const [pi, pc] = pinOf(p);
+    const m = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: "", html: `<div class="lpin2" style="--c:${pc}">${ic(pi)}${p.day ? `<i>${p.day}</i>` : ""}</div>`, iconSize: [36, 44], iconAnchor: [18, 44], popupAnchor: [0, -40] }) }).addTo(lmap);
     m.bindPopup(`<b>${esc(p.t)}</b><br><a href="https://maps.apple.com/?ll=${p.lat},${p.lng}&q=${encodeURIComponent(p.q || p.t)}" target="_blank" rel="noopener">In Apple Karten öffnen</a>`);
     b.push([p.lat, p.lng]);
   });
+  // Weg nach Reisetagen, gestrichelt in der Akzentfarbe
+  const wp = P.filter(p => p.day).map(p => [p.lat, p.lng]);
+  if (wp.length > 1) L.polyline(wp, { color: getComputedStyle(el).getPropertyValue("--acc").trim() || "#1f7a4d", weight: 3, opacity: .8, dashArray: "2 8", lineCap: "round", interactive: false }).addTo(lmap);
   if (b.length > 1) lmap.fitBounds(b, { padding: [40, 40], maxZoom: 11 }); else if (b.length) lmap.setView(b[0], 10);
   const loc = L.control({ position: "topright" });
   loc.onAdd = () => { const d = L.DomUtil.create("button", "gbtn ic"); d.innerHTML = ic("locate"); d.setAttribute("aria-label", "Mein Standort"); d.onclick = e => { e.stopPropagation(); locate(L); }; return d; };

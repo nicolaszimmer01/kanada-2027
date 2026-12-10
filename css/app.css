@@ -336,6 +336,12 @@ input[type=date].i,input[type=time].i,input[type=datetime-local].i{min-height:48
 .lmdark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.88) saturate(.55)}
 .lpin{width:30px;height:30px;border-radius:50%;background:var(--acc);color:var(--onacc);display:grid;place-items:center;font-weight:750;font-size:13px;
   box-shadow:0 0 0 3px var(--card),0 4px 12px rgba(0,0,0,.35)}
+/* Änderung Design 2.5: ruhige helle Karte, Nadeln mit Symbol */
+.lmlight .leaflet-tile-pane{filter:saturate(.35) brightness(1.05) contrast(.9)}
+.lpin2{position:relative;width:36px;height:36px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;box-shadow:0 0 0 3px var(--card),0 4px 12px rgba(0,0,0,.3)}
+.lpin2::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-6px;border:6px solid transparent;border-top-color:var(--c)}
+.lpin2 .ico{width:19px;height:19px}
+.lpin2 i{position:absolute;top:-6px;right:-8px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--card);color:var(--ink);font:700 11px/18px var(--font);font-style:normal;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .lme{width:18px;height:18px;border-radius:50%;background:#0A84FF;box-shadow:0 0 0 4px rgba(255,255,255,.9),0 0 0 10px rgba(10,132,255,.25)}
 
 /* Dateien */
@@ -439,7 +445,7 @@ body.kb .tabs{opacity:0;pointer-events:none;transform:translateY(20px);transitio
    „Schlicht“ (Apple-Stil) hängt an :root.schlicht, „Farbig“ nutzt die Regeln oben.
    ===================================================================== */
 /* Leiste C: Start, Reise, Plus in der Mitte, Geld, Listen */
-.tabs{padding:0 16px calc(var(--safe-b) + 8px)}
+.tabs{padding:0 16px max(8px, calc(var(--safe-b) * .5 + 4px))} /* 2.5: näher an den unteren Rand wie bei iOS */
 .tabs-in{display:block}
 .tabbar{display:grid;grid-template-columns:repeat(5,1fr);align-items:center;height:62px;padding:5px;border-radius:31px}
 .tabbar a{height:52px;border-radius:26px;min-width:0}
@@ -1059,3 +1065,11 @@ details.hist[open] summary{margin-bottom:8px}
 @media (prefers-reduced-motion:reduce){.rings3 .rg,.wg .rg{transition:none}}
 
 /* =============================================================
+/* Änderung Design 2.5: Buchungen als ruhige Liste, Länder-Infos als Kacheln */
+.bkl .sp{display:flex;flex-direction:column;min-width:0;flex:1}
+.bkl .bt{font-size:17px}.bkl .bs{font-size:14px;color:var(--mut);margin-top:1px}
+.bkl .pill{margin-left:4px}
+a.ltile{text-decoration:none}
+.ltile .num.lk{font-size:20px;letter-spacing:-.2px;text-align:right}
+.lhead{display:flex;align-items:center;gap:12px;margin:4px 0 14px}.lhead h1.lt{margin:0}
+.lt-i.big{width:44px;height:44px;border-radius:12px;flex:none}.lt-i.big .ico{width:24px;height:24px}
