@@ -349,6 +349,8 @@ export function nightPlace(d) {
 }
 export function jetlagStep() { const j = trip().jetlag || {}; return j[todayISO()] || 0; }
 
+/** Gefahrene Kilometer aller Mietwagen (km bei Rückgabe minus Abholung) */
+export const kmDriven = () => books().filter(b => b.ty === "Mietwagen" && !b.ph && +b.kmA > 0 && +b.kmR > +b.kmA).reduce((a, b) => a + (+b.kmR - +b.kmA), 0);
 export function stats() {
   const bn = nights().length - openNights().length;
   const car = books().filter(b => b.ty === "Mietwagen" && !b.ph && b.start && b.end).reduce((a, b) => a + dd(b.start, b.end), 0);

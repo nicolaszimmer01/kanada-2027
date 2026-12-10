@@ -1,7 +1,7 @@
 /* Start: Begrüßung, Klappzahl-Countdown, Ringe, Kacheln, Heute, Rückblick */
 import { esc, ic, fD, fDs, nf, eur, cad, todayISO, dd, wd, tzTime, pdt, wmo, haptic, FX, isFx, lookGet, rel, btc, dev } from "../core.js";
 import { cfg, setCfg, S, changedIn, tripOf } from "../store.js";
-import { trip, ME, NAME, PERS, persWith, phase, taskStats, packStats, docStats, money, rate, lucken, stats, dayEvents, exps, expE, paidBy, days, jetlagStep, main, offsetH, tasks, sortTasks, forMe, books } from "../model.js";
+import { trip, ME, NAME, PERS, persWith, phase, taskStats, packStats, docStats, money, rate, lucken, stats, dayEvents, exps, expE, paidBy, days, jetlagStep, main, offsetH, tasks, sortTasks, forMe, kmDriven } from "../model.js";
 import { A, UI, head } from "./common.js";
 import { BT } from "../core.js";
 import { bpToday } from "./trip.js";
@@ -105,8 +105,6 @@ function todayCard() {
   ${ex.length ? `<a class="night" href="#geld">${ic("wallet", "s")}${ex.length} Ausgabe${ex.length > 1 ? "n" : ""} · ${eur(sum)}</a>` : ""}</div>`;
 }
 /* ---------- Rückblick nach der Reise (F12): Ausgaben gegen Budget, Kilometer, Nächte ---------- */
-/** Gefahrene Kilometer aller Mietwagen (km bei Rückgabe minus Abholung) */
-export const kmDriven = () => books().filter(b => b.ty === "Mietwagen" && !b.ph && +b.kmA > 0 && +b.kmR > +b.kmA).reduce((a, b) => a + (+b.kmR - +b.kmA), 0);
 function review() {
   const mo = money(), pb = paidBy(), per = {}, s = stats(), km = kmDriven(), tot = mo.plan;
   days().forEach(d => per[d] = 0);

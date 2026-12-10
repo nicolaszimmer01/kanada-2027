@@ -39,6 +39,8 @@ export const userScope = () => "u:" + (S.uid || "lokal");
 export const tripOf = (s = S.scope) => S.trips.find(t => tripScope(t.id) === s) || null;
 /** Reise öffnen: alle Ansichten lesen und schreiben ab jetzt dort */
 export function setScope(s) { if (S.scope === s) return; S.scope = s; memo.clear(); emit("scope"); }
+/** Kurz in einer anderen Reise rechnen (Statistik über alle Reisen), ohne sie zu öffnen */
+export function inScope(s, fn) { const o = S.scope; S.scope = s; try { return fn(); } finally { S.scope = o; } }
 
 /* ---------- Laden und Speichern ---------- */
 export function loadLocal() {

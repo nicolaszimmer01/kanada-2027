@@ -1,7 +1,8 @@
 /* Reisen · Übersicht aller Reisen, neue Reise, Reise-Einstellungen, Profil */
 import { esc, ic, fD, fDs, nf, todayISO, dd, addDays, wd, THEMES, applyTheme, dev, haptic, VERSION, CUR, curSym, isFx, tzOffsetH, plural, DEF_LISTS } from "../core.js";
-import { S, allIn, cfgIn, addIn, patch, patchIn, getIn, removeIn, restoreIn, userScope, scopes, cfg, setCfg, tripScope, tripOf, tripNew, tripSet, tripMember, setName, setNameOf, syncNow, cacheAllFiles, pendingUploads, logout } from "../store.js";
-import { trip, ME, NAME, main, exps, pays, books, PDOC_SUG, pdocsIn, pdocCheck } from "../model.js";
+import { S, inScope, allIn, cfgIn, addIn, patch, patchIn, getIn, removeIn, restoreIn, userScope, scopes, cfg, setCfg, tripScope, tripOf, tripNew, tripSet, tripMember, setName, setNameOf, syncNow, cacheAllFiles, pendingUploads, logout } from "../store.js";
+import { trip, ME, NAME, main, exps, pays, books, PDOC_SUG, pdocsIn, pdocCheck, money, nights, kmDriven } from "../model.js";
+import { MAP_W, MAP_H, REST, SHAPES, DOTS, CEN } from "../worldmap.js";
 import { A, UI, head, sq, filesBlock } from "./common.js";
 import { errList } from "../errlog.js";
 import { lookLabel } from "./look.js";
@@ -119,6 +120,33 @@ function avatars(t) {
   return ppl.length ? `<span class="avs">${ppl.map(p => `<i title="${esc(p.name || p.person)}">${initial(p.name || p.person)}</i>`).join("")}</span>` : "";
 }
 
+/* ---------- Statistik über alle Reisen (F27): Länder, Nächte, Ausgaben, Weltkarte ---------- */
+function worldSvg(been, plan) {
+  const cls = c => been.includes(c) ? "b" : plan.includes(c) ? "p" : "";
+  let s = `<svg class="wmap" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="Weltkarte${been.length ? ", bereist: " + esc(been.map(landName).join(", ")) : ""}${plan.length ? ", geplant: " + esc(plan.map(landName).join(", ")) : ""}"><path d="${REST}"/>`;
+  for (const [c, d] of Object.entries(SHAPES)) s += `<path d="${d}"${cls(c) ? ` class="${cls(c)}"` : ""}/>`;
+  // kleine Länder bekommen einen Punkt, damit man sie auf der Weltkarte sieht
+  [...been, ...plan].forEach(c => { const p = DOTS[c] || (CEN[c] && CEN[c][2] ? CEN[c] : null); if (p) s += `<circle cx="${p[0]}" cy="${p[1]}" r="3.4" class="${cls(c)}"/>`; });
+  return s + "</svg>";
+}
+function statCard(list) {
+  const d = todayISO();
+  const rows = list.filter(x => x.d0 && !x.loading).map(x => Object.assign(inScope(tripScope(x.id), () => {
+    const t = trip(); return { land: t.land, nights: nights().length, cost: money().plan, km: kmDriven() };
+  }), { x, done: x.d0 <= d }));
+  if (!rows.length) return "";
+  const been = rows.filter(r => r.done), plan = rows.filter(r => !r.done);
+  const lb = [...new Set(been.map(r => r.land).filter(Boolean))], lp = [...new Set(plan.map(r => r.land).filter(c => c && !lb.includes(c)))];
+  const use = been.length ? been : plan, sum = k => use.reduce((v, r) => v + (r[k] || 0), 0), km = sum("km");
+  const nL = (been.length ? lb : lp).length;
+  return `<div class="sec">Statistik</div><div class="card stat">${worldSvg(lb, lp)}
+  <div class="row xs muted" style="gap:14px;margin:8px 2px 2px">${lb.length ? `<span class="row" style="gap:6px"><i class="lg b"></i>bereist</span>` : ""}${lp.length ? `<span class="row" style="gap:6px"><i class="lg p"></i>geplant</span>` : ""}</div>
+  ${been.length ? "" : `<p class="sm muted" style="margin:6px 2px 0">Noch keine Reise unterwegs gewesen. Das ist geplant:</p>`}
+  <div class="minis"><div><b>${nL}</b><span>${nL === 1 ? "Land" : "Länder"}</span></div><div><b>${use.length}</b><span>${use.length === 1 ? "Reise" : "Reisen"}</span></div><div><b>${nf(sum("nights"), 0)}</b><span>Nächte</span></div></div>
+  <div class="minis" style="margin-top:8px"><div><b>${nf(sum("cost"), 0)} €</b><span>${been.length ? "Ausgaben" : "eingeplant"}</span></div>${km ? `<div><b>${nf(km, 0)}</b><span>Kilometer</span></div>` : ""}</div>
+  ${(lb.length || lp.length) ? `<p class="sm" style="margin:12px 2px 0">${lb.length ? esc(lb.map(landName).join(", ")) : ""}${lb.length && lp.length ? '<span class="muted"> · geplant: </span>' : lp.length ? '<span class="muted">Geplant: </span>' : ""}${lp.length ? esc(lp.map(landName).join(", ")) : ""}</p>` : ""}</div>`;
+}
+
 /* ---------- Übersicht ---------- */
 export function vTrips() {
   const d = todayISO();
@@ -137,6 +165,7 @@ export function vTrips() {
   }).join("");
   if (past.length) h += `<div class="sec">Vergangen</div><div class="list">${past.map(x => `<button class="cell" data-a="topen" data-id="${esc(x.id)}" style="width:100%;text-align:left"><span class="badge">${ic("timeline")}</span><span class="sp">${esc(x.title)}<br><span class="xs muted">${esc(span(x))}</span></span>${ic("right", "s chev")}</button>`).join("")}</div>`;
   if (isAdmin()) h += `<button class="btn nt" style="margin-top:18px" data-a="tnew">${ic("plus")}Neue Reise</button>`;
+  h += statCard(list);
   if (gone.length && isAdmin()) h += `<div class="sec">Gelöscht</div><div class="list">${gone.map(x => `<div class="cell plain"><span class="sp">${esc(x.title || x.id)}<br><span class="xs muted">${esc(span(x))}</span></span><button class="gbtn" data-a="trestore" data-id="${esc(x.id)}">Wiederherstellen</button></div>`).join("")}</div>`;
   return { title: "Reisen", html: h, fab: isAdmin() ? () => newTripSheet() : null };
 }
