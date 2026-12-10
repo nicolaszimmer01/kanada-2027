@@ -109,16 +109,17 @@ function review() {
   const mo = money(), pb = paidBy(), per = {}, s = stats(), km = kmDriven(), tot = mo.plan;
   days().forEach(d => per[d] = 0);
   exps().forEach(x => { if (per[x.date] != null) per[x.date] += expE(x); });
-  const mx = Math.max(1, ...Object.values(per));
+  const mx = Math.max(1, ...Object.values(per)), anyDay = Object.values(per).some(v => v > 0);
   const cats = Object.keys(mo.byCat).filter(c => mo.byCat[c].p).sort((a, b) => mo.byCat[b].p - mo.byCat[a].p);
   const stay = (mo.byCat["Unterkunft"] || { p: 0 }).p, who = persWith(Object.keys(pb)).filter(p => PERS().includes(p) || pb[p]);
+  const paid = Object.values(pb).reduce((a, v) => a + (v || 0), 0);
   const bud = mo.budget ? `<div class="track" style="margin-top:12px"><i class="b" style="width:${Math.min(100, tot / mo.budget * 100)}%"></i></div><p class="sm" style="margin-top:8px">${tot <= mo.budget ? `<b class="okc">${eur(mo.budget - tot)} unter dem Budget</b>` : `<b class="red">${eur(tot - mo.budget)} über dem Budget</b>`}<span class="muted"> · Budget ${eur(mo.budget)}</span></p>` : `<p class="xs muted" style="margin-top:6px">Kein Budget festgelegt.</p>`;
   return `<div class="card rvw"><h3>Rückblick</h3><span class="sm muted">Gesamtkosten</span><div class="sum2"><span class="big">${eur(tot)}</span>${isFx(FX.code) ? `<small>${cad(tot * rate())}</small>` : ""}</div>${bud}
   <div class="minis"><div><b>${s.nights}</b><span>Nächte</span></div><div><b>${km ? nf(km, 0) : "–"}</b><span>Kilometer</span></div><div><b>${eur(tot / Math.max(1, s.days))}</b><span>pro Tag</span></div></div>
   ${stay && s.booked ? `<p class="sm muted" style="margin-top:10px">Unterkunft im Schnitt <b style="color:var(--ink)">${eur(stay / s.booked)}</b> pro Nacht${s.car ? ` · ${s.car} Tage Mietwagen` : ""}</p>` : ""}
-  ${who.length ? `<h3 style="margin-top:16px">Bezahlt von</h3><div class="minis" style="margin-top:6px">${who.map(p => `<div><b>${eur(pb[p] || 0)}</b><span>${esc(NAME(p))}</span></div>`).join("")}</div>` : ""}
-  <h3 style="margin-top:16px">Ausgaben pro Tag</h3><div style="display:flex;align-items:flex-end;gap:3px;height:74px">${days().map(d => `<div title="${fDs(d)} ${eur(per[d])}" style="flex:1;background:var(--acc);border-radius:4px 4px 2px 2px;height:${Math.max(3, per[d] / mx * 100)}%;opacity:${per[d] ? 1 : .25}"></div>`).join("")}</div>
-  <div class="row xs muted" style="justify-content:space-between;margin-top:4px"><span>${fDs(trip().d0)}</span><span>${fDs(trip().d1)}</span></div>
+  ${who.length ? `<h3 style="margin-top:16px">Bezahlt von</h3><div class="minis" style="margin-top:6px">${who.map(p => `<div><b>${eur(pb[p] || 0)}</b><span>${esc(NAME(p))}</span></div>`).join("")}</div>${tot - paid > 1 ? `<p class="xs muted" style="margin-top:6px">Noch offen oder ohne Angabe, wer bezahlt hat: <b style="white-space:nowrap">${eur(tot - paid)}</b></p>` : ""}` : ""}
+  <h3 style="margin-top:16px">Ausgaben pro Tag</h3>${anyDay ? `<div style="display:flex;align-items:flex-end;gap:3px;height:74px">${days().map(d => `<div title="${fDs(d)} ${eur(per[d])}" style="flex:1;background:var(--acc);border-radius:4px 4px 2px 2px;height:${Math.max(3, per[d] / mx * 100)}%;opacity:${per[d] ? 1 : .25}"></div>`).join("")}</div>
+  <div class="row xs muted" style="justify-content:space-between;margin-top:4px"><span>${fDs(trip().d0)}</span><span>${fDs(trip().d1)}</span></div>` : `<p class="sm muted" style="margin-top:4px">Unterwegs wurden keine Ausgaben erfasst. Buchungen zählen oben bei den Gesamtkosten.</p>`}
   ${cats.length ? `<h3 style="margin-top:16px">Nach Kategorie</h3><div class="bars">${cats.map(c => `<div class="br"><div class="bl"><span>${esc(c)}</span><b>${eur(mo.byCat[c].p)}</b></div><div class="track"><i class="b" style="width:${mo.byCat[c].p / Math.max(1, tot) * 100}%"></i></div></div>`).join("")}</div>` : ""}</div>`;
 }
 

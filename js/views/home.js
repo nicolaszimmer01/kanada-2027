@@ -73,6 +73,8 @@ function zoneOpts(sel, d) {
   const L = LANDS[landOfTz(sel)], list = zoneOf(sel) || !sel ? ZONES : ZONES.concat([[sel, L ? `${L[0]} (${L[3]})` : sel, L ? L[2] : "EUR", L ? L[3] : sel]]);
   return list.map(z => `<option value="${esc(z[0])}"${z[0] === sel ? " selected" : ""}>${esc(z[1])} · UTC${offStr(tzOffsetH(z[0], d))}</option>`).join("");
 }
+// Abflug in den Einstellungen: Uhrzeit nicht doppelt zeigen, wenn der Hinweis sie schon enthält
+const depTxt = (dep, lbl) => { if (!dep) return lbl ? esc(lbl) : "–"; const hm = dep.slice(11, 16), l = lbl || ""; return fD(dep.slice(0, 10)) + (l.includes(hm) ? "" : " " + esc(hm) + " Uhr") + (l ? " · " + esc(l) : ""); };
 const curOpts = sel => Object.entries(CUR).map(([c, [s, n]]) => `<option value="${c}"${c === sel ? " selected" : ""}>${esc(n)}${c === "EUR" ? "" : " · " + esc(s)}</option>`).join("");
 
 /* ---------- Länder-Vorschläge (F28): Land wählen → Zeitzone, Währung, Uhr, Notruf, Steuer ---------- */
@@ -266,7 +268,7 @@ export function vTripSet() {
   const t = trip(), c = cfg("trip"), z = zoneOf(t.awayTz), me = tripOf();
   const ppl = (me && me.people) || [];
   let h = `${head("Reise-Einstellungen", esc(t.title))}
-  <div class="card"><h3>Reise</h3><dl class="kv"><dt>Zeitraum</dt><dd>${fD(t.d0)} – ${fD(t.d1)}</dd><dt>Letzte Nacht</dt><dd>${fD(t.lastNight)}</dd><dt>Abflug</dt><dd>${c.depart ? fD(c.depart.slice(0, 10)) + " " + esc(c.depart.slice(11, 16)) + " Uhr" : "–"}${t.departLabel ? " · " + esc(t.departLabel) : ""}</dd>
+  <div class="card"><h3>Reise</h3><dl class="kv"><dt>Zeitraum</dt><dd>${fD(t.d0)} – ${fD(t.d1)}</dd><dt>Letzte Nacht</dt><dd>${fD(t.lastNight)}</dd><dt>Abflug</dt><dd>${depTxt(c.depart, t.departLabel)}</dd>
   <dt>Reiseziel</dt><dd>${esc(t.awayLabel)} · ${esc(z ? z[1] : t.awayTz)}</dd>${t.land ? `<dt>Land</dt><dd>${esc(landName(t.land))}</dd>` : ""}<dt>Währung</dt><dd>${esc((CUR[t.cur] || ["", t.cur])[1])}</dd>
   <dt>Steuer</dt><dd>${(() => { const tx = t.tax != null ? t.tax : (landSuggest(t.land, t.awayTz) || { tax: 0 }).tax; return tx ? `${pct(tx)} % kommen auf Preise dazu` : "im Preis enthalten"; })()}</dd></dl>
   <button class="btn t" style="margin-top:12px" data-a="tripedit">${ic("pencil")}Bearbeiten</button></div>
