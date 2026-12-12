@@ -221,17 +221,29 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   from (select auth.uid() as u) x left join public.members m on m.user_id = x.u;
 $$;
 
+-- v6: Buchungsnummern werden nicht gespeichert (Nicolas, 12.12.2026). Entfernt das Feld nr einer Buchung
+-- und die Einträge dazu im Änderungsverlauf _h. Flugnummern der Teilstrecken (legs) bleiben.
+create or replace function public.k27_no_nr(d jsonb)
+returns jsonb language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(d -> '_h') = 'array' then (d - 'nr') || jsonb_build_object('_h', coalesce((
+      select jsonb_agg(case when jsonb_typeof(e -> 'c') = 'object' then jsonb_set(e, '{c}', (e -> 'c') - 'nr') else e end order by o)
+      from jsonb_array_elements(d -> '_h') with ordinality a(e, o)
+      where not (jsonb_typeof(e -> 'c') = 'object' and (e -> 'c') ? 'nr' and ((e -> 'c') - 'nr') = '{}'::jsonb)), '[]'::jsonb))
+    else d - 'nr' end;
+$$;
+
 -- Änderung als flacher Patch: vorhandene Felder bleiben, nur die geschickten werden ersetzt
 create or replace function public.k27_put(p_scope text, p_id text, p_kind text, p_patch jsonb, p_deleted boolean default null)
 returns setof public.items language plpgsql security definer set search_path = '' as $$
 begin
   if not public.k27_can_write(p_scope) then raise exception 'Kein Zugriff' using errcode = '42501'; end if;
+  if p_kind = 'book' then p_patch := public.k27_no_nr(coalesce(p_patch, '{}'::jsonb)); end if;
   return query
     insert into public.items as t (scope, id, kind, data, deleted, updated_at, updated_by)
     values (p_scope, p_id, p_kind, coalesce(p_patch, '{}'::jsonb), coalesce(p_deleted, false), clock_timestamp(), auth.uid())
     on conflict (scope, id) do update set
       kind = excluded.kind,
-      data = t.data || coalesce(p_patch, '{}'::jsonb),
+      data = case when excluded.kind = 'book' then public.k27_no_nr(t.data || coalesce(p_patch, '{}'::jsonb)) else t.data || coalesce(p_patch, '{}'::jsonb) end,
       deleted = coalesce(p_deleted, t.deleted),
       updated_at = clock_timestamp(),
       updated_by = auth.uid()
@@ -444,6 +456,12 @@ grant execute on function public.k27_is_member(), public.k27_is_admin(), public.
 -- Der Push-Job ruft mit dem öffentlichen Schlüssel (Rolle anon) auf; angemeldete Konten brauchen diese Funktionen nicht.
 grant execute on function public.k27_ping() to anon, authenticated;
 grant execute on function public.k27_push_job(text), public.k27_push_done(text, date, text[], text), public.k27_push_mark(text, text, timestamptz, text[]) to anon;
+
+revoke execute on function public.k27_no_nr(jsonb) from public, anon, authenticated;
+-- v6: vorhandene Buchungsnummern löschen (auch im Verlauf). Neuer Zeitstempel, damit alle Geräte die bereinigte Fassung abholen.
+update public.items set data = public.k27_no_nr(data), updated_at = clock_timestamp()
+where kind = 'book' and (data ? 'nr' or (jsonb_typeof(data -> '_h') = 'array' and exists (
+  select 1 from jsonb_array_elements(data -> '_h') e where jsonb_typeof(e -> 'c') = 'object' and (e -> 'c') ? 'nr')));
 
 -- ---------- Dateien (privat, nur für Berechtigte) ----------
 -- f/…            Dateien der Kanada-Reise aus Version 1

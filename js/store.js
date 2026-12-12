@@ -43,6 +43,15 @@ export function setScope(s) { if (S.scope === s) return; S.scope = s; memo.clear
 export function inScope(s, fn) { const o = S.scope; S.scope = s; try { return fn(); } finally { S.scope = o; } }
 
 /* ---------- Laden und Speichern ---------- */
+/** Buchungsnummern liegen nie in der App (Nicolas, 12.12.2026): Feld nr und alte Verlaufs-Einträge dazu entfernen */
+function noNr(x) {
+  const d = x && x.kind === "book" && x.data; if (!d) return x;
+  const h = Array.isArray(d._h) && d._h.some(e => e && e.c && "nr" in e.c);
+  if (!("nr" in d) && !h) return x;
+  const nd = Object.assign({}, d); delete nd.nr;
+  if (h) nd._h = d._h.map(e => { if (!e || !e.c || !("nr" in e.c)) return e; const c = Object.assign({}, e.c); delete c.nr; return Object.assign({}, e, { c }); }).filter(e => !e || !e.c || Object.keys(e.c).length);
+  return Object.assign({}, x, { data: nd });
+}
 export function loadLocal() {
   let arr = ls.get(K.items, null), out = ls.get(K.out, null);
   if (arr == null) {
@@ -52,8 +61,8 @@ export function loadLocal() {
     out = ls.get(LEG.out, []).map(o => Object.assign({}, o, { s: tripScope(FIRST) }));
     if (old && ls.set(K.items, arr) && ls.set(K.out, out)) [LEG.items, LEG.out, LEG.cur].forEach(ls.del);
   }
-  S.items = new Map(arr.map(x => [key(x.s, x.id), x]));
-  S.outbox = out || [];
+  S.items = new Map(arr.map(x => [key(x.s, x.id), noNr(x)]));
+  S.outbox = (out || []).map(o => { if (o.p && "nr" in o.p) { o.p = Object.assign({}, o.p); delete o.p.nr; } return o; });
   S.cursor = ls.get(K.cur, "");
   const m = ls.get(K.meta, {});
   META.forEach(k => { if (m[k] != null) S[k] = m[k]; });
@@ -75,7 +84,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 /** Vorschau: Startinhalte in eine Reise legen */
 export function seedIfEmpty(items, s) {
   if ([...S.items.values()].some(x => x.s === s)) return false;
-  items.forEach(it => S.items.set(key(s, it.id), { s, id: it.id, kind: it.kind, data: it.data, del: false, u: "" }));
+  items.forEach(it => S.items.set(key(s, it.id), noNr({ s, id: it.id, kind: it.kind, data: it.data, del: false, u: "" })));
   saveNow(); emit("seed");
   return true;
 }
@@ -105,7 +114,7 @@ export const itemsIn = s => [...S.items.values()].filter(x => x.s === s && !x.de
 function queue(o) { o.seq = ++seq; S.outbox.push(o); saveSoon(); flushSoon(); }
 /* F23 Änderungsverlauf: je Eintrag die letzten 12 Änderungen in data._h (Zeit, Konto, Person, alt → neu).
    Ohne Einstellungen, Kommentare und Umfragen; ohne interne Felder. Große Werte (Listen) nur als „…“, die lassen sich nicht zurücknehmen. */
-const H_KIND = new Set(["cfg", "cmt", "poll", "err"]), H_FIELD = new Set(["_h", "files", "ord", "at", "by", "rel", "seen"]);
+const H_KIND = new Set(["cfg", "cmt", "poll", "err"]), H_FIELD = new Set(["_h", "files", "ord", "at", "by", "rel", "seen", "nr"]);
 let histWho = () => "";
 /** Main setzt hier, wie das Kürzel der eigenen Person gefunden wird */
 export function setHistWho(f) { histWho = f; }
@@ -122,6 +131,7 @@ function histEntry(cur, p) {
 }
 export function patchIn(s, id, p, kind) {
   if (!s) return;
+  if (p && "nr" in p && (kind === "book" || (S.items.get(key(s, id)) || {}).kind === "book")) { p = Object.assign({}, p); delete p.nr; }
   const k0 = key(s, id), cur = S.items.get(k0);
   const he = histEntry(cur, p);
   if (he) p = Object.assign({}, p, { _h: (cur.data._h || []).concat([he]).slice(-12) });
@@ -152,7 +162,7 @@ function applyRemote(r, keepCursor) {
   let data = r.data || {}, del = !!r.deleted;
   for (const o of S.outbox) if (o.s === s && o.id === r.id) { data = Object.assign({}, data, o.p); if (o.del != null) del = o.del; }
   const u = tsISO(r.updated_at);
-  S.items.set(key(s, r.id), { s, id: r.id, kind: r.kind, data, del, u, b: r.updated_by || "" });
+  S.items.set(key(s, r.id), noNr({ s, id: r.id, kind: r.kind, data, del, u, b: r.updated_by || "" }));
   if (!keepCursor && u && (!S.cursor || u > S.cursor)) S.cursor = u;
 }
 

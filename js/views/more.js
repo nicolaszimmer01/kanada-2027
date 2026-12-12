@@ -237,7 +237,7 @@ export function vSearch() {
   const r = [];
   if (q) {
     tasks().forEach(x => { if (hit(x.t) || hit(x.note)) r.push(["Aufgabe", x.t, "#aufgabe/" + x.id, "checklist"]); });
-    books().forEach(x => { if (hit(x.t) || hit(x.nr) || hit(x.addr) || hit(x.place) || hit(x.notes)) r.push(["Buchung", x.t, "#buchung/" + x.id, "plane"]); });
+    books().forEach(x => { if (hit(x.t) || hit(x.addr) || hit(x.place) || hit(x.notes)) r.push(["Buchung", x.t, "#buchung/" + x.id, "plane"]); });
     packs().forEach(x => { if (hit(x.t)) r.push(["Packliste", x.t, "#packliste", "suitcase"]); });
     docs().forEach(x => { if (hit(x.t)) r.push(["Dokument", x.t + " · " + NAME(x.p), "#dokumente", "idcard"]); });
     exps().forEach(x => { if (hit(x.note) || hit(x.cat)) r.push(["Ausgabe", (x.note || x.cat) + " · " + fD(x.date), "#geld", "wallet"]); });

@@ -41,7 +41,7 @@ export function ics(evs) {
   return L.map(fold).join("\r\n");
 }
 export function bookEvents(b) {
-  const ev = [], desc = [b.nr ? "Buchung " + b.nr : "", b.phone || "", b.notes || ""].filter(Boolean).join("\n");
+  const ev = [], desc = [b.phone || "", b.notes || ""].filter(Boolean).join("\n");
   if (b.ty === "Flug") (b.legs || []).forEach(l => ev.push({ uid: b.id + "-" + l.nr, t: `Flug ${l.nr} ${l.f} – ${l.to}`, s: pdt(l.dep), e: pdt(l.arr), loc: l.f, d: desc }));
   else if (b.ty === "Hotel") { if (b.start) ev.push({ uid: b.id + "-in", t: "Check-in " + b.t, s: pdt(b.start), loc: b.addr, d: desc }); if (b.end) ev.push({ uid: b.id + "-out", t: "Check-out " + b.t, s: pdt(b.end), loc: b.addr, d: desc }); }
   else if (b.ty === "Mietwagen") { if (b.start) ev.push({ uid: b.id + "-ab", t: "Mietwagen abholen " + b.t, s: pdt(b.start), loc: b.addr, d: desc }); if (b.end) ev.push({ uid: b.id + "-zu", t: "Mietwagen zurückgeben " + b.t, s: pdt(b.end), loc: b.addr, d: desc }); }
@@ -108,8 +108,8 @@ export async function exportExcel() {
   const r2 = v => Math.round(v * 100) / 100;
   const A = [["Datum", "Beschreibung", "Kategorie", "Betrag", "Währung", "in Euro", "Bezahlt von", "Zahlungsmittel", "Für"]];
   exps().slice().sort((a, b) => (a.date || "").localeCompare(b.date || "")).forEach(x => A.push([fD(x.date), x.note || "", x.cat || "", r2(+x.amt || 0), isFx(x.cur) ? x.cur : "EUR", r2(expE(x)), NAME(x.who), x.pm || "", (x.split || "G") === "G" ? "geteilt" : "nur " + NAME(x.split)]));
-  const B = [["Buchung", "Art", "Beginn", "Ende", "Preis", "Währung", "in Euro", "Status", "Bezahlt von", "Nummer"]];
-  books().filter(b => !b.ph).forEach(b => B.push([b.t, b.ty, fD(b.start), fD(b.end), r2(+b.price || 0), isFx(b.cur) ? b.cur : "EUR", r2(bookE(b)), b.pay || "", NAME(b.who), b.nr || ""]));
+  const B = [["Buchung", "Art", "Beginn", "Ende", "Preis", "Währung", "in Euro", "Status", "Bezahlt von"]];
+  books().filter(b => !b.ph).forEach(b => B.push([b.t, b.ty, fD(b.start), fD(b.end), r2(+b.price || 0), isFx(b.cur) ? b.cur : "EUR", r2(bookE(b)), b.pay || "", NAME(b.who)]));
   const mo = money();
   const C = [["Kategorie", "Eingeplant in Euro", "Bezahlt in Euro"]];
   Object.keys(mo.byCat).forEach(c => { if (mo.byCat[c].p) C.push([c, r2(mo.byCat[c].p), r2(mo.byCat[c].b)]); });
@@ -142,7 +142,6 @@ export async function exportPdf() {
     if (b.ty === "Flug" && b.legs) b.legs.forEach(l => line(`${l.nr} ${l.f} ${fD(l.dep)} ${fT(l.dep)} -> ${l.to} ${fT(l.arr)} (Ortszeit)`, 10, false, 18));
     else if (b.start) line(fD(b.start) + " " + fT(b.start) + (b.end ? " bis " + fD(b.end) + " " + fT(b.end) : ""), 10, false, 18);
     if (b.addr) line(b.addr, 10, false, 18);
-    if (b.nr) line("Nummer: " + b.nr, 10, false, 18);
     if (b.phone) line("Telefon: " + b.phone, 10, false, 18);
     if (b.price) line(fmtM(b.price, b.cur) + " · " + (b.pay || "offen"), 10, false, 18);
     y += 1.5;
@@ -284,10 +283,7 @@ export function parseBooking(raw, ctx = {}) {
   const ty = Object.entries(sc).sort((a, b) => b[1] - a[1])[0];
   o.ty = ty[1] > 0 ? ty[0] : "Sonstiges";
   if (ty[1] > 0) found.push("Art");
-  // Nummer
-  const NR = /(buchungs(?:nummer|code|referenz)|best(?:ä|ae|a)tigungs(?:nummer|code)|reservierungs(?:nummer|code)|auftragsnummer|confirmation\s*(?:number|no\.?|code|#)?|booking\s*(?:number|reference|ref\.?|id|no\.?|code)|reservation\s*(?:number|no\.?|code|#)|itinerary\s*(?:number|#)|record locator|pnr|buchung\s*nr\.?)\s*[:#.]?\s*([A-Z0-9][A-Z0-9-]{3,24})/i;
-  const nm = text.match(NR);
-  if (nm && /\d/.test(nm[2]) || nm && /^[A-Z]{6}$/.test(nm[2])) { o.nr = nm[2]; found.push("Nummer"); }
+  // Buchungsnummern werden bewusst nicht übernommen (Nicolas, 12.12.2026)
   // Preis: zuerst Summen-Zeilen, sonst größter Betrag mit Währung
   const AM = "(CA\\$|C\\$|US\\$|CAD|USD|EUR|€|\\$)?\\s?(\\d{1,3}(?:[.,\\s'’]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)\\s?(CAD|USD|EUR|€|CA\\$|\\$)?";
   const TOT = new RegExp("(gesamt(?:preis|betrag|summe|kosten)?|endpreis|summe|zu zahlen|grand total|total(?:\\s*(?:price|cost|amount|due|charges?))?|amount (?:paid|due|charged)|reisepreis|mietpreis|preis)[^\\n\\d$€]{0,30}?" + AM, "gi");

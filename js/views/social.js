@@ -47,7 +47,7 @@ export function cmtMenu(row) {
 /* ---------- Änderungsverlauf (F23) ---------- */
 const FL = {
   t: "Titel", price: "Preis", cur: "Währung", amt: "Betrag", date: "Datum", start: "Beginn", end: "Ende", due: "Frist", done: "Erledigt",
-  as: "Zuständig", note: "Notiz", pay: "Bezahlung", who: "Bezahlt von", cat: "Kategorie", nr: "Buchungsnummer", conf: "Bestätigung", addr: "Adresse",
+  as: "Zuständig", note: "Notiz", pay: "Bezahlung", who: "Bezahlt von", cat: "Kategorie", conf: "Bestätigung", addr: "Adresse",
   phone: "Telefon", star: "Markiert", p: "Person", ty: "Art", split: "Geteilt", for: "Für wen", link: "Link", v: "Nummer", s: "Hinweis", exp: "Ablauf",
   buy: "Zu kaufen", cnt: "Anzahl", g: "Gruppe", ph: "Platzhalter", cost: "Kosten", dep: "Anzahlung", restDue: "Rest fällig", cin: "Check-in", cout: "Check-out",
   ccEur: "Abgebucht in €", payRate: "Kurs", keys: "Schlüssel", door: "Türcode", wifi: "WLAN", wifipw: "WLAN-Passwort", parking: "Parken", kmA: "km bei Abholung", kmR: "km bei Rückgabe", body: "Text", q: "Frage"

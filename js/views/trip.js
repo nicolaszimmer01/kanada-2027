@@ -37,12 +37,12 @@ export function ticket(b, link = true) {
   if (b.ty === "Flug" && b.legs && b.legs.length) {
     const a = b.legs[0], z = b.legs[b.legs.length - 1];
     inner = `<div class="tk-r"><div><b>${esc(a.f)}</b><small>${fT(a.dep)} · ${fDs(a.dep)}</small></div><div class="mid"><i></i>${ic("plane")}<i></i></div><div style="text-align:right"><b>${esc(z.to)}</b><small>${fT(z.arr)} · ${fDs(z.arr)}</small></div></div>
-    <div class="perf"><i></i></div><div class="tk-g"><div><span>Flüge</span><b>${b.legs.map(l => esc(l.nr)).join(" · ")}</b></div><div><span>Buchung</span><b>${esc(b.nr || "–")}</b></div>${b.legs.length > 1 ? `<div><span>Umstieg</span><b>${esc(b.legs.slice(0, -1).map(l => l.to).join(", "))}</b></div>` : ""}<div><span>Status</span><b>${payPill(b)}</b></div></div>`;
+    <div class="perf"><i></i></div><div class="tk-g"><div><span>Flüge</span><b>${b.legs.map(l => esc(l.nr)).join(" · ")}</b></div>${b.legs.length > 1 ? `<div><span>Umstieg</span><b>${esc(b.legs.slice(0, -1).map(l => l.to).join(", "))}</b></div>` : ""}<div><span>Status</span><b>${payPill(b)}</b></div></div>`;
   } else {
     const n = nightsOf(b);
     const l1 = b.ty === "Mietwagen" ? "Abholung" : b.ty === "Hotel" ? "Check-in" : "Beginn", l2 = b.ty === "Mietwagen" ? "Rückgabe" : b.ty === "Hotel" ? "Check-out" : "Ende";
     inner = `<div class="tk-t">${esc(b.t)}</div>${b.place ? `<p class="sm muted" style="padding:2px 16px 0">${esc(b.place)}${n ? " · " + n + (n === 1 ? " Nacht" : " Nächte") : ""}</p>` : ""}<div class="perf" style="margin-top:10px"><i></i></div>
-    <div class="tk-g">${b.start ? `<div><span>${l1}</span><b>${wd(b.start)} ${fDs(b.start)}</b><br><span style="text-transform:none;font-size:14px;letter-spacing:0">${fT(b.start)} Uhr</span></div>` : ""}${b.end ? `<div><span>${l2}</span><b>${wd(b.end)} ${fDs(b.end)}</b><br><span style="text-transform:none;font-size:14px;letter-spacing:0">${fT(b.end)} Uhr</span></div>` : ""}<div><span>Nummer</span><b>${esc(b.nr || "–")}</b></div><div><span>Status</span><b>${payPill(b)}</b></div></div>`;
+    <div class="tk-g">${b.start ? `<div><span>${l1}</span><b>${wd(b.start)} ${fDs(b.start)}</b><br><span style="text-transform:none;font-size:14px;letter-spacing:0">${fT(b.start)} Uhr</span></div>` : ""}${b.end ? `<div><span>${l2}</span><b>${wd(b.end)} ${fDs(b.end)}</b><br><span style="text-transform:none;font-size:14px;letter-spacing:0">${fT(b.end)} Uhr</span></div>` : ""}<div><span>Status</span><b>${payPill(b)}</b></div></div>`;
   }
   const st = stornoLight(b), hero = tkHero(b);
   return `<${tag} class="ticket${hero ? " hh" : ""}" style="--c:${c};color:inherit">${hero}<div class="tk-h"><span class="row" style="gap:6px">${ic(BT[b.ty].icon, "s")}${esc(b.ty)}</span><span>${b.price ? fmt(b.price, b.cur, 0) : ""}</span></div>${inner}${st ? `<div class="tk-st ${st.c}"><i></i>${esc(st.t)}</div>` : ""}</${close}>`;
@@ -409,7 +409,7 @@ export function vBook(id) {
   if (b.ph) return { title: b.t, html: `${ticket(b, false)}<p class="sub">Noch nicht gebucht. Sobald es eine Buchung gibt, hier eintragen oder Claude die Bestätigung schicken.</p><button class="btn" data-a="bedit" data-id="${esc(id)}">${ic("pencil")}Buchung eintragen</button><button class="btn d" style="margin-top:12px" data-a="bdel" data-id="${esc(id)}">${ic("trash")}Platzhalter löschen</button>` };
   const r = rate(), t = trip(), e = bookE(b), maps = mapsUrl(b), f0 = (b.files || [])[0];
   let h = ticket(b, false).replace(/class="ticket( hh)?"/, (m, hh) => `class="ticket bp${hh || ""}" data-ty="${esc(b.ty)}"`);
-  h += `<div class="acts">${maps ? `<a href="${esc(maps)}" target="_blank" rel="noopener">${ic("map")}Karten</a>` : `<button disabled>${ic("map")}Karten</button>`}<button data-a="copy" data-v="${esc(b.nr || "")}"${b.nr ? "" : " disabled"}>${ic("copy")}Nummer</button><button data-a="fopen" data-id="${esc(id)}" data-fid="${f0 ? esc(f0.id) : ""}"${f0 ? "" : " disabled"}>${ic("doc")}Bestätigung</button><button data-a="icsB" data-id="${esc(id)}">${ic("calplus")}Kalender</button></div>`;
+  h += `<div class="acts">${maps ? `<a href="${esc(maps)}" target="_blank" rel="noopener">${ic("map")}Karten</a>` : `<button disabled>${ic("map")}Karten</button>`}<button data-a="fopen" data-id="${esc(id)}" data-fid="${f0 ? esc(f0.id) : ""}"${f0 ? "" : " disabled"}>${ic("doc")}Bestätigung</button><button data-a="icsB" data-id="${esc(id)}">${ic("calplus")}Kalender</button></div>`;
   if (b.ty === "Flug") h += bpSection(b);
   if (b.ty === "Flug" && b.legs) h += `<div class="sec">Flugabschnitte</div><div class="list">${b.legs.map(l => `<div class="it"><span class="badge" style="background:${btc("Flug")}">${ic("plane")}</span><div class="tx"><div class="t">${esc(l.nr)} · ${esc(l.f)} → ${esc(l.to)}</div><div class="s">${wd(l.dep)} ${fDs(l.dep)} ${fT(l.dep)} – ${fT(l.arr)}${l.arr.slice(0, 10) !== l.dep.slice(0, 10) ? " (+1)" : ""} Ortszeit · ab ${tzTime(l.dep, t.homeTz)} ${t.homeTz === "Europe/Vienna" ? "Wiener Zeit" : esc(t.homeLabel) + "-Zeit"}</div></div><a class="pill live" href="https://www.flightradar24.com/data/flights/${esc(l.nr.toLowerCase())}" target="_blank" rel="noopener"><i></i>Live</a></div>`).join("")}</div>`;
   if (b.price) h += `<div class="card"><span class="sm muted">Kosten</span><div class="sum2"><span class="big">${eur2(e)}</span><small>${isFx(b.cur) ? fmt(b.price, b.cur) : cad2(e * r)}</small></div><p class="xs muted" style="margin-top:4px">Gebucht in ${isFx(b.cur) ? esc(curSym(b.cur)) : "Euro"}${b.ccEur ? " · echter Kartenbetrag eingetragen" : isFx(b.cur) ? b.pay === "bezahlt" && b.payRate ? " · Kurs vom Zahltag " + nf(b.payRate, 4) : " · aktueller Kurs " + nf(r, 4) : ""}</p></div>`;
@@ -418,7 +418,7 @@ export function vBook(id) {
   <div class="row" style="margin:4px 0 6px"><span class="sp">${PERS().length === 2 ? "Für beide (wird geteilt)" : "Für alle (wird geteilt)"}</span><button class="switch${b.shared !== false ? " on" : ""}" data-a="bshare" data-id="${esc(id)}" role="switch" aria-checked="${b.shared !== false}" aria-label="Geteilt"></button></div>
   ${b.pay === "Anzahlung" ? depBox(b, id) : ""}
   ${b.price && isFx(b.cur) ? `<label class="f"><span>Echter Betrag laut Kreditkarte in €</span><input class="i" inputmode="decimal" data-f="ccEur" data-num="1" data-id="${esc(id)}" value="${b.ccEur ? nf(b.ccEur) : ""}" placeholder="optional"></label>` : ""}</div>`;
-  h += `<div class="card"><h3>Details</h3><dl class="kv">${b.addr ? `<dt>Adresse</dt><dd>${esc(b.addr)}</dd>` : ""}${b.nr ? `<dt>Nummer</dt><dd>${esc(b.nr)}</dd>` : ""}${b.storno ? `<dt>Storno</dt><dd>${(st => st ? `<span class="pill ${st.c === "x" ? "" : st.c}">${st.c === "x" ? "nicht mehr kostenlos" : "kostenlos bis " + fD(b.storno)}</span>` : "kostenlos bis " + fD(b.storno))(stornoLight(b))}</dd>` : ""}${b.phone ? `<dt>Telefon</dt><dd><a href="tel:${esc(b.phone.replace(/[^\d+]/g, ""))}">${esc(b.phone)}</a></dd>` : ""}${b.vorOrt ? `<dt>Zahlung</dt><dd>vor Ort</dd>` : ""}</dl>
+  h += `<div class="card"><h3>Details</h3><dl class="kv">${b.addr ? `<dt>Adresse</dt><dd>${esc(b.addr)}</dd>` : ""}${b.storno ? `<dt>Storno</dt><dd>${(st => st ? `<span class="pill ${st.c === "x" ? "" : st.c}">${st.c === "x" ? "nicht mehr kostenlos" : "kostenlos bis " + fD(b.storno)}</span>` : "kostenlos bis " + fD(b.storno))(stornoLight(b))}</dd>` : ""}${b.phone ? `<dt>Telefon</dt><dd><a href="tel:${esc(b.phone.replace(/[^\d+]/g, ""))}">${esc(b.phone)}</a></dd>` : ""}${b.vorOrt ? `<dt>Zahlung</dt><dd>vor Ort</dd>` : ""}</dl>
   <label class="f"><span>Notizen</span><textarea class="i" data-f="notes" data-id="${esc(id)}" placeholder="Notizen">${esc(b.notes || "")}</textarea></label></div>`;
   if (isStay(b)) h += stayCard(b, id);
   if (b.ty === "Mietwagen") h += carCard(b, id);
@@ -487,7 +487,7 @@ export function bookSheet(id, pre, focus) {
   <div id="bkL"${x.ty === "Flug" ? "" : " hidden"}><span class="f"><span>Teilstrecken</span></span><div id="legs">${legs.map(legRow).join("")}</div><button type="button" class="btn t" style="margin-top:10px" data-a="addleg">${ic("plus")}Teilstrecke hinzufügen</button></div>
   <div id="bkT"${x.ty === "Flug" ? " hidden" : ""}><div class="two"><label class="f"><span>Beginn / Check-in</span><input class="i" type="datetime-local" name="start" value="${esc((x.start || "").slice(0, 16))}"></label><label class="f"><span>Ende / Check-out</span><input class="i" type="datetime-local" name="end" value="${esc((x.end || "").slice(0, 16))}"></label></div>
   <label class="f"><span>Zeitzone</span><select class="i" name="tz">${tzList(offOf(x.start)).map(([o, n]) => `<option value="${o}"${offOf(x.start) === o ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label></div>
-  <div class="two"><label class="f"><span>Ort</span><input class="i" name="place" value="${esc(x.place || "")}" placeholder="z. B. Jasper"></label><label class="f"><span>Buchungsnummer</span><input class="i" name="nr" value="${esc(x.nr || "")}"></label></div>
+  <label class="f"><span>Ort</span><input class="i" name="place" value="${esc(x.place || "")}" placeholder="z. B. Jasper"></label>
   <label class="f"><span>Adresse</span><input class="i" name="addr" value="${esc(x.addr || "")}"></label>
   <label class="f"><span>Koordinaten (für Karte und Wetter)</span><div class="inl"><input class="i" name="ll" value="${x.lat != null && x.lat !== "" ? esc(x.lat + ", " + x.lng) : ""}" placeholder="über „Suchen“ oder 52.87, -118.08"><button type="button" class="gbtn" data-a="geo">${ic("search", "s")}Suchen</button></div></label><div id="geoR"></div>
   <div class="two"><label class="f"><span>Preis</span><input class="i" name="price" inputmode="decimal" value="${x.price ? nf(x.price) : ""}"></label><label class="f"><span>Währung</span><select class="i" name="cur">${[...new Set([FX.code, isFx(x.cur) ? x.cur : "EUR", "EUR"])].map(c => `<option value="${esc(c)}"${(x.cur || "EUR") === c ? " selected" : ""}>${esc(curSym(c))}</option>`).join("")}</select></label></div>
@@ -504,7 +504,7 @@ export function bookSheet(id, pre, focus) {
     save: r => {
       const t = fv(r, "t"); if (!t) { toast("Bitte einen Namen eingeben"); return false; }
       const ty = fv(r, "ty"), off = fv(r, "tz"), dt = v => v ? v.slice(0, 16) + off : "";
-      const p = { t, ty, place: fv(r, "place"), nr: fv(r, "nr"), addr: fv(r, "addr"), price: parseAmt(fv(r, "price")) || 0, cur: fv(r, "cur"), storno: fv(r, "storno"), phone: fv(r, "phone"), vorOrt: fv(r, "vorOrt"), ph: false };
+      const p = { t, ty, place: fv(r, "place"), addr: fv(r, "addr"), price: parseAmt(fv(r, "price")) || 0, cur: fv(r, "cur"), storno: fv(r, "storno"), phone: fv(r, "phone"), vorOrt: fv(r, "vorOrt"), ph: false };
       const m = fv(r, "ll").match(/(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)/);
       p.lat = m ? +m[1].replace(",", ".") : null; p.lng = m ? +m[2].replace(",", ".") : null;
       if (ty === "Flug") {
@@ -520,14 +520,14 @@ export function bookSheet(id, pre, focus) {
   });
 }
 /* ---------- F2: Buchung aus Bestätigungsmail oder PDF einlesen ----------
-   Text einfügen oder Datei wählen (PDF, .eml, .txt). Erkannt werden Art, Name, Nummer, Daten, Preis, Storno, Telefon,
+   Text einfügen oder Datei wählen (PDF, .eml, .txt). Erkannt werden Art, Name, Daten, Preis, Storno, Telefon,
    bei Flügen die Teilstrecken. Danach öffnet sich das normale Fenster zum Prüfen; das PDF hängt an der Buchung. */
 A.bkread = () => { closeSheet(true); setTimeout(readSheet, 240); };
 function readSheet() {
   let file = null;
   sheet({
     title: "Bestätigung einlesen",
-    body: `<p class="sm muted" style="margin:0 4px 10px">Kopiere den Text der Bestätigungsmail hierher oder wähle das PDF. Die App liest Datum, Nummer und Preis heraus, du prüfst danach alles.</p>
+    body: `<p class="sm muted" style="margin:0 4px 10px">Kopiere den Text der Bestätigungsmail hierher oder wähle das PDF. Die App liest Datum und Preis heraus (Buchungsnummern übernimmt sie bewusst nicht), du prüfst danach alles.</p>
     <label class="f" style="margin-top:0"><span>Text der Mail</span><textarea class="i" name="txt" rows="7" placeholder="Hier einfügen …" style="min-height:150px"></textarea></label>
     <label class="btn t" style="margin-top:10px">${ic("doc")}<span id="rdF">PDF oder Mail-Datei wählen</span><input type="file" hidden accept="application/pdf,.pdf,.eml,message/rfc822,text/plain,.txt" data-rdf="1"></label>
     <p class="xs muted" style="margin:10px 4px 0">Alles bleibt auf deinem Gerät. Nichts wird an fremde Dienste geschickt.</p>`,
