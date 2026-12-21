@@ -18,6 +18,7 @@ import { vLook, vErrs } from "./views/look.js";
 import { vTrip, vDays, vDay, vBook, bookSheet, placeMenu, hydrateMaps } from "./views/trip.js";
 import { vPlan, vAbl, vInfo, vLand, vDocs, vNotf, vMemo, vRate, vSearch, sosMenu, memoMenu, memoAdd, liveConv } from "./views/more.js";
 import { vTrips, vProfile, vTripSet, H, tripMenu } from "./views/home.js";
+import { vWorld } from "./views/world.js";
 import { pushCheck, pushRefresh } from "./push.js";
 
 const $ = s => document.querySelector(s);
@@ -40,7 +41,7 @@ function alias(h) {
   return h === "#mehr" ? "#plan" : h;
 }
 /* Außerhalb der Reisen: Übersicht, Profil, Erscheinungsbild, Fehlerprotokoll (ohne Tab-Leiste) */
-const HOME = { reisen: vTrips, profil: vProfile, look: vLook, fehler: vErrs };
+const HOME = { reisen: vTrips, profil: vProfile, look: vLook, fehler: vErrs, weltkarte: vWorld };
 let MODE = "home", HV = "reisen";
 const homeKey = h => { const k = String(h || "").replace(/^#/, "").split("/")[0]; return HOME[k] ? k : ""; };
 const parse = h => { const [k, ...r] = String(h || "").replace(/^#/, "").split("/"); return [ROUTES[k] ? k : "start", decodeURIComponent(r.join("/"))]; };
@@ -67,7 +68,7 @@ function navRight(k) {
   return h;
 }
 function navLeft() {
-  if (MODE === "home") return HV === "reisen" ? "" : `<button class="gbtn ic" data-a="${HV === "profil" ? "gohome" : "goprofil"}" aria-label="Zurück">${ic("left")}</button>`;
+  if (MODE === "home") return HV === "reisen" ? "" : `<button class="gbtn ic" data-a="${HV === "profil" || HV === "weltkarte" ? "gohome" : "goprofil"}" aria-label="Zurück">${ic("left")}</button>`;
   if (canBack()) return `<button class="gbtn ic" id="backBtn" aria-label="Zurück">${ic("left")}</button>`;
   return `<button class="gbtn txt" data-a="gohome" aria-label="Alle Reisen">${ic("left", "s")}Reisen</button>`;
 }
@@ -274,7 +275,7 @@ function wireGestures() {
   gestures({
     canBack: () => shellOn && !sheetOpen() && (MODE === "home" ? HV !== "reisen" : true),
     view: () => $("#view"),
-    back: () => { if (MODE === "home") return openHome(HV === "profil" ? "reisen" : "profil", ""); if (canBack()) back(true); else openHome("reisen", ""); },
+    back: () => { if (MODE === "home") return openHome(HV === "profil" || HV === "weltkarte" ? "reisen" : "profil", ""); if (canBack()) back(true); else openHome("reisen", ""); },
     swipe: row => { const f = A[row.dataset.sw]; if (f) { f(row, row.dataset.id); schedule(); } },
     longPress: row => { const f = LP[row.dataset.lp]; if (f) f(row); },
     canDel: row => !!(row.dataset.id && DELN[row.dataset.lp]) && !row.classList.contains("dtile"),

@@ -8,7 +8,7 @@ import { A } from "./common.js";
 import { sheet, toast, closeSheet, celebrate, actionSheet } from "../ui.js";
 import { fileText, parseBooking } from "../export.js";
 import { PACK_TPLS, packTpl } from "../packtpl.js";
-import { LANDS, landSuggest, landOfTz, landName } from "../lands.js";
+import { LANDS, landSuggest, landOfTz, landName, landListAll } from "../lands.js";
 import { ZONES, H, createTrip, tripInfo } from "./home.js";
 import * as TV from "./trip.js";
 import { trip, PERS, books, packs, lands } from "../model.js";
@@ -21,9 +21,11 @@ const fold = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ
 export function findDest(q) {
   const f = fold(q).trim(); if (f.length < 2) return [];
   const out = [], seen = new Set();
-  const add = (name, c, tz, clock, rank) => { const k = name + "|" + c; if (seen.has(k) || !LANDS[c]) return; seen.add(k); out.push({ name, c, tz, clock, rank }); };
+  const add = (name, c, tz, clock, rank, any) => { const k = name + "|" + c; if (seen.has(k) || (!LANDS[c] && !any)) return; seen.add(k); out.push({ name, c, tz, clock, rank }); };
   CITY.forEach(([n, c, tz, ap]) => { const fn = fold(n); if (fn.startsWith(f)) add(n, c, tz, n, 0); else if (fn.includes(f)) add(n, c, tz, n, 2); else if (f.length === 3 && fold(ap) === f) add(n, c, tz, n, 1); });
   Object.keys(LANDS).forEach(c => { const L = LANDS[c], fn = fold(L[0]); if (fn.startsWith(f)) add(L[0], c, L[1], L[3], 0.5); else if (fn.includes(f)) add(L[0], c, L[1], L[3], 2.5); });
+  // alle übrigen Länder der Welt (ohne Vorschläge für Zeitzone, Währung und Notruf)
+  landListAll().forEach(c => { if (LANDS[c]) return; const n = landName(c), fn = fold(n); if (fn.startsWith(f)) add(n, c, "", n, 0.6, true); else if (fn.includes(f)) add(n, c, "", n, 2.6, true); });
   return out.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, "de")).slice(0, 6);
 }
 const byAirport = code => { const c = CITY.find(x => x[3] === String(code || "").toUpperCase()); return c ? { name: c[0], c: c[1], tz: c[2], clock: c[0] } : null; };
@@ -69,9 +71,11 @@ function companions() {
 const sources = () => S.trips.filter(t => !t.deleted).map(tripInfo).filter(x => !x.loading);
 
 /** Einstieg: Plus-Knopf und „Neue Reise“ */
-export function openNewTrip() {
+export function openNewTrip(land) {
   if (!canNewTrip()) return toast("Neue Reisen legt an, wer die Reisen verwaltet");
   D = fresh();
+  // Weltkarte: „Reise hierhin anlegen“ startet gleich bei „Wohin und wann“ mit dem Land
+  if (typeof land === "string" && /^[A-Z]{2}$/.test(land)) { const L = LANDS[land]; setDest({ name: landName(land), c: land, tz: L ? L[1] : "", clock: L ? L[3] : landName(land) }); D.step = 1; }
   sheet({ title: "Neue Reise", body: `<div class="nt" id="ntBox"></div>`, onOpen: () => { css(); draw(); }, onClose: () => { saveDraft(); } });
 }
 const box = () => document.getElementById("ntBox");
@@ -112,7 +116,7 @@ function s1() {
   const z = ZONES.some(x => x[0] === D.tz) ? ZONES : D.tz ? ZONES.concat([[D.tz, landName(D.land) || D.tz, D.cur, D.clock]]) : ZONES;
   return `${dots()}<p class="nt-lead">Wohin geht's?</p>
   <div class="nt-search"><label class="f" style="margin-top:0"><span>Ziel</span><input class="i" name="nt_q" value="${esc(D.dest ? D.dest.name : D.q)}" placeholder="Stadt oder Land, z. B. Reykjavík" autocomplete="off" autocapitalize="words" spellcheck="false"${D.dest ? "" : " autofocus"}></label><div class="list nt-hits" id="ntHits"></div></div>
-  ${D.dest ? `<p class="xs muted nt-set">${ic("check", "s")} ${esc(landName(D.land))} · ${esc(CUR[D.cur] ? CUR[D.cur][1] : D.cur)} · Notruf ${esc(D.sos || "–")}</p>` : ""}
+  ${D.dest ? `<p class="xs muted nt-set">${ic("check", "s")} ${esc(landName(D.land))}${LANDS[D.land] ? ` · ${esc(CUR[D.cur] ? CUR[D.cur][1] : D.cur)} · Notruf ${esc(D.sos || "–")}` : " · Zeitzone, Währung und Notruf bitte unter „Mehr“ prüfen"}</p>` : ""}
   <div class="two"><label class="f"><span>Datum von</span><input class="i" type="date" name="nt_d0" value="${esc(D.d0)}"></label><label class="f"><span>Datum bis</span><input class="i" type="date" name="nt_d1" value="${esc(D.d1)}"${D.d0 ? ` min="${esc(D.d0)}"` : ""}></label></div>
   <p class="sm muted nt-len" id="ntLen">${n >= 0 ? `${plural(n + 1, "Tag", "Tage")} · ${plural(n, "Nacht", "Nächte")}` : "&nbsp;"}</p>
   <label class="f"><span>Name der Reise</span><input class="i" name="nt_title" value="${esc(D.title)}" placeholder="z. B. Island 2028" maxlength="60"></label>
@@ -124,7 +128,8 @@ function s1() {
 }
 function setDest(x) {
   const g = landSuggest(x.c, x.tz) || {};
-  Object.assign(D, { dest: { name: x.name, c: x.c }, q: x.name, land: x.c, tz: x.tz || g.tz, clock: x.clock || g.clock, cur: g.cur || "EUR", tax: g.tax == null ? null : g.tax, sos: g.sos || "" });
+  Object.assign(D, { dest: { name: x.name, c: x.c }, q: x.name, land: x.c, tz: x.tz || g.tz || "", clock: x.clock || g.clock, cur: g.cur || "EUR", tax: g.tax == null ? null : g.tax, sos: g.sos || "" });
+  if (!D.tz) D.more = true; // Land ohne Vorschläge: Zeitzone und Währung gleich zeigen
   autoTitle();
 }
 function autoTitle() { if (!D.titleAuto) return; const nm = D.land ? landName(D.land) : D.dest ? D.dest.name : ""; D.title = nm ? nm + (D.d0 ? " " + D.d0.slice(0, 4) : "") : ""; }

@@ -3,6 +3,8 @@
    wie sie Reisende dort meist nutzen), Name für die Uhr, Notrufnummer, weitere Nummern,
    Steuer, die an der Kasse auf den Preis dazukommt (Prozent, 0 = im Preis enthalten), Hinweis zur Steuer.
    Stand Dezember 2026. Steuersätze ändern sich: in der App sind es nur Vorschläge zum Anpassen. */
+import { CEN } from "./worldmap.js";
+
 export const LANDS = {
   AT: ["Österreich", "Europe/Vienna", "EUR", "Wien", "112", "Rettung 144, Polizei 133"],
   DE: ["Deutschland", "Europe/Berlin", "EUR", "Berlin", "112", "Polizei 110"],
@@ -90,7 +92,16 @@ const TZ_LAND = {
   "America/Los_Angeles": "US", "America/Denver": "US", "America/Phoenix": "US", "America/Chicago": "US", "America/New_York": "US", "America/Anchorage": "US", "Pacific/Honolulu": "US",
   "Australia/Perth": "AU", "Australia/Sydney": "AU", "Atlantic/Canary": "ES", "Asia/Kolkata": "IN", "Asia/Makassar": "ID"
 };
-export const landName = c => (LANDS[c] || [c || ""])[0];
+/* Alle Länder der Welt (Weltkarte, Reise-Länder): Namen der 72 bekannten aus LANDS, die übrigen vom Browser (Intl) */
+let DN = null; try { DN = new Intl.DisplayNames(["de"], { type: "region" }); } catch (e) { }
+const NAME_FIX = { XK: "Kosovo", PS: "Palästina", TF: "Französische Süd- und Antarktisgebiete" };
+export const landName = c => {
+  if (!c) return "";
+  if (LANDS[c]) return LANDS[c][0];
+  if (NAME_FIX[c]) return NAME_FIX[c];
+  try { const n = DN && DN.of(c); if (n && n !== c) return n; } catch (e) { }
+  return c;
+};
 /** Land einer Zeitzone (Vorschlag), "" wenn nicht eindeutig (z. B. Mitteleuropa) */
 export function landOfTz(tz) {
   if (TZ_LAND[tz]) return TZ_LAND[tz];
@@ -105,3 +116,10 @@ export function landSuggest(c, tz) {
 }
 /** Länder alphabetisch für Auswahllisten */
 export const landList = () => Object.keys(LANDS).sort((a, b) => LANDS[a][0].localeCompare(LANDS[b][0], "de"));
+/** Alle Länder der Weltkarte (rund 235 inkl. Gebiete wie Grönland), alphabetisch */
+export const landListAll = () => [...new Set(Object.keys(CEN).concat(Object.keys(LANDS)))].sort((a, b) => landName(a).localeCompare(landName(b), "de"));
+/** Länder einer Reise (cfg „trip“): Hauptland zuerst, dann weitere (cfg.lands), ohne Doppelte */
+export function tripLands(c) {
+  const a = [c && (c.land || landOfTz(c.awayTz || ""))].concat(Array.isArray(c && c.lands) ? c.lands : []);
+  return [...new Set(a.filter(x => typeof x === "string" && /^[A-Z]{2}$/.test(x)))];
+}

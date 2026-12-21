@@ -805,8 +805,60 @@ body:has(.scrim.in) .toast:not(.in){opacity:0;pointer-events:none}
 .wmap path.p{fill:color-mix(in srgb,var(--acc) 38%,transparent)}
 .wmap circle{fill:none;stroke:var(--acc);stroke-width:1.2}
 .wmap circle.b{fill:var(--acc)}
-.stat .lg{width:10px;height:10px;border-radius:3px;display:inline-block;background:var(--acc)}
-.stat .lg.p{background:color-mix(in srgb,var(--acc) 38%,transparent)}
+.wmap path.u,.wmap circle.u{fill:var(--warn)}
+.wmap circle.u{stroke:var(--warn)}
+.lg{width:12px;height:12px;border-radius:4px;display:inline-block;flex:none;background:var(--fill2)}
+.lg.b{background:var(--acc)}.lg.u{background:var(--warn)}
+.lg.p{background:color-mix(in srgb,var(--acc) 38%,transparent)}
+/* Weltkarte (2.6.0): Statistik-Karte als Link, eigene Seite mit Zoom und Sprechblase */
+.wmlink{display:block;position:relative;color:inherit;border-radius:12px}
+.wmlink:focus-visible{outline:2px solid var(--acc);outline-offset:4px}
+.wmgo{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;margin:8px 0 0;border-radius:14px;font-size:15px;font-weight:600;background:var(--fill);color:var(--ink)}
+.wmgo .ico{width:18px;height:18px}
+.wmw{position:relative;margin:0 0 8px}
+.wm{position:relative;height:min(clamp(280px,86vw,560px),62vh);border-radius:var(--rad);overflow:hidden;background:var(--card);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;-webkit-tap-highlight-color:transparent}
+.wm.drag{cursor:grabbing}
+.wm svg{display:block;width:100%;height:100%}
+.wm path{fill:var(--fill2);stroke:var(--card);stroke-width:.7;vector-effect:non-scaling-stroke;stroke-linejoin:round;transition:fill .2s}
+.wm path.aq{fill:color-mix(in srgb,var(--ink) 6%,transparent)}
+.wm path.b,.wm circle.dot.b{fill:var(--acc)}
+.wm path.u,.wm circle.dot.u{fill:var(--warn)}
+.wm path.p,.wm circle.dot.p{fill:color-mix(in srgb,var(--acc) 42%,var(--card))}
+.wm circle.dot{fill:color-mix(in srgb,var(--ink) 22%,var(--card));stroke:var(--card);stroke-width:1;vector-effect:non-scaling-stroke}
+.wm circle.dot.b,.wm circle.dot.u,.wm circle.dot.p,.wm circle.dot.sel{stroke-width:1.5}
+.wm circle.hit{fill:transparent;stroke:none}
+.wm .sel{stroke:color-mix(in srgb,var(--ink) 75%,transparent);stroke-width:1.4}
+.wm-load{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--mut)}
+.wm-load .ico{width:32px;height:32px}
+.wm-load .btn{width:auto;padding:0 20px}
+.wmz{position:absolute;right:8px;bottom:8px;display:flex;flex-direction:column;gap:8px;z-index:2}
+.wmz button{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;color:var(--ink);
+  background:color-mix(in srgb,var(--sheet) 86%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 2px 12px rgba(0,0,0,.16)}
+.wmz button:focus-visible,.wmb .gbtn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.wmz .ico{width:20px;height:20px}
+.wm-att{position:absolute;left:12px;bottom:8px;font-size:11px;color:var(--mut);pointer-events:none;z-index:1}
+.wm-lg{gap:16px;flex-wrap:wrap;margin:8px 6px 0}
+.wm-lg .row{gap:6px}
+.wmb{position:absolute;left:0;top:0;z-index:3;width:min(320px,calc(100% - 68px));max-height:calc(100% - 16px);display:flex;flex-direction:column;
+  background:var(--sheet);border-radius:18px;padding:8px;box-shadow:0 12px 36px rgba(0,0,0,.28),0 0 0 .5px var(--line);animation:wmb .18s var(--ease)}
+.wmb[hidden]{display:none}
+.wmb.off{visibility:hidden}
+.wmb .list{margin:0;overflow:auto;background:transparent}
+.wmt{width:100%;text-align:left}
+.wmt .sp{min-width:0}
+.wmt .sp b{display:block;font-weight:600}
+.wmb .cell{background:transparent;padding:8px 8px;min-height:56px}
+.wmb .cell+.cell::before{left:48px}
+.wmb-h{display:flex;align-items:center;gap:8px;padding:2px 2px 4px 8px}
+.wmb-h .sp{flex:1;min-width:0;display:flex;flex-direction:column}
+.wmb-h b{font-size:17px;font-weight:700;outline:none}
+.wmb-none{margin:0 8px 8px}
+.wmb .wmb-new{margin:0 0 2px;min-height:44px}
+.wmb-ar{position:absolute;left:var(--ax,50%);top:100%;width:14px;height:14px;margin:-8px 0 0 -7px;background:var(--sheet);transform:rotate(45deg);border-radius:0 0 3px 0;box-shadow:.5px .5px 0 var(--line)}
+.wmb.below .wmb-ar{top:0;margin:-7px 0 0 -7px;border-radius:3px 0 0 0;box-shadow:-.5px -.5px 0 var(--line)}
+@keyframes wmb{from{opacity:0}to{opacity:1}}
+.mlc{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.mlc .ico{width:14px;height:14px;opacity:.7}
 /* ---------- Paket B ---------- */
 /* F10: Umfragen */
 .poll .pq{font-size:19px;font-weight:700;letter-spacing:-.2px;line-height:1.25}

@@ -2,7 +2,7 @@
 import { esc, ic, fD, fDs, nf, todayISO, dd, addDays, wd, THEMES, applyTheme, dev, haptic, VERSION, CUR, curSym, isFx, tzOffsetH, plural, DEF_LISTS, rel } from "../core.js";
 import { S, inScope, allIn, cfgIn, addIn, patch, patchIn, getIn, removeIn, restoreIn, userScope, scopes, cfg, setCfg, tripScope, tripOf, tripNew, tripSet, tripMember, setName, setNameOf, syncNow, cacheAllFiles, pendingUploads, logout } from "../store.js";
 import { trip, ME, NAME, main, exps, pays, books, PDOC_SUG, pdocsIn, pdocCheck, money, nights, kmDriven } from "../model.js";
-import { MAP_W, MAP_H, REST, SHAPES, DOTS, CEN } from "../worldmap.js";
+import { MAP_W, MAP_H, SHAPES, CEN } from "../worldmap.js";
 import { A, UI, head, sq, filesBlock, emptyState, installBlock } from "./common.js";
 import { errList } from "../errlog.js";
 import { lookLabel } from "./look.js";
@@ -12,7 +12,7 @@ import { refreshRate } from "../live.js";
 import { pushCard } from "../push.js";
 import { shiftRel } from "./tasks.js";
 import { PACK_TPLS, packTpl, packTplCats } from "../packtpl.js";
-import { LANDS, landSuggest, landOfTz, landList, landName } from "../lands.js";
+import { LANDS, landSuggest, landOfTz, landListAll, landName, tripLands } from "../lands.js";
 import { openNewTrip, canNewTrip, lookOf, orderTrips, NTV, arrangeLink, arrangeHtml, inviteCard, memories } from "./newtrip.js";
 
 /** Wird von main.js gesetzt: Reise öffnen und zur Übersicht wechseln */
@@ -79,7 +79,7 @@ const depTxt = (dep, lbl) => { if (!dep) return lbl ? esc(lbl) : "–"; const hm
 const curOpts = sel => Object.entries(CUR).map(([c, [s, n]]) => `<option value="${c}"${c === sel ? " selected" : ""}>${esc(n)}${c === "EUR" ? "" : " · " + esc(s)}</option>`).join("");
 
 /* ---------- Länder-Vorschläge (F28): Land wählen → Zeitzone, Währung, Uhr, Notruf, Steuer ---------- */
-const landOpts = sel => `<option value="">anderes Land</option>` + landList().map(c => `<option value="${c}"${c === sel ? " selected" : ""}>${esc(LANDS[c][0])}</option>`).join("");
+const landOpts = (sel, first = "anderes Land") => `<option value="">${esc(first)}</option>` + landListAll().map(c => `<option value="${c}"${c === sel ? " selected" : ""}>${esc(landName(c))}</option>`).join("");
 const pct = v => String(+v || 0).replace(".", ",");
 function landFields(c, tz, withSos) {
   const g = landSuggest(c, tz) || { sos: "", tax: 0, hint: "" };
@@ -101,6 +101,21 @@ function wireLand(r, d) {
   q("tz").addEventListener("change", () => { const c = landOfTz(q("tz").value); if (c && c !== q("land").value) q("land").value = c; put(landSuggest(q("land").value, q("tz").value), false); });
 }
 const taxOf = r => { const v = parseFloat(String(fv(r, "tax")).replace(",", ".")); return isNaN(v) ? null : Math.max(0, Math.min(40, v)); };
+
+/* Weitere Länder einer Reise (Rundreisen, Weltkarte): Chips zum Entfernen und eine Auswahl zum Hinzufügen */
+function moreLandsField(a) {
+  return `<div class="f"><span id="mlL">Weitere Länder</span><input type="hidden" name="lands" value="${esc(a.join(","))}">
+  <div class="chips mlx" role="list" aria-labelledby="mlL" style="margin:0 0 8px">${a.map(mlChip).join("")}</div>
+  <select class="i" name="landadd" aria-label="Weiteres Land hinzufügen">${landOpts("", "Land hinzufügen, z. B. bei Rundreisen")}</select></div>`;
+}
+const mlChip = c => `<button type="button" class="chip mlc" role="listitem" data-c="${esc(c)}" aria-label="${esc(landName(c))} entfernen">${esc(landName(c))}${ic("x", "s")}</button>`;
+function wireMoreLands(r) {
+  const hid = r.querySelector('[name="lands"]'), box = r.querySelector(".mlx"), add = r.querySelector('[name="landadd"]');
+  const get = () => hid.value ? hid.value.split(",") : [];
+  const put = a => { hid.value = a.join(","); box.innerHTML = a.map(mlChip).join(""); };
+  add.addEventListener("change", () => { const c = add.value; add.value = ""; if (!c) return; const main = r.querySelector('[name="land"]').value; if (c !== main && !get().includes(c)) put(get().concat(c)); haptic(); });
+  box.addEventListener("click", e => { const b = e.target.closest(".mlc"); if (!b) return; e.preventDefault(); put(get().filter(x => x !== b.dataset.c)); haptic(); add.focus(); });
+}
 
 /* ---------- Helfer ---------- */
 const isAdmin = () => S.role === "admin";
@@ -124,30 +139,42 @@ function avatars(t) {
 }
 
 /* ---------- Statistik über alle Reisen (F27): Länder, Nächte, Ausgaben, Weltkarte ---------- */
-function worldSvg(been, plan) {
-  const cls = c => been.includes(c) ? "b" : plan.includes(c) ? "p" : "";
-  let s = `<svg class="wmap" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="Weltkarte${been.length ? ", bereist: " + esc(been.map(landName).join(", ")) : ""}${plan.length ? ", geplant: " + esc(plan.map(landName).join(", ")) : ""}"><path d="${REST}"/>`;
-  for (const [c, d] of Object.entries(SHAPES)) s += `<path d="${d}"${cls(c) ? ` class="${cls(c)}"` : ""}/>`;
+/** Länder aller Reisen mit Stand: u = gerade unterwegs, b = bereist, p = geplant (u vor b vor p) */
+export function landStates(list) {
+  const d = todayISO(), st = {};
+  list.filter(x => x.d0 && !x.loading).forEach(x => {
+    const s = x.d0 > d ? "p" : x.d1 && x.d1 < d ? "b" : "u";
+    tripLands(x.c).forEach(c => { const o = st[c]; if (!o || "pbu".indexOf(s) > "pbu".indexOf(o)) st[c] = s; });
+  });
+  return st;
+}
+const ST_TXT = { u: "unterwegs", b: "bereist", p: "geplant" };
+function worldSvg(st) {
+  const ls = s => Object.keys(st).filter(c => st[c] === s).map(landName).join(", ");
+  const lbl = ["b", "u", "p"].filter(s => ls(s)).map(s => ST_TXT[s] + ": " + ls(s)).join("; ");
+  let s = `<svg class="wmap" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="Weltkarte${lbl ? ", " + esc(lbl) : ""}">`;
+  for (const [c, d] of Object.entries(SHAPES)) s += `<path d="${d}"${st[c] ? ` class="${st[c]}"` : ""}/>`;
   // kleine Länder bekommen einen Punkt, damit man sie auf der Weltkarte sieht
-  [...been, ...plan].forEach(c => { const p = DOTS[c] || (CEN[c] && CEN[c][2] ? CEN[c] : null); if (p) s += `<circle cx="${p[0]}" cy="${p[1]}" r="3.4" class="${cls(c)}"/>`; });
+  Object.keys(st).forEach(c => { const p = CEN[c]; if (p && p[2]) s += `<circle cx="${p[0]}" cy="${p[1]}" r="3.4" class="${st[c]}"/>`; });
   return s + "</svg>";
 }
 function statCard(list) {
   const d = todayISO();
   const rows = list.filter(x => x.d0 && !x.loading).map(x => Object.assign(inScope(tripScope(x.id), () => {
-    const t = trip(); return { land: t.land, nights: nights().length, cost: money().plan, km: kmDriven() };
-  }), { x, done: x.d0 <= d }));
+    return { nights: nights().length, cost: money().plan, km: kmDriven() };
+  }), { x, lands: tripLands(x.c), done: x.d0 <= d }));
   if (!rows.length) return "";
-  const been = rows.filter(r => r.done), plan = rows.filter(r => !r.done);
-  const lb = [...new Set(been.map(r => r.land).filter(Boolean))], lp = [...new Set(plan.map(r => r.land).filter(c => c && !lb.includes(c)))];
-  const use = been.length ? been : plan, sum = k => use.reduce((v, r) => v + (r[k] || 0), 0), km = sum("km");
+  const been = rows.filter(r => r.done), st = landStates(list);
+  const lb = Object.keys(st).filter(c => st[c] !== "p"), lp = Object.keys(st).filter(c => st[c] === "p");
+  const use = been.length ? been : rows.filter(r => !r.done), sum = k => use.reduce((v, r) => v + (r[k] || 0), 0), km = sum("km");
   const nL = (been.length ? lb : lp).length;
-  return `<div class="sec">Statistik</div><div class="card stat">${worldSvg(lb, lp)}
-  <div class="row xs muted" style="gap:14px;margin:8px 2px 2px">${lb.length ? `<span class="row" style="gap:6px"><i class="lg b"></i>bereist</span>` : ""}${lp.length ? `<span class="row" style="gap:6px"><i class="lg p"></i>geplant</span>` : ""}</div>
+  const by = a => a.map(landName).sort((x, y) => x.localeCompare(y, "de")).join(", ");
+  return `<div class="sec">Statistik</div><div class="card stat"><a class="wmlink" href="#weltkarte" aria-label="Weltkarte öffnen: Länder antippen und Reisen sehen">${worldSvg(st)}<span class="wmgo" aria-hidden="true">${ic("globe")}Weltkarte öffnen</span></a>
+  <div class="row xs muted" style="gap:16px;margin:8px 2px 2px;flex-wrap:wrap">${Object.values(st).includes("b") ? `<span class="row" style="gap:6px"><i class="lg b"></i>bereist</span>` : ""}${Object.values(st).includes("u") ? `<span class="row" style="gap:6px"><i class="lg u"></i>unterwegs</span>` : ""}${lp.length ? `<span class="row" style="gap:6px"><i class="lg p"></i>geplant</span>` : ""}</div>
   ${been.length ? "" : `<p class="sm muted" style="margin:6px 2px 0">Noch keine Reise unterwegs gewesen. Das ist geplant:</p>`}
   <div class="minis"><div><b>${nL}</b><span>${nL === 1 ? "Land" : "Länder"}</span></div><div><b>${use.length}</b><span>${use.length === 1 ? "Reise" : "Reisen"}</span></div><div><b>${nf(sum("nights"), 0)}</b><span>Nächte</span></div></div>
   <div class="minis" style="margin-top:8px"><div><b>${nf(sum("cost"), 0)} €</b><span>${been.length ? "Ausgaben" : "eingeplant"}</span></div>${km ? `<div><b>${nf(km, 0)}</b><span>Kilometer</span></div>` : ""}</div>
-  ${(lb.length || lp.length) ? `<p class="sm" style="margin:12px 2px 0">${lb.length ? esc(lb.map(landName).join(", ")) : ""}${lb.length && lp.length ? '<span class="muted"> · geplant: </span>' : lp.length ? '<span class="muted">Geplant: </span>' : ""}${lp.length ? esc(lp.map(landName).join(", ")) : ""}</p>` : ""}</div>`;
+  ${(lb.length || lp.length) ? `<p class="sm" style="margin:12px 2px 0">${lb.length ? esc(by(lb)) : ""}${lb.length && lp.length ? '<span class="muted"> · geplant: </span>' : lp.length ? '<span class="muted">Geplant: </span>' : ""}${lp.length ? esc(by(lp)) : ""}</p>` : ""}</div>`;
 }
 
 /* ---------- Übersicht ---------- */
@@ -289,7 +316,7 @@ export function vTripSet() {
   const ppl = (me && me.people) || [];
   let h = `${head("Reise-Einstellungen", esc(t.title))}
   <div class="card"><h3>Reise</h3><dl class="kv"><dt>Zeitraum</dt><dd>${fD(t.d0)} – ${fD(t.d1)}</dd><dt>Letzte Nacht</dt><dd>${fD(t.lastNight)}</dd><dt>Abflug</dt><dd>${depTxt(c.depart, t.departLabel)}</dd>
-  <dt>Reiseziel</dt><dd>${esc(t.awayLabel)} · ${esc(z ? z[1] : t.awayTz)}</dd>${t.land ? `<dt>Land</dt><dd>${esc(landName(t.land))}</dd>` : ""}<dt>Währung</dt><dd>${esc((CUR[t.cur] || ["", t.cur])[1])}</dd>
+  <dt>Reiseziel</dt><dd>${esc(t.awayLabel)} · ${esc(z ? z[1] : t.awayTz)}</dd>${t.lands.length ? `<dt>${t.lands.length > 1 ? "Länder" : "Land"}</dt><dd>${esc(t.lands.map(landName).join(", "))}</dd>` : ""}<dt>Währung</dt><dd>${esc((CUR[t.cur] || ["", t.cur])[1])}</dd>
   <dt>Steuer</dt><dd>${(() => { const tx = t.tax != null ? t.tax : (landSuggest(t.land, t.awayTz) || { tax: 0 }).tax; return tx ? `${pct(tx)} % kommen auf Preise dazu` : "im Preis enthalten"; })()}</dd></dl>
   <button class="btn t" style="margin-top:12px" data-a="tripedit">${ic("pencil")}Bearbeiten</button></div>
   ${pplCard(t, ppl)}
@@ -405,6 +432,7 @@ function tripSheet() {
   <label class="f"><span>Letzte Übernachtung</span><input class="i" type="date" name="lastNight" value="${esc(t.lastNight)}"></label>
   <div class="two"><label class="f"><span>Abflug (Wiener Zeit)</span><input class="i" type="datetime-local" name="depart" value="${esc(dep)}"></label><label class="f"><span>Abflug-Hinweis</span><input class="i" name="departLabel" value="${esc(t.departLabel)}" placeholder="z. B. ab München" maxlength="40"></label></div>
   <label class="f"><span>Land</span><select class="i" name="land">${landOpts(t.land)}</select></label>
+  ${moreLandsField(t.lands.filter(x => x !== t.land))}
   <label class="f"><span>Reiseziel (Zeitzone)</span><select class="i" name="tz">${zoneOpts(t.awayTz, t.d0)}</select></label>
   <div class="two"><label class="f"><span>Name für die Uhr</span><input class="i" name="awayLabel" value="${esc(t.awayLabel)}" maxlength="24"></label><label class="f"><span>Währung</span><select class="i" name="cur">${curOpts(t.cur)}</select></label></div>
   <label class="f"><span>Steuer auf Preise in %</span><input class="i" name="tax" value="${pct(t.tax != null ? t.tax : (landSuggest(t.land, t.awayTz) || { tax: 0 }).tax)}" inputmode="decimal" maxlength="6"></label>
@@ -412,9 +440,10 @@ function tripSheet() {
   <p class="xs muted" style="margin:8px 4px 0">Zuhause ist immer Wien. Schon erfasste Beträge behalten ihre Währung.</p>`;
   sheet({
     title: "Reise bearbeiten", body,
-    onOpen: r => { const tz = r.querySelector('[name="tz"]'); tz.addEventListener("change", () => { const z = zoneOf(tz.value); if (z) r.querySelector('[name="awayLabel"]').value = z[3]; }); wireLand(r, t.d0); },
+    onOpen: r => { const tz = r.querySelector('[name="tz"]'); tz.addEventListener("change", () => { const z = zoneOf(tz.value); if (z) r.querySelector('[name="awayLabel"]').value = z[3]; }); wireLand(r, t.d0); wireMoreLands(r); },
     save: r => {
       const o = { title: fv(r, "title"), d0: fv(r, "d0"), d1: fv(r, "d1"), lastNight: fv(r, "lastNight"), departLabel: fv(r, "departLabel"), awayTz: fv(r, "tz"), awayLabel: fv(r, "awayLabel"), cur: fv(r, "cur"), land: fv(r, "land"), tax: taxOf(r) };
+      o.lands = String(fv(r, "lands") || "").split(",").filter(c => /^[A-Z]{2}$/.test(c) && c !== o.land).slice(0, 30);
       if (!o.title) { toast("Bitte einen Namen eingeben"); return false; }
       if (!o.d0 || !o.d1 || o.d1 < o.d0) { toast("Bitte Anreise und Abreise prüfen"); return false; }
       if (!o.lastNight || o.lastNight < o.d0 || o.lastNight > o.d1) o.lastNight = addDays(o.d1, -1);

@@ -134,7 +134,7 @@ export function gestures(opts) {
     const t = e.touches[0];
     const row = e.target.closest("[data-sw],[data-lp]");
     st = { x: t.clientX, y: t.clientY, row, mode: null, lp: null, dx: 0 };
-    if (t.clientX < 22 && opts.canBack()) st.edge = true;
+    if (t.clientX < 22 && opts.canBack() && !e.target.closest(".wm")) st.edge = true;
     if (row && row.dataset.lp && !e.target.closest("input,textarea,select,button.ck")) {
       st.lp = setTimeout(() => { if (!st || st.mode) return; st.mode = "lp"; st.fired = true; opts.longPress(row); }, 480);
     }
